@@ -1,0 +1,37 @@
+# What this version changes for a person whose repo an older Rekha set up (`rekha upgrade`, section 02). Files and rules
+# that change, come or go are found by comparing the two renders, so they aren't here.
+#   says   one line, in words the owner knows
+#   when   left out, or an expression over `answers` (the profile's)
+#   work   left out, or what a person or an agent has to do that no check would ask for
+schema_version = 1
+
+[[change]]
+says = "People can build this app in Claude's cloud sessions: `make setup` finishes there by itself, and git's push check holds where a session runs no hooks."
+
+[[change]]
+says = "An open screen keeps itself up to date, and when a look-up fails it keeps what it showed and says so."
+
+[[change]]
+says = "The page of one thing (one order, one customer) has a place on the screen map, and a page nobody can get to, a file no page uses or a link to the wrong thing fails the checks."
+
+[[change]]
+says = "Uploaded files have a place to go that survives a release (`core/files`)."
+
+[[change]]
+says = "AI features get one function that returns a checked answer or a fallback, a limit for the day, and tests of the answers that really run."
+when = "answers.B4"
+
+[[change]]
+says = "The app can write down who looked at which health record. It does so for each table that is marked as being about a person."
+work = "Mark each table about a person as a `SensitiveModel` (docs/data-safety.md, Who looked at it), the owner's customers or patients first: until then nothing records who looked at them, and the checks name only the plain cases."
+when = "'health-children' in (answers.B2 | default([]))"
+
+[[change]]
+says = "A feature can say what happens once later work has failed for good."
+when = "answers.E4"
+
+[[change]]
+says = "One `make verify` names everything the quick steps find, instead of stopping at the first."
+
+[[change]]
+says = "`make cleanup` lists what nothing uses any more, and the `cleanup` skill takes out a few of them at a time."

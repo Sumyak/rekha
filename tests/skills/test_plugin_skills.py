@@ -26,11 +26,12 @@ from tests.skills.render_helpers import (
 )
 
 SKILLS_DIR = ROOT / "skills"
-NAMES = ("init", "health", "change")
+NAMES = ("init", "health", "change", "upgrade")
 INIT = (SKILLS_DIR / "init" / "SKILL.md").read_text() if (SKILLS_DIR / "init/SKILL.md").exists() else ""
 HEALTH = (SKILLS_DIR / "health" / "SKILL.md").read_text() if (SKILLS_DIR / "health/SKILL.md").exists() else ""
 CHANGE = (SKILLS_DIR / "change" / "SKILL.md").read_text()
-TEXT = {"init": INIT, "health": HEALTH, "change": CHANGE}
+UPGRADE = (SKILLS_DIR / "upgrade" / "SKILL.md").read_text()
+TEXT = {"init": INIT, "health": HEALTH, "change": CHANGE, "upgrade": UPGRADE}
 
 
 def parts(text):
@@ -618,6 +619,14 @@ def test_change_names_every_answer_a_change_can_touch():
     table = CHANGE[CHANGE.index("| Id |") : CHANGE.index("A rule the owner wants")]
     built = {q.id for q in interview.load_questions()} - change.ELSEWHERE.keys() - set(only_one_answer_yet())
     assert {q for q in re.findall(r"\b[A-Z]\d\b", table)} == built
+
+
+def test_upgrade_shows_first_and_keeps_the_teams_work():
+    """R124: the preview writes nothing; the owner decides about an edit in a file of Rekha's, and about stored data."""
+    shown, written = UPGRADE.index("### 1. Show what it changes"), UPGRADE.index("### 2. Write it")
+    assert "It writes nothing" in UPGRADE[shown:written] and "--apply" not in UPGRADE[:written]
+    assert "Ask whether the change stays" in UPGRADE[shown:written] and "deletes stored data" in UPGRADE[shown:written]
+    assert "never pass `--overwrite-owned`" in UPGRADE and "never switch a check off" in UPGRADE[written:]
 
 
 def only_one_answer_yet():

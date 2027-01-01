@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from rekha import unpack
+from rekha.manifest import AS_WRITTEN
 from rekha.render import render
 
 IGNORED = frozenset({".DS_Store", "__pycache__"})
@@ -37,9 +38,10 @@ def _unreadable(error: OSError) -> None:
 
 
 def _files(root: Path) -> dict[str, Path]:
-    """Every file under `root` by POSIX path relative to it, but for Rekha's own tools: a repo doesn't keep their
-    unpacked copies, and the archive's hash is in the manifest. A symlink is listed, never followed."""
-    tools = {unpack.ARCHIVE, unpack.LISTING, *unpack.listed(root)[1]}
+    """Every file under `root` by POSIX path relative to it, but for Rekha's own tools (a repo doesn't keep their
+    unpacked copies, and the archive's hash is in the manifest) and the second copy of its files. A symlink is
+    listed, never followed."""
+    tools = {AS_WRITTEN, unpack.ARCHIVE, unpack.LISTING, *unpack.listed(root)[1]}
     found: dict[str, Path] = {}
     if not root.is_dir():
         return found

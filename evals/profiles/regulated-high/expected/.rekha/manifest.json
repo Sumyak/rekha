@@ -2316,5 +2316,6 @@
     }
   },
   "profile_sha256": "5baeaba831c224f3e8ceff26e19b832dd8ad6c83888dacc76627ecdaca3548b7",
+  "rekha_version": "0.2.0",
   "schema_version": 1
 }

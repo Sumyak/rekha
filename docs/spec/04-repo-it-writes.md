@@ -81,7 +81,7 @@ docker-compose.yml         Postgres only; database name and port derived per wor
 pyproject.toml             backend dependencies; ruff, pyright, import-linter config (with uv.lock after setup)
 package.json · pnpm-workspace.yaml   frontend dependencies; release age and allowed build scripts
 renovate.json              dependency updates with the cooldown (section 05)
-.rekha/                    profile.json · manifest.json · tools.pyz (Rekha's tools, section 02) · exceptions.toml
+.rekha/                    profile.json · manifest.json · tools.pyz (Rekha's tools, section 02) · as-written.zip · exceptions.toml
 architecture/layers.toml   the layer map as data; drives both backend and frontend boundary checks; marks critical modules
 tools/                     what the team's work changes: checks/*.toml, checks/rules.json, verify_steps.toml,
                            context_kinds.toml. The scripts beside them are unpacked by make and not in git

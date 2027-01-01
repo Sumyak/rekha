@@ -1836,5 +1836,6 @@
     }
   },
   "profile_sha256": "e5bb341344d8cd604f17757d723de9f0ab22fe48c2464c6e9445dc125d92ec8a",
+  "rekha_version": "0.2.0",
   "schema_version": 1
 }

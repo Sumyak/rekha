@@ -600,6 +600,11 @@ def completed(data: dict[str, Any], pack: Pack) -> tuple[dict[str, Any], dict[st
     return done.answers, done.sources
 
 
+def unanswered(data: dict[str, Any], pack: Pack) -> list[Question]:
+    """The questions a profile needs an answer to, has none for, and has no recommended one for."""
+    return [question(qid) for qid in _complete(data, pack).missing]
+
+
 def _missing_message(missing: list[str], has_modules: bool) -> str:
     lines = ["Can't confirm yet: these have no answer."]
     for qid in missing:

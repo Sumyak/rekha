@@ -52,7 +52,7 @@ def test_profile_is_the_replay_of_its_answers(name, tmp_path):
     pack = load_pack(rekha.ROOT, "django-react")
     replay(answers(name), tmp_path, pack, created=DATE)
     replayed = json.loads((tmp_path / ".rekha" / "profile.json").read_text())
-    assert replayed == load_json(name)
+    assert replayed == load_json(name) | {"rekha_version": rekha.__version__}
     assert replayed["created"] == DATE
 
 
@@ -126,7 +126,7 @@ def test_detailed_questions_are_all_defaulted(name):
 
 def test_the_agent_merges_variant_differs_from_regulated_high_only_by_c2(tmp_path):
     path = variant("regulated-high", out=tmp_path, C2="agent")
-    changed, base = json.loads(path.read_text()), load_json("regulated-high")
+    changed, base = json.loads(path.read_text()), load_json("regulated-high") | {"rekha_version": rekha.__version__}
     assert changed["answers"].pop("C2") == "agent" and base["answers"].pop("C2") == "person"
     # R068: C3 was left to its default, which follows C2 (an agent that merges decides spec gaps).
     assert changed["answers"].pop("C3") == "decide" and base["answers"].pop("C3") == "ask"

@@ -19,7 +19,7 @@ from jinja2.exceptions import SecurityError, TemplateError, TemplateNotFound, Te
 from jinja2.sandbox import SandboxedEnvironment
 
 import rekha
-from rekha import toolbox, unpack
+from rekha import toolbox, unpack, written
 from rekha.context import CONTEXT_KEYS, build_context, check_dest, planted_dest
 from rekha.expr import ExprError, evaluate, truth
 from rekha.fsutil import atomic_write_bytes
@@ -32,6 +32,7 @@ from rekha.manifest import (
     check_rel_path,
     file_drift,
     sha256_bytes,
+    version_number,
 )
 from rekha.manifest import PATH as MANIFEST_PATH
 from rekha.pack import Pack, load_pack
@@ -54,6 +55,10 @@ VENDOR_META = ("source", "commit", "license")
 SKIP_IN_TREES = {"__pycache__", ".DS_Store"}
 NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 RULES_MD = "docs/rules.md"
+UPDATE = (
+    "update the Rekha plugin (in a terminal: `claude plugin marketplace update rekha`, then `claude plugin update "
+    "rekha@rekha`) and start a new session"
+)
 _ENTRY_HEAD = re.compile(r"^### (\S+): ", re.M)
 
 
@@ -497,6 +502,21 @@ def profile_sha256(profile: dict[str, Any]) -> str:
     return rules_tool().profile_sha256(profile)
 
 
+def other_version(manifest: Manifest, asked_by: str) -> str | None:
+    """Why this Rekha writes nothing in a repo another version wrote. A render leaves the team's files as they are, so
+    the newer Rekha's own files would land among older ones, and the app no longer starts."""
+    wrote, this = manifest.written_by(asked_by), version_number(rekha.__version__)
+    if wrote is None or wrote == this:
+        return None
+    other = ".".join(map(str, wrote))
+    if wrote > this:
+        return f"Rekha {other} wrote this repo, and this is {rekha.__version__}. Fix: {UPDATE}."
+    return (
+        f"Rekha {other} wrote this repo, and this is {rekha.__version__}. Fix: bring the repo up to it first, in "
+        "a pull request of its own: `/rekha:upgrade`, or `rekha upgrade`, which shows what that changes."
+    )
+
+
 def render(
     profile_path: Path,
     out_dir: Path,
@@ -525,12 +545,16 @@ def render(
     except ManifestError as e:
         raise RenderError(str(e)) from None
 
+    if why := other_version(manifest, profile.rekha_version):
+        raise RenderError(why)
+
     committed = has_commit(out)  # then a database may have run the migrations
     writes: list[Planned] = []
     kept_seeded: list[str] = []
     kept_edited: list[str] = []
     replaced_edited: list[Drift] = []
     drift: list[Drift] = []
+    made_own: dict[str, str] = {}  # the owned files the team makes its own now: the hash of what Rekha had written
     produced = {p.dest for p in planned}
     for p in planned:
         _check_target(out, p.dest)
@@ -555,6 +579,8 @@ def render(
             continue
         state = file_drift(target, entry)
         if state == "changed" and keep_edits and entry.kind == "owned":
+            if not entry.edited:
+                made_own[p.dest] = entry.sha256
             manifest.files[p.dest] = replace(entry, sha256=sha256_bytes(target.read_bytes()), edited="yes")
             kept_edited.append(p.dest)
             continue
@@ -600,6 +626,10 @@ def render(
     if drift and not overwrite_owned:
         raise OwnedDrift(drift)
 
+    fresh_bytes = {p.dest: p.data for p in planned}
+    given = {rel: fresh_bytes[rel] for rel, sha in made_own.items() if sha256_bytes(fresh_bytes[rel]) == sha}
+    given |= written.from_history(out, {rel: sha for rel, sha in made_own.items() if rel not in given})
+
     out.mkdir(parents=True, exist_ok=True)
     for p in writes:
         atomic_write_bytes(out / p.dest, p.data, mode=int(p.mode, 8))
@@ -611,7 +641,9 @@ def render(
         manifest.remove(rel)
         prune_empty_parents(out, rel)
     manifest.profile_sha256 = profile_sha256(json.loads(Path(profile_path).read_text(encoding="utf-8")))
+    manifest.rekha_version = rekha.__version__
     manifest.save(out)
+    written.after_render(out, manifest, fresh_bytes, given)
     if tools:
         unpack.unpack(out)
     return RenderResult(

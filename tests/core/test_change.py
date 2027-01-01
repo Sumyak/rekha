@@ -257,7 +257,7 @@ def test_it_refuses_what_it_should(high, capsys):
     manifest = Manifest.load(high)
     manifest.record("docs/facts.md", "owned", b"another version's", "644")
     manifest.save(high)
-    assert "another version of Rekha" in said("B4", "No")
+    assert "another copy of this version" in said("B4", "No")
     git(high, "checkout", "-q", ".")
     assert files(high) == before
 
@@ -329,6 +329,29 @@ def test_merge_puts_an_added_line_only_between_its_own_neighbours():
     assert change.merge("f", "a\nb\n", "a\nn\nb\n", "a\nb\nc\n") == ("a\nn\nb\nc\n", [])
     got, places = change.merge("f", "a\nb\n", "a\nn\nb\n", "a\nours\nb\n")
     assert got == "a\nours\nb\n" and [str(p) for p in places] == ["f:2: add `n`"]
+
+
+def test_merge_puts_lines_without_an_order_beside_their_own_kind():
+    """Most of what was left by hand in a shop of 45 screens: a new name of Rekha's beside new names of the team's."""
+    base = 'from a import x\nfrom c import z\n\nMIDDLEWARE = [\n    "one",\n]\n__all__ = [\n    "x",\n    "z",\n]\n'
+    new = base.replace("from c", "from b import y\nfrom c").replace('    "z"', '    "y",\n    "z"')
+    now = base.replace("from c", "from ours import o\nfrom c").replace('    "z"', '    "o",\n    "z"')
+    got, places = change.merge("f.py", base, new, now)
+    assert places == [] and "from a import x\nfrom b import y\nfrom ours import o\nfrom c import z\n" in got
+    assert '"x",\n    "y",\n    "o",\n    "z",\n' in got
+    assert change.merge("f.py", base, new, now.replace('"o"', '"y"'))[0].count('"y"') == 1
+    new, now = (base.replace('    "one",\n', f'    "one",\n    "{n}",\n') for n in ("two", "ours"))
+    got, places = change.merge("f.py", base, new, now)
+    assert got == now and len(places) == 1  # the order of this list may matter
+
+
+def test_merge_keeps_the_teams_words_under_their_own_heading():
+    base, ours = "# P\n\n## Who\n\nAs built.\n\n## Kept\n", "# P\n\n## Who\n\nAs built.\n\n- Owners.\n\n## Kept\n"
+    new = base.replace("\n## Kept", "\n## Seen\n\nBy whom.\n\n## Kept")
+    assert change.merge("f.md", base, new, base) == (new, [])
+    sub = base.replace("\n## Kept", "\n### Seen\n\nBy whom.\n\n## Kept")
+    assert change.merge("f.md", base, sub, ours.replace("- Owners.", "## Ours"))[1]  # it would stand under theirs
+    assert change.merge("f.md", base, new, ours) == (ours.replace("\n## Kept", "\n## Seen\n\nBy whom.\n\n## Kept"), [])
 
 
 def test_every_row_of_work_names_a_question_and_reads():
