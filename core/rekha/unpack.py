@@ -37,9 +37,13 @@ def listed(root: Path) -> tuple[str, list[str]]:
 def _write(path: Path, data: bytes, mode: int) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f".{path.name}.{os.getpid()}")
-    part.write_bytes(data)
-    part.chmod(mode)
-    part.replace(path)  # two commands at once never see half a file
+    try:
+        part.write_bytes(data)
+        part.chmod(mode)
+        part.replace(path)  # two commands at once never see half a file
+    except OSError:
+        part.unlink(missing_ok=True)
+        raise
 
 
 def unpack(root: Path) -> list[str]:
@@ -75,7 +79,12 @@ def unpack(root: Path) -> list[str]:
 
 def main(argv: list[str]) -> int:
     root = Path(__file__).resolve().parents[2]
-    for name in unpack(root):
+    try:
+        put_back = unpack(root)
+    except OSError as e:  # a full disk, or a folder that can't be written to
+        print(f"Rekha's tools can't be unpacked ({e}). Fix: put that right, then run it again.", file=sys.stderr)
+        return 1
+    for name in put_back:
         print(f"{name} was changed here. It is Rekha's own, so it was put back from {ARCHIVE}.", file=sys.stderr)
     if argv:
         os.execv(sys.executable, [sys.executable, "-P", str(root / argv[0]), *argv[1:]])

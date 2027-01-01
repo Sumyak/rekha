@@ -18,6 +18,8 @@ Written by Rekha; standard library only.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import hashlib
 import os
 import re
 import shutil
@@ -86,21 +88,74 @@ def start_docker(env: dict[str, str]) -> bool:
     return False
 
 
-def ensure_database(env: dict[str, str]) -> None:
+PROJECT = "com.docker.compose.project"
+
+
+def made_by(env: dict[str, str]) -> Path | None:
+    """Another folder on this computer whose database has this one's name, or None."""
+    argv = ("docker", "ps", "--all", "--filter", f"label={PROJECT}={env['COMPOSE_PROJECT_NAME']}", "--format")
+    said = run(env, *argv, f'{{{{.Label "{PROJECT}.working_dir"}}}}', capture=True).stdout
+    folders = [Path(line.strip()) for line in said.splitlines() if line.strip()]
+    return next((f for f in folders if f.is_dir() and not f.samefile(ROOT)), None)
+
+
+def settle_database(env: dict[str, str]) -> str | None:
+    """Give this folder a database name or a port of its own where the ones from its name are another's. What was
+    settled, in words, or None. What somebody set in their shell is never changed."""
+    own, plain = worktree_env.of(ROOT), worktree_env.derive(ROOT.name)
+    if (
+        env["COMPOSE_PROJECT_NAME"] == own.compose_project == plain.compose_project
+        and not worktree_env.owns_database(ROOT)
+        and (other := made_by(env)) is not None
+    ):
+        name = f"{ROOT.name}-{hashlib.sha256(str(ROOT).encode()).hexdigest()[:6]}"
+        worktree_env.settle(ROOT, name=name, db_port=worktree_env.derive(name).db_port)
+        return f"The database this folder's name gives belongs to {other}, so this folder now has one of its own"
+    port = int(env["APP_DB_PORT"])
+    at = run(env, "docker", "compose", "port", "db", "5432", capture=True).stdout.strip()
+    if at.endswith(f":{port}") or not port_in_use(port):
+        return None
+    if port != own.db_port:
+        raise SetupError(
+            f"Port {port} is already used by something else, so the database can't start. Fix: APP_DB_PORT is set in "
+            "this shell; `unset APP_DB_PORT`, or set it to a free port."
+        )
+    taken = {port}
+    while port_in_use(free := worktree_env.derive(ROOT.name, taken).db_port):
+        taken.add(free)
+    worktree_env.settle(ROOT, db_port=free)
+    return f"Port {port} is already used by something else, so this folder's database is on port {free} from now on"
+
+
+def ensure_database(env: dict[str, str], *, alone: bool = True) -> dict[str, str]:
+    """Postgres runs. Returns the environment to reach it with. `alone`: only the database was asked for, by a command
+    that already holds the old name and port, so after a change that command has to start again."""
     need("docker")
     if not docker_runs(env) and not start_docker(env):
         raise SetupError(
             "Docker isn't running. Fix: Start Docker (open Docker Desktop), wait until it says it is running, "
             "then run `make setup` again."
         )
-    mine = run(env, "docker", "compose", "ps", "--status", "running", "-q", "db", capture=True)
-    port = int(env["APP_DB_PORT"])
-    if not mine.stdout.strip() and port_in_use(port):
-        raise SetupError(
-            f"Port {port} is already used by something else, so the database can't start. "
-            f"Fix: set APP_DB_PORT to a free port, for example `APP_DB_PORT={port + 1} make dev`."
-        )
-    step(env, f"starting Postgres on port {port}", "docker", "compose", "up", "-d", "--wait", "db")
+    before = worktree_env.of(ROOT)
+    while settled := settle_database(env):
+        if alone:
+            raise SetupError(f"{settled}. Fix: run the same command again.")
+        print(f"setup: {settled}", flush=True)
+        now = worktree_env.of(ROOT)
+        for name, old, new in (
+            ("APP_DB_NAME", before.db_name, now.db_name),
+            ("APP_DB_PORT", before.db_port, now.db_port),
+            ("APP_WEB_PORT", before.web_port, now.web_port),
+            ("COMPOSE_PROJECT_NAME", before.compose_project, now.compose_project),
+        ):
+            if env[name] == str(old):  # not one somebody set in their shell
+                env = {**env, name: str(new)}
+        before = now
+    step(env, f"starting Postgres on port {env['APP_DB_PORT']}", "docker", "compose", "up", "-d", "--wait", "db")
+    if env["COMPOSE_PROJECT_NAME"] == before.compose_project:
+        with contextlib.suppress(OSError):  # a full disk: the database runs all the same
+            worktree_env.settle(ROOT, project=before.compose_project)
+    return env
 
 
 FRONTEND_PORT_OFFSET = 1000  # the Makefile runs the frontend dev server this far above Django
@@ -464,7 +519,7 @@ def main(argv: list[str] | None = None) -> int:
         env = install_frontend(env)
         scanners(env)
         if not args.no_db:
-            ensure_database(env)
+            env = ensure_database(env, alone=False)
             if (ROOT / "backend" / "manage.py").exists():
                 step(env, "applying migrations", "uv", "run", "python", "backend/manage.py", "migrate", "--noinput")
         ensure_client(env)

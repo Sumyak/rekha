@@ -583,3 +583,41 @@ def test_two_runs_at_once_start_the_database_one_after_the_other(tmp_path):
 
 def test_the_browser_tests_run_alone(repo):
     assert [s["id"] for s in steps_of(repo) if s.get("alone")] == ["e2e"]
+
+
+@pytest.mark.parametrize("committed", [True, False])
+@pytest.mark.parametrize("name", ["दुकान.py", "price list.py", 'the "old" one.py'])
+def test_a_changed_file_counts_whatever_its_name_is_written_in(tmp_path, name, committed):
+    """git lists such a name in quotes with its bytes as numbers: no such file was there, so the check before a
+    push ran nothing for it."""
+    say = [sys.executable, "-c", "import sys; print('CHECKED', *sys.argv[1:])"]
+    only_backend = step("files", say, paths=["backend/**"], per_file=True, when_changed=["verify"])
+    repo = write_repo(tmp_path / "repo", [only_backend])
+    subprocess.run(["git", "switch", "-qc", "task-1"], cwd=repo, check=True)
+    (repo / "backend").mkdir()
+    (repo / "backend" / name).write_text("x = 1\n")
+    if committed:
+        _commit_all(repo, "a file")
+    assert f"CHECKED backend/{name}" in verify(repo, "--fast").stdout
+    assert "CHECKED" in verify(repo).stdout
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="Linux only")
+def test_a_log_that_cant_be_written_doesnt_turn_a_pass_into_a_crash(tmp_path):
+    repo = write_repo(tmp_path / "repo", [step("ok", [sys.executable, "-c", "print('ran')"])])
+    (repo / ".rekha/logs").mkdir(parents=True)
+    (repo / ".rekha/logs/verify.jsonl").symlink_to("/dev/full")
+    done = verify(repo)
+    assert done.returncode == 0 and "Traceback" not in done.stderr and "No space left" in done.stderr
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="a Mac refuses such a name")
+def test_a_name_that_isnt_utf_8_doesnt_crash_the_checks(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "utf-8:strict")  # as in a person's own terminal
+    say = [sys.executable, "-c", "print('CHECKED')"]
+    repo = write_repo(tmp_path / "repo", [step("files", say, paths=["backend/**"], per_file=True)])
+    (repo / "backend").mkdir()
+    (repo / "backend" / os.fsdecode(b"caf\xe9.py")).write_text("x = 1\n")
+    for levels in (["--fast"], []):
+        done = verify(repo, *levels)
+        assert done.returncode == 0 and "Traceback" not in done.stderr, done.stderr
