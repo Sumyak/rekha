@@ -1,0 +1,5 @@
+# What this version changes for a person whose repo an older Rekha set up (core/upgrades/0.2.0.toml says how it is read).
+schema_version = 1
+
+[[change]]
+says = "Two small packages with security holes made public on 30 and 31 December 2026 (js-yaml, minimatch) move to fixed versions. They are part of the developer tools, not of the app your users open."

@@ -236,6 +236,13 @@ def test_the_next_steps_without_work_by_hand(low):
     assert change.next_steps(apply(low, "S1", "production").change) == "`make api`, `make setup`"
 
 
+def test_the_next_steps_lock_anew_when_pnpms_settings_change(low):
+    """An override that moves a package stopped `make setup`: the lockfile holds the overrides it was made with."""
+    done = apply(low, "S1", "production").change
+    done.owned = ["pnpm-workspace.yaml (changes)"]
+    assert change.next_steps(done) == "`pnpm install --lockfile-only`, `make api`, `make setup`"
+
+
 def test_it_refuses_what_it_should(high, capsys):
     def said(*argv: str) -> str:
         assert main(["change", *argv, "--profile", str(profile(high))]) == 1

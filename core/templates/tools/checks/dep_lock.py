@@ -31,9 +31,11 @@ Written by Rekha; standard library only, plus uv and pnpm.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -86,8 +88,19 @@ def targets(instance: dict[str, Any]) -> list[str]:
     return checklib.strings(instance["manifests"], "manifests")
 
 
-def _tool(name: str) -> str:
-    found = shutil.which(name)
+def _env(root: Path) -> dict[str, str]:
+    """With the pnpm that package.json pins first on PATH, as `make` has it: started by itself, this check met
+    whatever pnpm the machine has, and blamed the lockfile for an option that one doesn't know."""
+    folder = str(Path(__file__).resolve().parents[1])
+    if folder not in sys.path:
+        sys.path.append(folder)
+    import worktree_env
+
+    return worktree_env.with_tools(dict(os.environ), root)
+
+
+def _tool(name: str, env: dict[str, str]) -> str:
+    found = shutil.which(name, path=env.get("PATH"))
     if found is None:
         raise checklib.DataError(
             f"`{name}` isn't installed, so the lockfiles can't be compared with their projects. Fix: run `make setup` "
@@ -145,7 +158,7 @@ class _Found:
             return
         folder = self.root / deplib.folder(rel) if deplib.folder(rel) else self.root
         done = subprocess.run(
-            [_tool("uv"), "lock", "--check", "--offline", "--project", str(folder)],
+            [_tool("uv", dict(os.environ)), "lock", "--check", "--offline", "--project", str(folder)],
             cwd=self.root,
             text=True,
             capture_output=True,
@@ -228,9 +241,19 @@ class _Found:
             return
         if deplib.sibling(rel, "package.json") in self.every:
             folder = self.root / deplib.folder(rel) if deplib.folder(rel) else self.root
-            argv = [_tool("pnpm"), "install", "--frozen-lockfile", "--lockfile-only", "--offline", "--ignore-scripts"]
+            env = _env(self.root)
+            argv = [
+                _tool("pnpm", env),
+                "install",
+                "--frozen-lockfile",
+                "--lockfile-only",
+                "--offline",
+                "--ignore-scripts",
+            ]
             argv += ["--trust-lockfile", "--reporter", "silent"]  # in step only: pnpm's age check needs the network
-            done = subprocess.run(argv, cwd=folder, text=True, capture_output=True, check=False, timeout=TIMEOUT_S)
+            done = subprocess.run(
+                argv, cwd=folder, env=env, text=True, capture_output=True, check=False, timeout=TIMEOUT_S
+            )
             if done.returncode != 0:
                 self.add(
                     lock,

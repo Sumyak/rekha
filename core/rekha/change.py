@@ -971,7 +971,10 @@ def next_steps(change: Difference, last: tuple[str, ...] = ("make api", "make se
     locks = (
         ("uv lock", "pyproject.toml" in change.merged),
         (f"uv lock --project {semgrep}", any(f.startswith(f"{semgrep}/pyproject.toml ") for f in change.owned)),
-        ("pnpm install --lockfile-only", "frontend/package.json" in change.merged),
+        (
+            "pnpm install --lockfile-only",
+            "frontend/package.json" in change.merged or any(f.startswith("pnpm-workspace.yaml ") for f in change.owned),
+        ),
     )
     lock = [command for command, needed in locks if needed]
     hand = ["the changes by hand"] if change.by_hand else []
