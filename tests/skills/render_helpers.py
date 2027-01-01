@@ -18,17 +18,17 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from jinja2 import FileSystemLoader
-
-from rekha import ROOT
+from rekha import CORE, ROOT
 from rekha.context import build_context
 from rekha.expr import truth
 from rekha.pack import load_pack
 from rekha.profile import load_profile
-from rekha.templating import make_env
+from rekha.render import _layer
 from tests.helpers import FIXTURES, load
 
 ADAPTER = ROOT / "adapters/claude"
+PACK = ROOT / "packs/django-react"
+REAL = load_pack(ROOT, "django-react")
 SKILLS = ADAPTER / "templates/.claude/skills"
 
 # The two repos every plan-05 test renders: the smallest (low, no UI, no database, no jobs, no AI)
@@ -43,20 +43,20 @@ def profile_data(name: str) -> dict[str, Any]:
 
 def context(data: dict[str, Any], **flags: bool) -> dict[str, Any]:
     pack = load_pack(FIXTURES, "pack-mini")
-    pack = dataclasses.replace(pack, flags=pack.flags | flags)
+    pack = dataclasses.replace(pack, flags=pack.flags | flags, commands=REAL.commands, layout=REAL.layout)
     data = json.loads(json.dumps(data))
     data["pack"] = "pack-mini"
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "profile.json"
         path.write_text(json.dumps(data))
         profile = load_profile(path)
-    return build_context(profile, pack)
+    return build_context(profile, pack) | {"capabilities": sorted(REAL.capabilities)}
 
 
 def render(template: Path, ctx: dict[str, Any], **extra: Any) -> str:
     """Render as the render does: the adapter's folder is the loader's root, so templates can import
-    each other by their path under it."""
-    env = make_env(FileSystemLoader(str(ADAPTER)))
+    each other by their path under it, and the pack's words by `pack/`."""
+    env = _layer("adapter claude", ADAPTER, (("core", CORE), ("pack", PACK))).env
     return env.from_string(template.read_text()).render(**(ctx | extra))
 
 
@@ -114,7 +114,6 @@ CHECKS_PATHS = [
     ".github/workflows/verify.yml",
     "frontend/e2e/**",
 ]
-PACK = ROOT / "packs/django-react"
 _UI_ONLY = (
     "frontend/",
     "docs/design.md",
@@ -126,7 +125,9 @@ _UI_ONLY = (
     "tools/scaffold/new_screen.py",
 )
 _DB_ONLY = ("backend/modules/*/migrations",)
-_MAKEFILE = (PACK / "templates/Makefile.j2").read_text()
+_MAKEFILE = re.sub(
+    r'\{% include "core/(.+?)" %\}', lambda m: (CORE / m[1]).read_text(), (PACK / "templates/Makefile.j2").read_text()
+)
 
 
 def _make_args() -> dict[str, set[str]]:
@@ -172,7 +173,12 @@ def repo_paths(ctx: dict[str, Any]) -> list[str]:
     pack), what a command makes later, and what the checks write. `*` is one path segment; a trailing
     `/**` is everything below a folder."""
     paths = list(MADE_LATER) + list(CHECKS_PATHS)
-    for layer in (ROOT / "core/files.toml", ADAPTER / "files.toml", PACK / "files.toml"):
+    for layer in (
+        ROOT / "core/files.toml",
+        ADAPTER / "files.toml",
+        ROOT / "parts/react/files.toml",
+        PACK / "files.toml",
+    ):
         data = tomllib.loads(layer.read_text())
         for entry in data.get("file", []):
             if truth(entry.get("when", "true"), ctx):

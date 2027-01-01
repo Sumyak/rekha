@@ -28,7 +28,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 5 | `rekha change` | Done (R120) |
 | 6 | Weekly cleanup | Done (R123) |
 | 7 | Growth trials: 10, 50, 100 features | |
-| 8 | The Node pack | |
+| 8 | The Node pack | The toy pack is done (R129); the Node pack is next |
 | 9 | `/rekha:adopt` | Built (R128, `docs/research/existing-apps.md`). Left: the second user's repo, with their yes |
 | 10 | `/rekha:upgrade` | Done (R127) |
 | 11 | Codex, Cursor and Gemini | Done (R126, `docs/research/other-agents.md`) |

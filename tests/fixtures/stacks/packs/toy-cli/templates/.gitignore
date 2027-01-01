@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+__pycache__/
+.env
+.env.*
+.claude/settings.local.json
+.rekha/logs/
+.rekha/venvs/
+.claude/guard/log/
+.rekha/nightly/

@@ -14,6 +14,8 @@ import re
 
 import sql_changes  # pyright: ignore[reportMissingImports]  # beside this file
 
+PLANTED = 'export async function up(db) {\n  await db.dropTable("planted");\n}\n'  # a planted test adds it
+
 TOKEN = re.compile(
     r"(?P<comment>//[^\n]*|/\*.*?(?:\*/|\Z))"
     r"|(?P<text>'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"|`(?:[^`\\]|\\.)*`)",
@@ -72,6 +74,14 @@ def _end(text: str, at: int, block: bool) -> int:
     return len(text)
 
 
+def _written(text: str, given: str) -> bool:
+    """Whether what a call runs is a name that this file gives a string, or takes from a list of them."""
+    name = re.match(r"\s*(\w+)\s*(?:,|\Z)", given)
+    return bool(name) and bool(
+        re.search(rf"\b(?:const|let|var)\s+{name[1]}\s*(?::[^=\n]+)?(?:=\s*[\"'`\[]|\bof\b)", text)
+    )
+
+
 def changes(text: str) -> list[tuple[int, str]]:
     strings = [m for m in TOKEN.finditer(text) if m.lastgroup == "text"]
     bare = TOKEN.sub(lambda m: _blank(m.group()), text)  # the code alone, every character at its place
@@ -100,7 +110,9 @@ def changes(text: str) -> list[tuple[int, str]]:
             for s in told:
                 spoken.pop(s.start(), None)
             spoken[told[0].start()] = " x ".join(s.group()[1:-1] for s in told)
-        elif not any(s.start() in spoken for s in told) and (not spoken or "(" in bare[call.end() : end]):
+        elif text[: call.start()].rstrip().endswith("`"):  # `sql`...`.execute(db)`: what it runs stands before it
+            continue
+        elif not any(s.start() in spoken for s in told) and not (spoken and _written(text, bare[call.end() : end])):
             add(call.start(), "it runs SQL that isn't written out in this file, so nobody can tell what it does")
     if reads := re.search(r"\breadFile(?:Sync)?\s*\(", bare):
         add(reads.start(), "it runs what another file says, so nobody can tell from this one what it does")

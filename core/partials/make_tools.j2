@@ -1,0 +1,134 @@
+lint:
+	@$(TOOL) tools/verify.py --only lint
+
+{% if "typecheck" in commands %}
+typecheck:
+	@$(TOOL) tools/verify.py --only types
+
+{% endif %}
+# make test ONLY={{ layout.modules }}/orders: the tests of what you touch. Files, folders and test ids, with spaces between.
+{% if "e2e" in commands %}
+# make e2e ONLY=frontend/e2e/orders.spec.ts: only these browser tests.
+{% endif %}
+test:
+	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only unit)
+
+verify-fast:
+	@$(TOOL) tools/verify.py --fast
+
+verify:
+	@$(TOOL) tools/verify.py
+
+{% if "e2e" in commands %}
+e2e:
+	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only e2e)
+
+{% endif %}
+verify-full:
+	@$(TOOL) tools/verify.py --full
+
+{% if "api" in commands %}
+api:
+	@$(TOOL) tools/api.py
+
+{% endif %}
+health:
+	@$(UV) python -I tools/health/run.py $(if $(ONLY),--only "$(ONLY)") $(if $(MIN_LEVEL),--min-level "$(MIN_LEVEL)") $(if $(SEEN),--seen)
+
+cleanup:
+	@$(UV) python -I tools/health/cleanup.py
+
+{% if "screens" in commands %}
+screens:
+	$(call need,NAME,make screens NAME=order)
+	@$(TOOL) tools/screens.py "$(NAME)"
+
+{% endif %}
+decision:
+	$(call need,NAME,make decision NAME=short-name-of-the-decision MODULES=orders)
+	@$(TOOL) tools/decision.py new "$(NAME)" $(if $(TITLE),--title "$(TITLE)") $(if $(MODULES),--modules "$(MODULES)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(RULES),--rules "$(RULES)") $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)")
+
+{% if "new-module" in commands %}
+new-module:
+	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts] [CRITICAL=1])
+	@$(TOOL) tools/scaffold/new_module.py "$(NAME)" $(if $(ABOVE),--above "$(ABOVE)") $(if $(CRITICAL),--critical)
+
+{% endif %}
+{% if "new-feature" in commands %}
+new-feature:
+	$(call need,MODULE,make new-feature MODULE=orders NAME=place_order [ENDPOINT=no])
+	$(call need,NAME,make new-feature MODULE=orders NAME=place_order [ENDPOINT=no])
+	@$(TOOL) tools/scaffold/new_feature.py "$(MODULE)" "$(NAME)"$(if $(filter no,$(ENDPOINT)), --no-endpoint)
+
+{% endif %}
+{% if "new-screen" in commands %}
+new-screen:
+	$(call need,NAME,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order] [AT=/orders/new] [UNDER=orders for a page no menu shows])
+	$(call need,ROLES,make new-screen NAME=orders ROLES=owner$(comma)staff [ENTITY=order] [AT=/orders/new] [UNDER=orders for a page no menu shows])
+	@$(TOOL) tools/scaffold/new_screen.py "$(NAME)" --roles "$(ROLES)" $(if $(ENTITY),--entity "$(ENTITY)") $(if $(UNDER),--under "$(UNDER)") $(if $(AT),--at "$(AT)")
+
+{% endif %}
+{% if "new-adapter" in commands %}
+new-adapter:
+	$(call need,MODULE,make new-adapter MODULE=orders NAME=payment_provider)
+	$(call need,NAME,make new-adapter MODULE=orders NAME=payment_provider)
+	@$(TOOL) tools/scaffold/new_adapter.py "$(MODULE)" "$(NAME)"
+
+{% endif %}
+{% if "new-migration" in commands %}
+new-migration:
+	$(call need,MODULE,make new-migration MODULE=orders)
+	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)$(if $(ANSWER), --answer "$(ANSWER)")
+
+{% endif %}
+{% if flags.has_jobs and "new-job" in commands %}
+new-job:
+	$(call need,MODULE,make new-job MODULE=orders NAME=send_reminders [CRON="0 6 * * *"])
+	$(call need,NAME,make new-job MODULE=orders NAME=send_reminders [CRON="0 6 * * *"])
+	@$(TOOL) tools/scaffold/new_job.py "$(MODULE)" "$(NAME)" $(if $(CRON),--cron "$(CRON)")
+
+{% endif %}
+{% if flags.has_ai and "new-ai-job" in commands %}
+new-ai-job:
+	$(call need,NAME,make new-ai-job NAME=summarise_order [NEXT=1])
+	@$(TOOL) tools/scaffold/new_ai_job.py "$(NAME)"$(if $(NEXT), --next)
+
+{{ ai_eval }}
+{% endif %}
+# Context, feature plans, flows and the rule lifecycle.
+
+context:
+	@$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)")
+
+plan:
+	$(call need,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	$(call need,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	@$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)")
+
+plan-clarify:
+	$(call need,NAME,make plan-clarify NAME=cancel-order [PR=236])
+	@$(TOOL) tools/plan.py clarify "$(NAME)" $(if $(PR),--pr "$(PR)")
+
+plan-resume:
+	@$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)")
+
+plan-done:
+	$(call need,NAME,make plan-done NAME=cancel-order)
+	@$(TOOL) tools/plan.py done "$(NAME)"
+
+{% if "new-workflow" in commands %}
+new-workflow:
+	$(call need,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
+	$(call need,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
+	$(call need,KIND,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
+	$(call need,STEPS,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
+	@$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" --steps "$(STEPS)"
+
+{% endif %}
+rules:
+	@$(TOOL) tools/rules.py sync
+
+rule-activate:
+	$(call need,RULE,make rule-activate RULE=R-NEVER-3 TARGET=orders)
+	$(call need,TARGET,make rule-activate RULE=R-NEVER-3 TARGET=orders)
+	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)"

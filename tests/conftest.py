@@ -17,6 +17,8 @@ def _owned_record_in_a_test_folder(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_cloud_session(monkeypatch):
-    """The tests run in Claude Code's cloud sessions too, where the tools do a little more (tools/worktree_env.py)."""
-    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+def _no_cloud_session(request, monkeypatch):
+    """The tests run in Claude Code's cloud sessions too, where the tools do a little more (tools/worktree_env.py). A
+    sample is a real run where it is: in the cloud, setup must do there what it does for a person."""
+    if request.node.get_closest_marker("sample") is None:
+        monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)

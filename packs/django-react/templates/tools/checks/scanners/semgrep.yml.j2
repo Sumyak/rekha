@@ -1,0 +1,83 @@
+# R-SAST's Semgrep rules (Medium and up): flaws AI-written code often has, which ruff's security
+# rules (S) don't see. tools/checks/sast.py runs them over the backend's and the frontend's code,
+# offline, with `# nosemgrep` comments switched off. A rule's id is what an exception in
+# .rekha/exceptions.toml names (`<path>:<rule id>`); metadata.fix is the message's Fix line.
+# Written by Rekha; a change is a decision (the add-check skill says how).
+rules:
+{% include "react/scanners/semgrep.yml.j2" %}
+  # --- backend --------------------------------------------------------------------------------------
+  - id: csrf-switched-off
+    languages: [python]
+    severity: ERROR
+    message: A view is exempt from Django's CSRF check (csrf_exempt), so another site can post to it as the signed-in user.
+    metadata:
+      fix: remove csrf_exempt; an endpoint called by other services authenticates them another way (an ask-first item)
+    pattern-either:
+      - pattern: |
+          @django.views.decorators.csrf.csrf_exempt
+          def $F(...): ...
+      - pattern: django.views.decorators.csrf.csrf_exempt($X)
+      - pattern: django.utils.decorators.method_decorator(django.views.decorators.csrf.csrf_exempt, ...)
+
+  - id: redirect-to-request-data
+    languages: [python]
+    severity: ERROR
+    message: The response redirects to a place the request names, so a link can send a signed-in user to another site.
+    metadata:
+      fix: redirect to a fixed path, or check it first with django.utils.http.url_has_allowed_host_and_scheme
+    patterns:
+      - pattern-either:
+          - pattern: django.shortcuts.redirect(<... request.$WHERE ...>, ...)
+          - pattern: django.http.HttpResponseRedirect(<... request.$WHERE ...>, ...)
+          - pattern: django.http.HttpResponsePermanentRedirect(<... request.$WHERE ...>, ...)
+      - metavariable-regex:
+          metavariable: $WHERE
+          regex: ^(GET|POST|headers|META|COOKIES|body|data|query_params)$
+
+  - id: request-data-in-raw-response
+    languages: [python]
+    severity: ERROR
+    message: Text from the request is sent back as an HTML response without escaping, so a link can run script in the page.
+    metadata:
+      fix: return JSON (a Ninja schema), or render a template, which escapes it
+    patterns:
+      - pattern-either:
+          - pattern: django.http.HttpResponse(<... request.$WHERE ...>, ...)
+          - pattern: django.utils.safestring.mark_safe(<... request.$WHERE ...>)
+          - pattern: django.utils.html.format_html(<... request.$WHERE ...>)
+      - metavariable-regex:
+          metavariable: $WHERE
+          regex: ^(GET|POST|headers|META|COOKIES|body|data|query_params)$
+
+  - id: jwt-signature-not-checked
+    languages: [python]
+    severity: ERROR
+    message: A JSON web token is read without checking its signature, so anyone can write one.
+    metadata:
+      fix: decode it with the key and the algorithms it must use, and keep verify_signature on
+    pattern-either:
+      - pattern: |
+          jwt.decode(..., options={..., "verify_signature": False, ...}, ...)
+      - pattern: jwt.decode(..., verify=False, ...)
+      - pattern: jwt.decode(..., algorithms=[..., "none", ...], ...)
+
+  - id: any-host-allowed
+    languages: [python]
+    severity: ERROR
+    message: ALLOWED_HOSTS lets in any host name ("*"), which opens password-reset links and cache keys to host-header attacks.
+    metadata:
+      fix: list the host names the app is served on (backend/config/env.py reads them from ALLOWED_HOSTS)
+    pattern-either:
+      - pattern: ALLOWED_HOSTS = [..., "*", ...]
+      - pattern: ALLOWED_HOSTS = (..., "*", ...)
+      - pattern: ALLOWED_HOSTS = "*"
+
+  - id: any-origin-allowed
+    languages: [python]
+    severity: ERROR
+    message: Cross-origin requests are allowed from any site (CORS allow-all), with the user's cookies.
+    metadata:
+      fix: list the origins that may call the API in CORS_ALLOWED_ORIGINS; the frontend is served from the same origin
+    pattern-either:
+      - pattern: CORS_ALLOW_ALL_ORIGINS = True
+      - pattern: CORS_ORIGIN_ALLOW_ALL = True

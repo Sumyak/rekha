@@ -1,0 +1,5 @@
+# What this version changes for a person whose repo an older Rekha set up (core/upgrades/0.2.0.toml says how it is read).
+schema_version = 1
+
+[[change]]
+says = "Rekha's own files say what this app is built with in one place (`tools/stack.toml`). Nothing changes in the app."

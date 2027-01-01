@@ -41,8 +41,8 @@ def test_every_step_has_paths_and_a_group(repo):
 
 def write_repo(tmp: Path, steps: list[str]) -> Path:
     (tmp / "tools").mkdir(parents=True)
-    (tmp / "tools" / "verify.py").write_bytes((TEMPLATES / "tools/verify.py").read_bytes())
-    (tmp / "tools" / "worktree_env.py").write_bytes((TEMPLATES / "tools/worktree_env.py").read_bytes())
+    for name in ("verify.py", "worktree_env.py", "stack.py", "stack.toml"):
+        (tmp / "tools" / name).write_bytes((TEMPLATES / "tools" / name).read_bytes())
     (tmp / "tools" / "verify_steps.toml").write_text("\n".join(steps))
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp, check=True)
     subprocess.run(["git", "-c", "user.email=a@example.test", "-c", "user.name=a", "add", "-A"], cwd=tmp, check=True)
@@ -296,7 +296,7 @@ def test_a_tree_git_cant_vouch_for_is_logged_dirty(tmp_path):
     one, a folder git refuses to read), the run is logged dirty: plan 06 reuses a run only when it is false."""
     repo = tmp_path / "plain"
     (repo / "tools").mkdir(parents=True)
-    for name in ("verify.py", "worktree_env.py"):
+    for name in ("verify.py", "worktree_env.py", "stack.py", "stack.toml"):
         (repo / "tools" / name).write_bytes((TEMPLATES / "tools" / name).read_bytes())
     (repo / "tools" / "verify_steps.toml").write_text(step("a", say("pass")))
     env = {k: v for k, v in os.environ.items() if not k.startswith("APP_")} | {"GIT_CEILING_DIRECTORIES": str(tmp_path)}

@@ -26,6 +26,7 @@ from health.registry import REGISTRY, Registry, load_checks, run_checks
 from health.repo import Repo
 from health.tests import fakes
 from rekha import toolbox, unpack
+from tests.layers import templates
 
 HERE = Path(schedule.__file__).resolve()
 REAL_BY_AGENT = schedule.by_agent
@@ -115,7 +116,7 @@ def gone(pid: int, wait: float = 10) -> bool:
 
 
 def pack_tool(name: str) -> Path:
-    return HERE.parents[2] / "packs/django-react/templates/tools" / name
+    return templates() / "tools" / name
 
 
 def project_of(folder: str) -> str:

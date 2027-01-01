@@ -2,7 +2,6 @@
 name: add-check
 description: "Use when the owner gives a new rule (a \"never\"), or corrects the same thing a second time. It turns the correction into a check that is proven to catch it."
 ---
-{% import "templates/.claude/skills/_common.j2" as common %}
 
 # Add a check
 
@@ -15,21 +14,46 @@ One sentence, a "never" or an "always", in the owner's words. Two rules are done
 
 | Capability | Kind of rule | Parameters |
 |---|---|---|
+{% if "boundary" in capabilities %}
 | `boundary` | Never import across a line | `from`, `to` (modules) |
+{% endif %}
+{% if "banned-api" in capabilities %}
 | `banned-api` | Never call or use X outside Y | `pattern`, `allowed` |
+{% endif %}
+{% if "generated-path" in capabilities %}
 | `generated-path` | Never edit certain files (generated) | `glob` |
+{% endif %}
+{% if "immutable-path" in capabilities %}
 | `immutable-path` | Never edit certain files | `glob` |
+{% endif %}
+{% if "immutable-record" in capabilities %}
 | `immutable-record` | Never change or delete a record | `table` (`module.Model`) |
+{% endif %}
+{% if "scoped-data" in capabilities %}
 | `scoped-data` | Never show one organisation's data to another | `models` |
+{% endif %}
+{% if "pii-guard" in capabilities %}
 | `pii-guard` | Never log or send personal data | `patterns`, `places` |
+{% endif %}
+{% if "ask-gate" in capabilities %}
 | `ask-gate` | Never do X without the owner | `commands`, `paths` |
+{% endif %}
+{% if "rule-test" in capabilities %}
 | `rule-test` | A behaviour rule | `module` |
+{% endif %}
 
 - **`banned-api`:** give what code holds: the web address (`graph.example.com`), the package as code imports it (`stripe`), the function (`requests.post`), the setting (`PAY_API_KEY`). One rule names one thing: a service reached by an address and by its SDK takes two.
+{% if "rule-test" in capabilities %}
 - **`rule-test`:** the check is the rule's own table test, `test_<slug>_table` (`test_r_never_<number>_table` for a never) in the module's tests, parametrized over cases that start `blocked`, `allowed` and `boundary`.
+{% endif %}
+{% if "ask-gate" in capabilities %}
 - **`ask-gate`:** a change to one of its paths needs a decision that quotes the owner and names the file; its commands are refused by the guard, so only the owner runs them.
-- **A rule that guards something outside** (a message, a payment) also gets a `banned-api` rule: the adapter is used only in `backend/modules/<module>/gateway.py`. Then every way in goes through one place.
+{% endif %}
+- **A rule that guards something outside** (a message, a payment) also gets a `banned-api` rule: the adapter is used only in `{{ layout.modules }}/<module>/gateway.{{ layout.env.split(".")[-1] }}`. Then every way in goes through one place.
+{% if "scoped-data" in capabilities %}
+{% import "templates/.claude/skills/_common.j2" as common %}
 - **`scoped-data`:** {{ common.scoped_traps() | replace("\n", "\n  ") }}
+{% endif %}
 
 If nothing fits, it is `prose-only` with a `reason`: written down, and nothing fails when it is broken. Say so to the owner.
 

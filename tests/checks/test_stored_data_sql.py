@@ -61,6 +61,13 @@ ASKS = [
     ("DROP TRIGGER t ON a", 1),
     ("DROP TABLE a, b", 1),
     ("TRUNCATE a", 1),
+    (r"SELECT 1 WHERE b LIKE 'x' ESCAPE '\'; DELETE FROM a", 1),
+    ("CREATE PROCEDURE p() BEGIN CASE WHEN 1 THEN SELECT 1; END CASE; END;\nDELETE FROM a", 2),
+    ("CREATE FUNCTION f(begin date) RETURNS int AS $$ SELECT 1 $$ LANGUAGE sql;\nDELETE FROM a", 2),
+    ("CREATE PROCEDURE p() BEGIN SELECT 1;\nDELETE FROM a", 1),
+    ("/*!50001 DROP TABLE a */", 1),
+    ("/* a; DROP TABLE a", 1),
+    ("CREATE TABLE old.a (x int);\nDROP TABLE a", 2),
     ("CREATE TABLE IF NOT EXISTS a (x int);\nDROP TABLE a", 2),
     ("CREATE TABLE a (x int);\nDROP TABLE a, b", 2),
     # the usual way round in SQLite: the old table goes, and a new one takes its name
@@ -155,6 +162,19 @@ def test_a_trigger_made_again_in_the_next_string_is_no_loss():
     up = "export async function up(db) {\n%s\n}\n"
     assert script.changes(up % f"{drop}\n{make}") == []
     assert [line for line, _ in script.changes(up % f"await sql`SELECT 1`;\n{drop}")] == [3]
+
+
+@pytest.mark.parametrize(
+    "call",
+    ['db.runSql(readFileSync("up.sql"))', 'db.query(other); db.query("CREATE INDEX i ON a (b)")', "rows.clear()"],
+)
+def test_sql_that_a_script_takes_from_elsewhere_waits(call):
+    assert script.changes("export async function up(db) { " + call + "; }")
+
+
+def test_each_readers_own_example_waits():
+    """The one a planted test adds (ask_gate.py): a reader that lets it pass lets everything pass."""
+    assert sql.changes(sql.PLANTED) and script.changes(script.PLANTED)
 
 
 ALEMBIC = (

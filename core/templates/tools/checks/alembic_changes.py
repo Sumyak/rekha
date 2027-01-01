@@ -105,7 +105,9 @@ def _from_sqlalchemy(tree: ast.Module) -> set[str]:
         for node in tree.body
         if isinstance(node, ast.Import | ast.ImportFrom)
         for alias in node.names
-        if re.match(r"(?:sqlalchemy|alembic|geoalchemy2|sqlmodel|pgvector)\b", getattr(node, "module", "") or alias.name)
+        if re.match(
+            r"(?:sqlalchemy|alembic|geoalchemy2|sqlmodel|pgvector)\b", getattr(node, "module", "") or alias.name
+        )
     }
 
 

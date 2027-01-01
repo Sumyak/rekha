@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 VENDOR = ROOT / "adapters/claude/vendor"
 LOCK = tomllib.loads((VENDOR / "vendor.lock.toml").read_text())["skill"]
-NOTICE = (ROOT / "packs/django-react/templates/NOTICE.md.j2").read_text()
+NOTICE = (ROOT / "core/templates/NOTICE.md.j2").read_text()
 FILES = tomllib.loads((ROOT / "adapters/claude/files.toml").read_text())
 
 

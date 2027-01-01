@@ -22,7 +22,7 @@ def fake_bin(tmp: Path, **scripts: str) -> dict[str, str]:
 
 def setup_repo(tmp: Path) -> Path:
     (tmp / "tools").mkdir(parents=True)
-    for name in ("setup.py", "worktree_env.py"):
+    for name in ("setup.py", "worktree_env.py", "stack.py", "stack.toml"):
         (tmp / "tools" / name).write_bytes((TEMPLATES / "tools" / name).read_bytes())
     (tmp / "docker-compose.yml").write_text("services: {}\n")
     return tmp
@@ -128,7 +128,10 @@ def test_setup_is_stdlib_only():
         tree = ast.parse((TEMPLATES / "tools" / name).read_text())
         mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
         mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-        assert mods <= set(sys.stdlib_module_names) | {"worktree_env"}, (name, mods - set(sys.stdlib_module_names))
+        assert mods <= set(sys.stdlib_module_names) | {"worktree_env", "stack"}, (
+            name,
+            mods - set(sys.stdlib_module_names),
+        )
     assert os.path.exists(TEMPLATES / "tools" / "setup.py")
 
 
@@ -378,6 +381,7 @@ CHROME = 'case "$*" in *"playwright install"*) echo "blocked" >&2; exit 1;; esac
 def test_a_browser_that_cant_be_downloaded_is_no_failure_where_a_chrome_is_there(tmp_path):
     repo = frontend_repo(tmp_path)
     (repo / "package.json").write_text("{}")
+    (repo / "frontend/playwright.config.ts").write_text("")
     env = fake_bin(tmp_path, docker="exit 0", uv="exit 0", pnpm=CHROME, git="exit 0", node="echo v24.11.0")
     done = run_setup(repo, env, "--no-db")
     assert done.returncode == 1 and "playwright install chromium` failed" in done.stderr

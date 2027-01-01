@@ -20,8 +20,9 @@ from pathlib import Path
 import pytest
 
 _PARENT = Path(__file__).resolve().parents[2]  # core/
-if str(_PARENT) not in sys.path:
-    sys.path.insert(0, str(_PARENT))
+for folder in (_PARENT, _PARENT.parent):  # and Rekha's own, for tests/layers.py
+    if str(folder) not in sys.path:
+        sys.path.append(str(folder))
 
 PROFILE = "full-high"  # every area has something to check
 

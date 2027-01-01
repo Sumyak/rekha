@@ -11,7 +11,7 @@ from rekha.derive import derive
 from rekha.interview import fill_defaults
 from rekha.pack import Pack
 from rekha.profile import Profile, first_roles_and_source, flow_hints, nevers_by_module
-from rekha.rules import RuleInstance, profile_flags, resolve_rules
+from rekha.rules import RuleInstance, profile_flags, resolve_rules, unchecked_rules
 from rekha.shared import rules_tool
 from rekha.templating import make_env
 
@@ -30,20 +30,24 @@ CONTEXT_KEYS = (
     "created",
     "top_nevers",
     "images",
+    "layout",
+    "capabilities",
+    "commands",
+    "unchecked",
 )
 # The overview's default: the capability id with `-` written as `_` (banned-api -> banned_api.toml).
 DEFAULT_CHECK_DEST = "tools/checks/{{ capability | replace('-', '_') }}.toml"
-DEFAULT_PLANTED_DEST = "backend/tests/rules/planted/{{ rule.slug }}.py"
+DEFAULT_PLANTED_DEST = "{{ layout.rule_tests }}/planted/{{ rule.slug }}.py"
 
 
 def planted_dest(pack: Pack, capability: str, rule: dict[str, Any], check: dict[str, Any]) -> str | None:
     """Where a rule's planted violation for one capability goes, or None if the pack plants none.
-    `planted_dest` may use `rule`, `check` and `capability`."""
+    `planted_dest` may use `rule`, `check`, `capability` and `layout`."""
     impl = pack.capabilities.get(capability)
     if impl is None or impl.planted is None:
         return None
     source = impl.planted_dest or DEFAULT_PLANTED_DEST
-    return make_env().from_string(source).render(rule=rule, check=check, capability=capability)
+    return make_env().from_string(source).render(rule=rule, check=check, capability=capability, layout=pack.layout)
 
 
 def check_dest(pack: Pack, capability: str) -> str:
@@ -120,4 +124,8 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
         "created": profile.created,
         "top_nevers": rules_tool().top_nevers(rule_dicts),  # the owner's nevers first (plan 08 T3)
         "images": dict(pack.images),
+        "layout": copy.deepcopy(pack.layout),
+        "commands": sorted(pack.commands),  # the `make` targets the pack has
+        "capabilities": sorted(pack.capabilities),  # what the pack can check, whatever the profile's rules
+        "unchecked": [dataclasses.asdict(r) for r in unchecked_rules(profile, pack)],  # its rules the pack can't check
     }

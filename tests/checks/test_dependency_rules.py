@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 
+import rekha
 from tests.checks.helpers import copy_of, in_repo, planted_test, planting, run_checks
 from tests.checks.test_harness import load_from
 from tests.pack.conftest import TEMPLATES
@@ -165,7 +166,7 @@ def test_semgrep_only_where_something_is_at_stake(rendered):
 
 
 def pack_semgrep() -> str:
-    return tomllib.loads((TEMPLATES.parent / "pack.toml").read_text())["versions"]["semgrep"]
+    return tomllib.loads((rekha.ROOT / "packs/django-react/pack.toml").read_text())["versions"]["semgrep"]
 
 
 def test_fresh_renders_pass_the_offline_checks(repo):
@@ -1042,7 +1043,7 @@ def fake_bin(tmp: Path, **scripts: str) -> dict[str, str]:
 def test_setup_installs_gitleaks_and_semgreps_own_environment(tmp_path):
     repo = tmp_path / "repo"
     (repo / "tools/checks/scanners/semgrep").mkdir(parents=True)
-    for name in ("setup.py", "worktree_env.py"):
+    for name in ("setup.py", "worktree_env.py", "stack.py", "stack.toml"):
         shutil.copy(TEMPLATES / "tools" / name, repo / "tools" / name)
     (repo / "docker-compose.yml").write_text("services: {}\n")
     (repo / "pyproject.toml").write_text("")
@@ -1084,7 +1085,7 @@ RELEASES = {
 def test_the_scanner_pins_are_well_formed():
     pins = tomllib.loads((TEMPLATES / "tools/checks/scanners/pins.toml").read_text())
     found = re.search(
-        r"Checked against PyPI and npm on (\d{4}-\d\d-\d\d)", (TEMPLATES.parent / "pack.toml").read_text()
+        r"Checked against PyPI and npm on (\d{4}-\d\d-\d\d)", (rekha.ROOT / "packs/django-react/pack.toml").read_text()
     )
     assert found, "pack.toml's [versions] comment must say the day the pins were checked"
     pinned_on = datetime.date.fromisoformat(found[1])

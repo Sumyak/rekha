@@ -84,12 +84,12 @@ def test_the_readme_starts_an_owner_in_a_folder_the_setup_accepts():
 def test_the_owners_documents_promise_no_weekly_cleanup():
     """The nightly run (plan 06 T6) doesn't read these lists, and the weekly cleanup (R123) is the owner's to start."""
     for path in (
-        "packs/django-react/templates/docs/handoffs/learned.md.j2",
+        "core/templates/docs/handoffs/learned.md.j2",
         "packs/django-react/templates/pyproject.toml.j2",
     ):
         text = (ROOT / path).read_text(encoding="utf-8")
         assert "nightly" not in text and "weekly" not in text, path
-    ledger = (ROOT / "packs/django-react/templates/docs/cleanup.md.j2").read_text(encoding="utf-8")
+    ledger = (ROOT / "core/templates/docs/cleanup.md.j2").read_text(encoding="utf-8")
     assert "nightly" not in ledger and "To get that every week, the owner makes a scheduled task" in ledger
 
 

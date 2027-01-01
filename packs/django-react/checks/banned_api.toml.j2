@@ -107,7 +107,7 @@ fix = {{ fix | toml_str }}
 {% elif item.rule.source == "never" %}
 {#- One entry per side (tools/rules.py says which). An address is looked for on both, so the side with no allowed
     place of its own names the other's. #}
-{% set entries = item.params | banned_entries %}
+{% set entries = item.params | banned_entries(layout) %}
 {% set places = entries | map(attribute="allowed") | sum(start=[]) %}
 {% for entry in entries %}
 {% set to = entry.allowed or places %}

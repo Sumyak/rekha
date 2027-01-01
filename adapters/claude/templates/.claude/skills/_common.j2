@@ -1,9 +1,6 @@
 {#- A part two skills share; not written into a repo by itself: the skill files import it at render time. -#}
+{% import "pack/words.j2" as stack %}
 {% macro scoped_traps() -%}
 Where the repo scopes data by organisation (the organisation rule in `docs/rules.md`, if this repo has one):
-- A key from a scoped model to a table every organisation shares (users, the organisation itself) is hidden: `related_name="+"`.
-- An upsert names `organisation` in `unique_fields`.
-- Finish the work inside `scoped(org)` and never `yield` there.
-- Fixtures and `loaddata` need `unscoped("why")`.
-- Deleting a user or an organisation needs a scope.
+{{ stack.scoped_traps() }}
 {%- endmacro %}

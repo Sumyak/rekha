@@ -1,0 +1,12 @@
+schema_version = 1
+# The layer map, top to bottom: a module may import only modules in the layers below its own, and
+# only through their api.{{ layout.env.split(".")[-1] }}. `make new-module` edits the `layers` line, and with CRITICAL=1 the
+# `critical` line too (it equals answers.H1 in .rekha/profile.json). Modules the product's
+# interview named come first; accounts, ai (if the product uses AI) and core are the pack's own.
+layers = {{ (modules.layers + [["accounts"]] + ([["ai"]] if flags.has_ai else []) + [["core"]]) | tojson }}
+critical = {{ modules.critical | tojson }}
+public_api = "api.{{ layout.env.split(".")[-1] }}"
+# A module renamed later keeps its decisions (their `- Modules:` lines never change) through an optional
+# table that maps each old name to the new one; tools/decision.py check reads it:
+#   [renamed]
+#   billing = "payments"

@@ -1,0 +1,36 @@
+# The verify ladder as data: tools/verify.py runs the steps for a level, in order.
+
+[[step]]
+id = "lint"
+group = "lint"
+run = ["pnpm", "exec", "eslint"]
+levels = ["fast", "verify", "full"]
+paths = ["src/**/*.js"]
+per_file = true
+targets = ["src"]
+
+{% include "core/partials/steps_repo.toml.j2" %}
+
+[[step]]
+id = "guard"
+group = "checks"
+run = ["python3", ".claude/guard/guard.py", "--check"]
+levels = ["fast", "verify", "full"]
+paths = [".claude/**"]
+
+[[step]]
+id = "unit-rules"
+group = "unit"
+run = ["uv", "run", "pytest", "-q"]
+levels = ["verify", "full"]
+paths = ["tests/**", "tools/**", "src/**"]
+tests = ["tests/"]
+
+[[step]]
+id = "unit-src"
+group = "unit"
+run = ["node", "--test"]
+levels = ["fast", "verify", "full"]
+paths = ["src/**"]
+tests = ["src/"]
+runner = "node"

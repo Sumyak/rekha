@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import re
 
+PLANTED = "DELETE FROM planted;\n"  # the migration that a planted test adds (ask_gate.py)
+
 # One token: a comment, a string, a quoted name, a dollar-quoted body, a word, or a single character.
 TOKEN = re.compile(
     r"(?P<skip>\s+|--[^\n]*|(?<![^\n])\#[^\n]*|/\*.*?(?:\*/|\Z))"
     r"|(?P<body>\$(?P<tag>\w*)\$.*?(?:\$(?P=tag)\$|\Z))"
-    r"|(?P<string>[eEnNbBxX]?'(?:[^'\\]|''|\\.)*(?:'|\Z))"
+    r"|(?P<string>[eE]'(?:[^'\\]|''|\\.)*(?:'|\Z)|[nNbBxX]?'(?:[^']|'')*(?:'|\Z))"
     r'|(?P<name>"(?:[^"]|"")*(?:"|\Z)|`[^`]*(?:`|\Z)|\[[^\]\n]*\])'
     r"|(?P<word>\w+)"
     r"|(?P<other>.)",
@@ -58,8 +60,29 @@ def tokens(text: str) -> list[Token]:
     return out
 
 
-def _statements(found: list[Token]) -> list[list[Token]]:
-    """The statements between semicolons. A routine's `BEGIN ... END` in the open (SQLite, MySQL) stays in one piece."""
+def _unreadable(text: str) -> tuple[int, str] | None:
+    """What makes it unsure where a string, a comment or a statement ends: then what follows could be anything."""
+    for m in TOKEN.finditer(text):
+        kind, raw = m.lastgroup, m.group()
+        why = None
+        if raw.startswith("/*!"):
+            why = "a comment that MySQL runs"
+        elif raw.startswith("/*") and not (raw.endswith("*/") and len(raw) > 3):
+            why = "a comment that never ends"
+        elif kind == "string" and raw[0] not in "eE" and "\\'" in raw:
+            why = "a backslash before a quote, which databases read in two ways,"
+        elif kind in ("string", "name") and raw != "[" and (len(raw.lstrip("eEnNbBxX")) < 2 or raw[-1] not in "'\"`]"):
+            why = "a quote that never ends"
+        elif kind in ("tag", "body") and (len(raw) < 4 or not raw.endswith(f"${m['tag']}$")):
+            why = "a body that never ends"
+        if why:
+            return text.count("\n", 0, m.start()) + 1, f"{why} can hide what changes stored data"
+    return None
+
+
+def _statements(found: list[Token]) -> tuple[list[list[Token]], bool]:
+    """The statements between semicolons, and whether the last one ended. A routine's `BEGIN ... END` in the open
+    (SQLite, MySQL) stays in one piece."""
     out: list[list[Token]] = [[]]
     depth = 0
     for at, token in enumerate(found):
@@ -67,15 +90,16 @@ def _statements(found: list[Token]) -> list[list[Token]]:
         routine = bool(out[-1]) and out[-1][0][1] == "CREATE" and any(t[1] in ROUTINES for t in out[-1][1:6])
         if routine and kind == "word":
             after = found[at + 1][1] if at + 1 < len(found) else ";"
+            before = found[at - 1][1] if at else ""
             if text in ("BEGIN", "CASE"):
-                depth += 1
+                depth += before not in ("END", "(", ",")  # `END CASE`, and a parameter of that name
             elif text == "END" and after not in ("IF", "LOOP", "WHILE", "REPEAT"):
                 depth = max(0, depth - 1)
         if text == ";" and kind == "other" and depth == 0:
             out.append([])
         else:
             out[-1].append(token)
-    return [s for s in out if s]
+    return [s for s in out if s], depth == 0
 
 
 ROUTINES = {"TRIGGER", "FUNCTION", "PROCEDURE"}
@@ -114,10 +138,15 @@ def _table(statement: list[Token]) -> tuple[str, int]:
     at = 2
     while at < len(statement) and statement[at][1] in ("IF", "EXISTS", "ONLY"):
         at += 1
-    name = statement[at][1].strip('"`[]').lower() if at < len(statement) else ""
+    return _name_at(statement, at)
+
+
+def _name_at(statement: list[Token], at: int) -> tuple[str, int]:
+    """The name that starts there, with its schema, and where the rest starts."""
+    name = _plain_name(statement[at]) if at < len(statement) else ""
     at += 1
     while at + 1 < len(statement) and statement[at][:2] == ("other", "."):
-        name = statement[at + 1][1].strip('"`[]').lower()
+        name += "." + _plain_name(statement[at + 1])
         at += 2
     return name, at
 
@@ -140,7 +169,11 @@ def _remade(statement: list[Token]) -> tuple[str, str] | None:
 
 def changes(text: str) -> list[tuple[int, str]]:
     text = DOWN.sub(lambda m: re.sub(r"[^\n]", "", m.group()), text)
-    statements = _statements(tokens(text))
+    if unsure := _unreadable(text):
+        return [unsure]
+    statements, ended = _statements(tokens(text))
+    if not ended:
+        return [(statements[-1][0][2], "Rekha can't tell where this routine ends, so what follows could be anything")]
     protected: set[str] = set()  # tables it gives a protection
     remade: set[tuple[str, str] | None] = set()  # triggers and policies it makes
     for s in statements:
@@ -177,7 +210,7 @@ def _why(
     if target := re.match(r"(?:UPDATE|DELETE FROM|MERGE INTO|REPLACE INTO|DROP TABLE(?: IF EXISTS)?)(?= )", plain):
         at = len(target.group().split())
         alone = " , " not in plain or not plain.startswith("DROP")
-        if alone and at < len(s) and _plain_name(s[at]) in made:
+        if alone and at < len(s) and _name_at(s, at)[0] in made:
             return None
     routine = any(t[1] in ROUTINES for t in s[:6])
     if not routine and re.search(r"[(] (?:DELETE FROM|UPDATE|INSERT INTO|MERGE INTO) ", plain):
@@ -191,18 +224,18 @@ def _why(
     if plain.startswith("SELECT") and not {"INTO", "DELETE", "UPDATE", "INSERT"} & {t[1] for t in s}:
         called = [a[1] for a, b in zip(s, s[1:], strict=False) if b[1] == "(" and a[0] in ("word", "name")]
         unknown = [name for name in called if name not in READS]
-        return f"`SELECT` calls `{unknown[0].lower()}`, and nobody can tell from here what that does" if unknown else None
+        return (
+            f"`SELECT` calls `{unknown[0].lower()}`, and nobody can tell from here what that does" if unknown else None
+        )
     return None if LEAVES_DATA.match(plain) else f"`{first}` can change or delete stored data"
 
 
-def _why_body(
-    body: Token, made: set[str], protected: set[str], remade: set[tuple[str, str] | None]
-) -> str | None:
+def _why_body(body: Token, made: set[str], protected: set[str], remade: set[tuple[str, str] | None]) -> str | None:
     """What a `DO $$ ... $$` runs, statement by statement, behind its BEGIN, IF ... THEN and EXCEPTION WHEN ... THEN."""
     inner = tokens(re.sub(r"\A\$\w*\$|\$\w*\$\Z", "", body[1]))
     if inner and inner[0][1] == "DECLARE":
         return "`DO` runs code that nobody can tell from here"
-    for s in _statements(inner):
+    for s in _statements(inner)[0]:
         while s and s[0][1] in ("BEGIN", "EXCEPTION", "ELSE", "WHEN", "IF", "ELSIF"):
             then = next((n for n, t in enumerate(s) if t[1] == "THEN"), len(s) - 1)
             s = s[then + 1 :] if s[0][1] in ("WHEN", "IF", "ELSIF") else s[1:]

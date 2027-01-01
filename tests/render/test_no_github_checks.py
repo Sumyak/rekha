@@ -15,11 +15,12 @@ from typing import Any
 import pytest
 
 from rekha import ROOT
+from tests.layers import templates
 from tests.render.planned import planned, profile_data, text
 
 UNCHECKED = {"repository": "github.com/example/shop", "github_checks": False}
 GUARD = ".claude/guard/guard.json"
-MERGE = ROOT / "packs/django-react/templates/tools/merge.py"
+MERGE = ROOT / "core/templates/tools/merge.py"
 
 
 def unchecked(name: str = "full-high", **answers: Any) -> dict[str, Any]:
@@ -64,8 +65,8 @@ def shop(tmp_path: Path) -> Path:
     git(tmp_path, "clone", "-q", str(origin), str(repo))
     git(repo, "switch", "-qC", "main")
     (repo / "tools").mkdir()
-    for name in ("merge.py", "setup.py", "worktree_env.py", "ask_guard.py", "db_reset.py"):
-        (repo / "tools" / name).write_bytes((MERGE.parent / name).read_bytes())
+    for name in ("merge.py", "setup.py", "worktree_env.py", "ask_guard.py", "db_reset.py", "stack.py", "stack.toml"):
+        (repo / "tools" / name).write_bytes((templates() / "tools" / name).read_bytes())
     (repo / "docker-compose.yml").write_text("services: {}\n")
     (repo / ".gitignore").write_text("__pycache__/\n")
     (repo / "Makefile").write_text(

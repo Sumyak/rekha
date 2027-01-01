@@ -39,36 +39,27 @@ import sys
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = next(p for p in Path(__file__).resolve().parents if (p / "tools" / "stack.toml").is_file())
 CHECKS = ROOT / "tools" / "checks"
 PLANTED = Path(__file__).resolve().parent / "planted"
 RULES_MD = ROOT / "docs" / "rules.md"
 PROFILE = ROOT / ".rekha" / "profile.json"
 MANIFEST = ROOT / ".rekha" / "manifest.json"
+ENTRY = re.compile(r"^### (\S+): ", re.M)
+
+if str(CHECKS) not in sys.path:
+    sys.path.insert(0, str(CHECKS))
+lib: Any = importlib.import_module("checklib")
 # Rekha's files that decide what is checked: the runners and their data, and the tests that prove them;
 # the code that enforces organisation scoping and add-only records (R032); and the later-action record,
 # which runs each later action once and recovers it after a killed worker (R044).
 RECORDED = (
     ".rekha/tools.pyz",  # the checks themselves
     "tools/checks/",  # and their data
-    "backend/tests/rules/",
-    "backend/modules/core/scoping.py",
-    "backend/modules/core/append_only.py",
-    "backend/modules/core/seen/",
-    "backend/tests/test_seen.py",
-    "backend/modules/core/apps.py",
-    "backend/modules/core/later.py",
-    "backend/modules/core/models.py",
-    "backend/modules/core/tasks.py",
-    "backend/modules/core/migrations/",
-    "backend/modules/core/management/",
-    "backend/modules/core/tests/test_later.py",
+    "tools/stack.toml",  # where they look
+    f"{lib.stack.RULE_TESTS}/",
+    *lib.stack.STACK["guards"],
 )
-ENTRY = re.compile(r"^### (\S+): ", re.M)
-
-if str(CHECKS) not in sys.path:
-    sys.path.insert(0, str(CHECKS))
-lib: Any = importlib.import_module("checklib")
 FACTS = ROOT / "docs" / "facts.md"
 
 
@@ -276,7 +267,7 @@ def test_every_active_rule_has_its_planted_test_and_the_reverse():
             files = proven.get((capability, rid), [])
             assert files, (
                 f"{rid} has no planted test for {capability}, so nothing proves its check works. "
-                f"Fix: add backend/tests/rules/planted/{rule['slug']}.py (three lines; copy another planted file)."
+                f"Fix: add {lib.PLANTED_DIR}/{rule['slug']}.py (three lines; copy another planted file)."
             )
             assert len(files) == 1, f"{rid} has two planted tests for {capability}: {', '.join(files)}. Fix: keep one."
     for (capability, rid), files in sorted(proven.items()):

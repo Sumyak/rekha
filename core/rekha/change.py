@@ -114,6 +114,7 @@ class Difference:
 
     data: dict[str, Any]  # the profile as it will be
     new: dict[str, Planned]  # the render as it will be
+    has_api: bool = True  # the stack makes files from its API (`make api`)
     bases: dict[str, bytes] = field(default_factory=dict)  # from now on, what Rekha last wrote for these files
     outlived: str = OUTLIVED
     goes: str = "written for the old answer, never touched"
@@ -436,6 +437,7 @@ def preview(profile_path: Path, qid: str, value: str, rekha_root: Path | None = 
         stakes=(said[0], said[1]),
         rules_added=[f"{r}: {t[0]}" for r, t in rules[1].items() if r not in rules[0]],
         rules_gone=[f"{r}: {t[0]}" for r, t in rules[0].items() if r not in rules[1]],
+        has_api="api" in pack.commands,
         rules_changed=[f"{r}: {t[0]}" for r, t in rules[1].items() if r in rules[0] and t != rules[0][r]],
     )
     turned: list[str] = []
@@ -947,4 +949,4 @@ def next_steps(change: Difference, last: tuple[str, ...] = ("make api", "make se
     lock = [command for command, needed in locks if needed]
     hand = ["the changes by hand"] if change.by_hand else []
     new = ["the new migrations"] if change.kept_migrations else []
-    return ", ".join([*hand, *new, *(f"`{c}`" for c in [*lock, *last])])
+    return ", ".join([*hand, *new, *(f"`{c}`" for c in [*lock, *last] if c != "make api" or change.has_api)])

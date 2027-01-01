@@ -79,7 +79,6 @@ PROFILE_KEYS = (
     "identities",
 )
 RULES_MD = "docs/rules.md"
-PLANTED = "backend/tests/rules/planted"
 # How a decision file is named, and its lines: the owner's words, the rules it is about, the decisions it replaces.
 DECISION_FILE = re.compile(r"([0-9]{4,})-[a-z0-9][a-z0-9-]*\.md")
 OWNER_WORDS = re.compile(r"^- The owner's words:[ \t]*\S", re.MULTILINE)
@@ -357,21 +356,29 @@ def web_address(pattern: str) -> bool:
     return len(labels) > 1 and not in_code and bool(labels[-1] in WEB_ENDINGS or found["wild"])
 
 
-def derived_instances(never: dict[str, Any]) -> list[dict[str, Any]]:
+def stack_of(root: Path) -> dict[str, Any]:
+    """tools/stack.toml: where this repo's stack keeps things."""
+    import tomllib
+
+    return tomllib.loads((root / "tools/stack.toml").read_text(encoding="utf-8"))
+
+
+def planted_dir(root: Path) -> str:
+    return f"{stack_of(root)['rule_tests']}/planted"
+
+
+def derived_instances(never: dict[str, Any], sides: dict[str, Any]) -> list[dict[str, Any]]:
     """The derived keys of each entry the never's check data holds, from its params alone, as the render writes
-    them. A banned-api never has one entry per side of the repo its allowed paths name (both when none does, or
-    when the pattern is a web address: either half can call one)."""
+    them. `sides`: the app's, as tools/stack.toml has them. A banned-api never has one entry per side of the repo its
+    allowed paths name (all when none does, or when the pattern is a web address: any of them can call one)."""
     capability, params = never["capability"], never.get("params") or {}
     if capability == "banned-api":
         allowed = params.get("allowed") or []
         allowed = [allowed] if isinstance(allowed, str) else list(allowed)
-        backend = [g for g in allowed if g.startswith("backend/")]
-        frontend = [g for g in allowed if g.startswith("frontend/")]
-        both = web_address(str(params.get("pattern", "")))
-        sides = ([("backend", backend)] if backend or not frontend or both else []) + (
-            [("frontend", frontend)] if frontend or not backend or both else []
-        )
-        return [{"side": s, "pattern": one_line(params.get("pattern", "")), "allowed": a} for s, a in sides]
+        named = {name: [g for g in allowed if g.startswith(f"{side['folder']}/")] for name, side in sides.items()}
+        every = not any(named.values()) or web_address(str(params.get("pattern", "")))
+        pattern = one_line(params.get("pattern", ""))
+        return [{"side": s, "pattern": pattern, "allowed": a} for s, a in named.items() if a or every]
     if capability == "boundary":
         return [{"from": one_line(params.get("from", "")), "to": one_line(params.get("to", ""))}]
     if capability in ("immutable-path", "generated-path"):
@@ -434,6 +441,7 @@ def instance_problems(root: Path, nevers: list[dict[str, Any]] | None = None) ->
     A pending rule's data is compared too: it runs the moment the rule is switched on."""
     if nevers is None:
         nevers = _profile(root)[0]
+    sides = stack_of(root)["sides"]
     found: list[tuple[str, str, str]] = []
     by_capability: dict[str, list[dict[str, Any]]] = {}
     for never in nevers:
@@ -447,7 +455,7 @@ def instance_problems(root: Path, nevers: list[dict[str, Any]] | None = None) ->
                 found.append((never["id"], problem, f"restore {rel} from git"))
             by_capability[capability] = items
         mine = [i for i in by_capability[capability] if i.get("rule") == never["id"]]
-        want = derived_instances(never)
+        want = derived_instances(never, sides)
         fp = fingerprint(never)
         set_from = f"set its keys from {PROFILE}: `make rules` prints them"
         if capability == "ask-gate":
@@ -488,7 +496,7 @@ def instance_problems(root: Path, nevers: list[dict[str, Any]] | None = None) ->
     return found
 
 
-def expected_entries(never: dict[str, Any]) -> list[str]:
+def expected_entries(never: dict[str, Any], sides: dict[str, Any]) -> list[str]:
     """What `make rules` prints for a never with a check: the derived keys of each entry, and the fingerprint
     its instances carry as `profile`."""
     capability = never["capability"]
@@ -496,7 +504,7 @@ def expected_entries(never: dict[str, Any]) -> list[str]:
         return []
     rel = data_file(capability)
     out = []
-    for entry in derived_instances(never):
+    for entry in derived_instances(never, sides):
         keys = ", ".join(f"{k} = {_shown_value(v)}" for k, v in entry.items())
         out.append(f"{never['id']} in {rel}: {keys}" if keys else f"{never['id']} in {rel}")
     if out:
@@ -725,7 +733,7 @@ def sync(root: Path = ROOT) -> list[str]:
         said.append("Each never's check data, as the profile gives it (set the entries that differ):")
         for never in nevers:
             if any(rule == never["id"] for rule, _, _ in stale):
-                said += [f"- {line}" for line in expected_entries(never)]
+                said += [f"- {line}" for line in expected_entries(never, stack_of(root)["sides"])]
     left = out_of_step(root, after)
     if left:
         lines = "\n".join(f"- {what}. Fix: {fix}." for what, fix in left)
@@ -1115,8 +1123,8 @@ def _end_group(run: subprocess.Popen[str]) -> None:
 
 
 def _planted_tests(root: Path, rule: str) -> list[str]:
-    """The planted tests that name `rule`, under backend/tests/rules/planted."""
-    folder = root / PLANTED
+    """The planted tests that name `rule`, in the rule tests' planted folder."""
+    folder = root / planted_dir(root)
     return sorted(
         p.relative_to(root).as_posix()
         for p in (folder.glob("*.py") if folder.is_dir() else [])
@@ -1326,7 +1334,7 @@ def _write_activation(
         said.append(f"- `rekha render --profile {PROFILE}`: {rule}'s check data and planted test.")
     planted = _planted_tests(root, rule)
     if not planted:
-        raise RulesError(f"no planted test for {rule} was written under {PLANTED}")
+        raise RulesError(f"no planted test for {rule} was written under {planted_dir(root)}")
     text = _planted_line(rules_md.read_text(encoding="utf-8"), rule, planted)
     assert text is not None
     _write(rules_md, text)

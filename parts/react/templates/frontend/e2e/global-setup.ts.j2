@@ -1,0 +1,13 @@
+// Before the first spec: the browser tests' own database (empty when the backend started, see playwright.config.ts)
+// is migrated and the demo logins exist.
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+import { browserTests } from "../worktree.ts";
+
+export default function globalSetup(): void {
+  const root = fileURLToPath(new URL("../..", import.meta.url));
+  const options = { cwd: root, env: browserTests().childEnv, stdio: "inherit" } as const;
+  execFileSync({{ layout.run.migrate[0] | tojson }}, {{ layout.run.migrate[1:] | tojson }}, options);
+  execFileSync({{ layout.run.seed[0] | tojson }}, {{ layout.run.seed[1:] | tojson }}, options);
+}

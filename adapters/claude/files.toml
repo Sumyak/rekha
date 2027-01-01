@@ -2,6 +2,11 @@ schema_version = 1
 # The Claude Code adapter: the settings, the guard and the skills.
 
 [[file]]
+src = "templates/CLAUDE.md"
+dest = "CLAUDE.md"
+kind = "owned"
+
+[[file]]
 src = "templates/.claude/settings.json.j2"
 dest = ".claude/settings.json"
 kind = "owned"
@@ -66,7 +71,7 @@ src = "templates/.claude/skills/add-module/SKILL.md.j2"
 dest = ".claude/skills/add-module/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "true"
+when = "'new-module' in commands"
 mode = "644"
 
 [[file]]
@@ -82,7 +87,7 @@ src = "templates/.claude/skills/add-adapter/SKILL.md.j2"
 dest = ".claude/skills/add-adapter/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "true"
+when = "'new-adapter' in commands"
 mode = "644"
 
 [[file]]
@@ -90,7 +95,7 @@ src = "templates/.claude/skills/add-migration/SKILL.md.j2"
 dest = ".claude/skills/add-migration/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "flags.has_db"
+when = "flags.has_db and 'new-migration' in commands"
 mode = "644"
 
 [[file]]
@@ -98,7 +103,7 @@ src = "templates/.claude/skills/add-job/SKILL.md.j2"
 dest = ".claude/skills/add-job/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "flags.has_jobs"
+when = "flags.has_jobs and 'new-job' in commands"
 mode = "644"
 
 [[file]]
@@ -106,7 +111,7 @@ src = "templates/.claude/skills/add-ai-job/SKILL.md.j2"
 dest = ".claude/skills/add-ai-job/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "flags.has_ai"
+when = "flags.has_ai and 'new-ai-job' in commands"
 mode = "644"
 
 # Plan v0.1, step 6: the weekly cleanup, over `make cleanup`.
@@ -124,5 +129,5 @@ src = "templates/.claude/skills/add-workflow/SKILL.md.j2"
 dest = ".claude/skills/add-workflow/SKILL.md"
 kind = "seeded"
 role = "instruction"
-when = "true"
+when = "'new-workflow' in commands"
 mode = "644"

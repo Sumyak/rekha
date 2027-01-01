@@ -1,0 +1,87 @@
+{#- renovate.json: dependency updates under the cooldown (section 05, R-COOLDOWN). Owned.
+    prBodyTemplate writes the sections R-PR asks of every pull request, with Renovate's own fields under them. The
+    release notes come last because a body over GitHub's limit is cut there. Only plain `{{{field}}}`s, so the body is
+    the text with the fields filled in (docs.renovatebot.com/configuration-options/#prbodytemplate). A blank line
+    follows each run of fields: a heading right after Renovate's last line wouldn't show as one on GitHub.
+    A security fix ([SECURITY] in the title) skips Renovate's wait: vulnerabilityAlerts' own minimumReleaseAge is null
+    by default. uv's exclude-newer and pnpm's minimumReleaseAge still refuse a release inside the cooldown, so it
+    lands only with a per-package exception (the body says so).
+    Each kind of update has its own branch prefix, so two kinds never share a pull request. When an agent merges (C2),
+    packages and the Postgres digest merge with nobody there once CI passes them; the owner merges the rest.
+    R048 (plan 08 T11): Compose images stay pinned by digest. The wait needs Renovate to know when the build was
+    pushed; Docker Hub gives an anonymous Renovate no such time for postgres (tests/fixtures/renovate/dry-run.json
+    records it), so that update waits on the dependency dashboard until someone ticks it there. -#}
+{% set unattended = "false" if answers.C2 == "person" else "true" %}
+{% set wait = derived.dep.cooldown_days ~ " day" ~ ("s" if derived.dep.cooldown_days != 1 else "") %}
+{% set pr_body %}
+## What changed
+
+Renovate moves the packages below to newer releases, on its own: no task asked for it. Each release waited out the cooldown ({{ wait }}), except a security fix ([SECURITY] in the title), which can come sooner: a release still inside the cooldown passes only with a per-package exception in .rekha/exceptions.toml.
+
+{% raw %}{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}{% endraw %}
+
+
+## How it was checked
+
+The full verify workflow runs on this pull request: `make verify`{% if flags.has_ui %} and the browser tests (`make e2e`){% endif %}. No agent reviewed it and nobody tried the app by hand.
+
+## Picks made for you
+
+None
+
+## For you to do
+
+Merge it only once every check passed. Read the release notes below first{% if "dev" in commands %}, and try the app (`make dev`) when they change what people see{% endif %}.
+
+## From Renovate
+
+{% raw %}{{{changelogs}}}{{{configDescription}}}{{{controls}}}{{{footer}}}{% endraw %}
+
+{% endset %}
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "rangeStrategy": "pin",
+  "minimumReleaseAge": "{{ wait }}",
+  "internalChecksFilter": "strict",
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 5,
+  "prBodyTemplate": {{ pr_body | trim | tojson }},
+  "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "pinDigests": true
+    },
+    {
+      "matchManagers": ["docker-compose"],
+      "pinDigests": true
+    },
+    {
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "minimumReleaseAge": "{{ wait }}"
+    },
+    {
+      "matchManagers": ["pep621"],
+      "additionalBranchPrefix": "python-",
+      "automerge": {{ unattended }}
+    },
+    {
+      "matchManagers": ["npm"],
+      "additionalBranchPrefix": "npm-",
+      "automerge": {{ unattended }}
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["pnpm-workspace.yaml"],
+      "enabled": false
+    }{% if "postgres" in images %},
+    {
+      "matchManagers": ["docker-compose"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["digest"],
+      "additionalBranchPrefix": "postgres-",
+      "automerge": {{ unattended }}
+    }
+{% endif %}
+  ]
+}

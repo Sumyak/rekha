@@ -26,6 +26,7 @@ rekha/
   bin/rekha                the CLI below (on the Bash PATH while the plugin is enabled)
   core/                    stack-neutral parts: the CLI, interview.toml, stakes.toml, rules.toml, capabilities.toml,
                            templates, the repo's health checks (section 06)
+  parts/react/             the React front end, which packs share (section 06)
   packs/django-react/      the first stack pack (sections 04, 06)
   adapters/claude/         the Claude Code adapter: the guard, settings, the repo's skills (section 06)
   adapters/codex, cursor, gemini   the same guard and skills for those programs (section 06)

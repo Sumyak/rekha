@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-import rekha
+from tests.layers import templates
 
-CORE_TOOLS = rekha.CORE / "templates" / "tools"
+CORE_TOOLS = templates() / "tools"
 GIT = ["git", "-c", "user.email=agent@example.com", "-c", "user.name=agent"]
 PLAN = "docs/plans/active/cancel-order.md"
 TODAY = "2027-02-10"
@@ -172,7 +172,15 @@ def commit(root: Path, message: str = "work") -> str:
 def shop(root: Path, *, mode: str = "decide", plan: str | None = None) -> Path:
     """A made-up shop: three modules, decisions, a test file, a plan, facts and spec pages."""
     (root / "tools").mkdir(parents=True, exist_ok=True)
-    for name in ("plan.py", "decision.py", "context.py"):
+    for name in (
+        "plan.py",
+        "decision.py",
+        "context.py",
+        "context_repo.py",
+        "context_stack.py",
+        "stack.py",
+        "stack.toml",
+    ):
         if (CORE_TOOLS / name).exists():
             shutil.copy(CORE_TOOLS / name, root / "tools" / name)
     write(

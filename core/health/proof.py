@@ -1,6 +1,6 @@
 """The proofs that the repo's rules are enforced, taken from real runs (section 05, "Every check must prove itself").
 
-    planted_tests(repo)   backend/tests/rules/planted, run by the repo's own pytest
+    planted_tests(repo)   the rules' planted tests, run by the repo's own pytest
     evidence(repo, ids)   the tests named, run with the repo's test database (tools/verify.py --evidence)
 
 Each says what ran and how it ended: a file that is there, or a run that ended 0, proves nothing by itself.
@@ -20,7 +20,6 @@ from health.repo import CantCheck, Repo, RepoFileError
 Outcome = str  # "passed" | "failed" | "skipped" | "no-tool" (what its check uses isn't installed: nothing failed)
 Triple = tuple[str, str, str]  # (rule id, capability, proof type)
 
-PLANTED_DIR = "backend/tests/rules/planted"
 TESTS_S, EVIDENCE_S = 900, 900
 RESTORE = "put it back with `git checkout -- {path}`, or re-render the repo (`rekha render`)"
 SETUP = "run `make setup`, then `make health` again"
@@ -34,16 +33,19 @@ class Proof:
     detail: str = ""
 
 
+def planted_dir(repo: Repo) -> str:
+    return f"{repo.stack.RULE_TESTS}/planted"
+
+
 # --- the planted tests -----------------------------------------------------------------------------------------------
 
 
 def python_of(repo: Repo) -> str:
     """The repo's own Python, in a folder `make setup` has finished with. The Python alone doesn't show that: the
-    `uv run` that starts health makes one in a fresh clone, and the rules on the frontend then fail for want of
+    `uv run` that starts health makes one in a fresh clone, and the rules on TypeScript then fail for want of
     its packages, not because a check is broken."""
     path = repo.root / ".venv" / "bin" / "python"
-    frontend = repo.root / "frontend"
-    if not path.exists() or (frontend / "package.json").is_file() and not (frontend / "node_modules").is_dir():
+    if not path.exists() or any(not (repo.root / f / "node_modules").is_dir() for f in repo.node_folders()):
         raise CantCheck("this folder", "the repo's tools aren't all installed here, so its tests can't be run", SETUP)
     return str(path)
 
@@ -68,11 +70,12 @@ def planted_tests(repo: Repo) -> dict[tuple[str, str], Proof]:
 
     def work() -> dict[tuple[str, str], Proof]:
         python = python_of(repo)
-        shapes = repo.tool("backend/tests/rules/test_registry.py")
+        folder = planted_dir(repo)
+        shapes = repo.tool(f"{repo.stack.RULE_TESTS}/test_registry.py")
         with tempfile.TemporaryDirectory(prefix="rekha-health-") as tmp:
             junit = Path(tmp) / "planted.xml"
             # -P: a pytest.py in this folder isn't run instead of the installed one
-            argv = [python, "-P", "-m", "pytest", "-q", PLANTED_DIR, f"--junitxml={junit}", "-p", "no:cacheprovider"]
+            argv = [python, "-P", "-m", "pytest", "-q", folder, f"--junitxml={junit}", "-p", "no:cacheprovider"]
             done = repo.run(argv, TESTS_S, env=test_env(repo))
             try:
                 tree = ElementTree.parse(junit)
@@ -83,16 +86,16 @@ def planted_tests(repo: Repo) -> dict[tuple[str, str], Proof]:
                     else _said(done.stdout, done.stderr)
                 )
                 raise RepoFileError(
-                    PLANTED_DIR,
+                    folder,
                     f"the planted tests didn't run ({why})",
                     "run `make test` and follow what it says first; if that works, "
-                    + RESTORE.format(path="backend/tests/rules"),
+                    + RESTORE.format(path=repo.stack.RULE_TESTS),
                 ) from None
         ran: dict[str, list[ElementTree.Element]] = {}
         for case in tree.iter("testcase"):
             ran.setdefault(case.get("classname", ""), []).append(case)
         found: dict[tuple[str, str], Proof] = {}
-        for path in sorted((repo.root / PLANTED_DIR).glob("r_*.py")):
+        for path in sorted((repo.root / folder).glob("r_*.py")):
             rel = path.relative_to(repo.root).as_posix()
             try:
                 capability, rule = shapes.three_lines(path, rel)

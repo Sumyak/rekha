@@ -1,0 +1,23 @@
+# Rendered by Rekha: the one list of commands for people, agents and CI.
+
+{% include "core/partials/make_head.j2" %}
+
+.DEFAULT_GOAL := verify-fast
+
+comma := ,
+need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
+
+.PHONY: setup fix version lint typecheck test verify-fast verify verify-full health cleanup decision context plan plan-clarify plan-resume plan-done rules rule-activate merge check-pr nightly-on nightly-off nightly-status
+
+setup:
+	@$(TOOL) tools/setup.py
+
+fix:
+	pnpm exec eslint --fix src
+
+version:
+	@node -p '`export const VERSION = ${JSON.stringify(require("./package.json").version)};`' > src/version.js
+
+{% include "core/partials/make_tools.j2" %}
+
+{% include "core/partials/make_merge.j2" %}

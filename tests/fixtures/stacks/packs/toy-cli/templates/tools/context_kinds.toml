@@ -1,0 +1,7 @@
+schema_version = 1
+
+[[kind]]
+name = "a dependency file or lockfile"
+files = ["pyproject.toml", "uv.lock", "package.json", "pnpm-lock.yaml"]
+rules = ["R-COOLDOWN", "R-LOCK"]
+says = "the package is locked and its release has waited out the cooldown"
