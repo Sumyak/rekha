@@ -179,6 +179,22 @@ def merge(path: str, base: str, new: str, current: str) -> tuple[str, list[Place
                 k += step
         return False
 
+    def alone(gone: list[str], wanted: list[str], i1: int, i2: int) -> bool:
+        """Whether the team wrote nothing right beside the lines that change. A line of theirs at the end of a block
+        that goes would be left behind in the block above."""
+        if gone and all(IMPORT.fullmatch(line.rstrip()) for line in gone):
+            return True
+        if not (gone and wanted):  # lines that come or go can be read a little higher or lower, where some are alike
+            low, high = _slides(was, gone or wanted, i1, i2)
+            if any(line.strip() for line in [*was[low:i1], *was[i2:high]]):
+                i1, i2 = low, high
+        begin = at.get(i1)
+        if begin is None or any(at.get(i) != begin + i - i1 for i in range(i1, i2)):
+            return False
+        end = begin + i2 - i1
+        above = at.get(i1 - 1) == begin - 1 or not now[begin - 1].strip()
+        return above and (at.get(i2) == end or not now[end].strip())
+
     edits: list[tuple[int, int, list[str]]] = []
     places: list[Place] = []
     for tag, i1, i2, j1, j2 in SequenceMatcher(None, was, will, autojunk=False).get_opcodes():
@@ -198,7 +214,8 @@ def merge(path: str, base: str, new: str, current: str) -> tuple[str, list[Place
         first, last = (i1, i2 - 1) if gone else (i1 - 1, i1)
         spot = [at.get(i) for i in range(first, last + 1)]
         start = spot[0]
-        if start is not None and all(s == start + k for k, s in enumerate(spot)) and sure(first) and not theirs:
+        here = start is not None and all(s == start + k for k, s in enumerate(spot)) and sure(first) and not theirs
+        if start is not None and here and alone(gone, wanted, i1, i2):
             begin = start if gone else start + 1
             edits.append((begin, begin + len(gone), wanted))
             continue
@@ -213,6 +230,16 @@ def merge(path: str, base: str, new: str, current: str) -> tuple[str, list[Place
     for begin, end, lines in reversed(edits):
         now[begin:end] = lines
     return "".join(now), places
+
+
+def _slides(was: list[str], lines: list[str], i1: int, i2: int) -> tuple[int, int]:
+    """How far up and down lines that come or go at `i1:i2` could stand as well, with the same page as the outcome."""
+    low, high, n = i1, i2, len(lines)
+    while low > 0 and was[low - 1] == lines[(low - 1 - i1) % n]:
+        low -= 1
+    while high < len(was) and was[high] == lines[(high - i2) % n]:
+        high += 1
+    return low, high
 
 
 def _holds(text: list[str], lines: list[str]) -> bool:

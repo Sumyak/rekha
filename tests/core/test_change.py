@@ -362,6 +362,18 @@ def test_merge_never_changes_a_copy_of_the_line_it_means():
     assert got == ours and [p.will for p in places] == [("    x = 2\n",)]
 
 
+@pytest.mark.parametrize("kept", ["two", "one"])  # the second: the targets' last lines are alike
+def test_merge_leaves_no_line_of_the_teams_in_another_block(kept):
+    """Rekha takes out or moves a target to whose end the team added a line: it would stand under the one above."""
+    base = f"a:\n\tone\n\nb:\n\t{kept}\n\nc:\n\tthree\n"
+    for path, block in (("b", f"b:\n\t{kept}\n\n"), ("c", "\nc:\n\tthree\n")):
+        ours = base.replace(block.rstrip("\n") + "\n", block.rstrip("\n") + "\n\tours\n")
+        got, places = change.merge("Makefile", base, base.replace(block, ""), ours)
+        assert got == ours and len(places) == 1, path
+    got, places = change.merge("Makefile", base, base.replace("\nc:\n\tthree\n", ""), "ours:\n\tx\n\n" + base)
+    assert places == [] and got.startswith("ours:\n\tx\n\na:") and "c:" not in got
+
+
 def test_merge_drops_no_line_because_it_stands_elsewhere():
     base = 'OTHER = [\n    "y",\n]\n__all__ = [\n    "x",\n    "z",\n]\n'
     new, ours = (base.replace('    "z"', f'    "{n}",\n    "z"') for n in ("y", "o"))
