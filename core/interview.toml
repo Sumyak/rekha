@@ -218,7 +218,7 @@ example = ["orders", "payments"]
 proposed = "the modules the nevers name"
 tier = "more"
 depends_on = ["G1"]
-derives = { rules = ["R-PURE"], note = "Stricter checks there: rules only in logic.py, and every rule tested through each way in" }
+derives = { rules = ["R-PURE"], note = "Stricter checks there: rules only in pure `logic` files, and every rule tested through each way in" }
 
 [[question]]
 id = "F1"

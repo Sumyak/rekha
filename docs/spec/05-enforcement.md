@@ -99,7 +99,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 | R-LAYERS | Modules import only lower modules' public API | `boundary` | import-linter and eslint-plugin-boundaries, both built from `architecture/layers.toml`, and a test that both match it |
 | R-CLOCK *(warns)* | Read time only through `core`, or as an argument in pure logic | `banned-api` | |
 | R-ENV *(warns)* | Read environment variables only in the config file | `banned-api` | |
-| R-LOGS *(warns)* | Logged errors carry the traceback | `log-shape` | |
+| R-LOGS *(warns)* | Logged errors carry the stack trace | `log-shape` | |
 | R-PII *(if B2)* | No personal data in logs, fixtures or prompts | `pii-guard` | A redacting log filter; a scan of logs, fixtures and prompts |
 | R-AI *(if B4)* | Only the AI module calls providers; a prompt goes live only after a passing eval run at live settings | `boundary`, `ai-gate` | `live.toml` names each live prompt, its settings, the models' prices and the day's limit; the check wants a passing eval record for exactly those and for the prompt, answer shape and cases as they are, and one more for a backup model |
 | R-TENANT *(if E3)* | Every query is scoped to one organisation | `scoped-data` | The default manager raises on unscoped queries; a table may not change what `objects` gives, since Django saves and follows links through it (R121); a cross-organisation leak test |
@@ -112,7 +112,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 | R-A11Y *(if UI)* | No serious accessibility failures | `a11y` | axe on every screen as each role; a keyboard-only run of the first flow |
 | R-TOKENS *(if UI, warns)* | Styles only from the design tokens and shared components | `design-tokens` | |
 | R-STATES *(if UI, warns)* | Every screen handles loading, empty and error | `ui-states` | |
-| R-PURE *(if H1)* | Critical rules live only in `logic.py`, which is pure | `banned-api` | Import bans in the modules H1 named |
+| R-PURE *(if H1)* | Critical rules live only in pure `logic` files | `banned-api` | Import bans in the modules H1 named |
 | R-RULES | Every behaviour rule has its tests | `rule-test` | "A rule's life", below |
 | R-COOLDOWN | New releases wait before install | `dep-cooldown` | uv `exclude-newer`, pnpm `minimumReleaseAge`, Renovate; a package that `main` doesn't have and that is younger than 90 days fails the audit, since invented names are how bad packages get in |
 | R-LOCK | Installs are locked; images pinned by digest; build code runs only when allowed | `dep-lock` | |

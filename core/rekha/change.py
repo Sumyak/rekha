@@ -712,10 +712,17 @@ def _named(text: str, side: int) -> list[str]:
     return [i[0 if side == 0 else -1].strip() for i in items]
 
 
+FROM = re.compile(
+    r"(?:^(?:import|export)\b([^;]*?)\bfrom\s+|\bimport\(\s*)"
+    r"[\"'](?:(?:#|[./]+/)modules/|(?:\.\./)+)(\w+)/([\w./-]+)[\"']",
+    re.M,
+)
+
+
 def _script_imports(text: str, offers: dict[str, set[str] | None]) -> list[tuple[int, str]]:
-    """`_imports`, of TypeScript: through `#modules/core/api.ts`, or a path that ends so."""
+    """`_imports`, of TypeScript: through `#modules/core/api.ts` or `../core/api.ts`, an `export ... from` too."""
     out = []
-    for found in re.finditer(r"^import\b([^;]*?)\bfrom\s+[\"'](?:#|[./]+/)modules/(\w+)/([\w./-]+)[\"']", text, re.M):
+    for found in FROM.finditer(text):
         what, module, file = found.groups()
         if module not in offers:
             continue
@@ -723,7 +730,9 @@ def _script_imports(text: str, offers: dict[str, set[str] | None]) -> list[tuple
         if names is None:
             out.append((line, f"imports modules/{module}/{file}, which goes"))
             continue
-        braces = re.search(r"\{(.*)\}", what, re.S)
+        braces = re.search(r"\{(.*)\}", what or "*", re.S)
+        if braces is None and names:  # `import * as`, `export *` or `import()`
+            out.append((line, f"imports all of modules/{module}, of which {', '.join(sorted(names))} goes"))
         used = [n for n in _named(braces[1], 0) if n in names] if braces else []
         out += [(line, f"imports {n} of modules/{module}, which goes") for n in used]
     return out

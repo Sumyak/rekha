@@ -31,6 +31,9 @@ MARKERS = re.compile(
     r"|(?<![\w.$])(?:it|test|describe|suite|context|bench)(?:\.\w+)*"
     r"\.(?:skip|only|todo|fixme|fails|failing|fail|skipIf|runIf)\b"
     r"|(?<![\w.$])(?:xit|xtest|xdescribe|xcontext|fit|fdescribe)\s*\("
+    # test("x", { skip: true }, ...), and a test that skips itself: ({ skip }) => skip(), ctx.skip()
+    r"|(?<![\w.$])(?:it|test|describe)(?:\.\w+)*\(\s*(?:\"[^\"\n]*\"|'[^'\n]*'|`[^`]*`)\s*,\s*\{[^{}]*\b(?:skip|only|todo|fails)\s*:"
+    r"|\{[^{}()]*\bskip\b[^{}()]*\}\s*\)\s*=>|\b(?:ctx|context|t)\.skip\s*\("
 )
 
 

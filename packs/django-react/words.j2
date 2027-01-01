@@ -8,6 +8,10 @@ the scaffolds has one, with the same names. -#}
 {% set transaction = "`transaction.atomic` block" %}
 {% set search = "`filters: Query[OrderFilters]`" %}
 {% set wired = "marked `harness.wired(\"<rule id>\", entry=\"<way in>\", case=\"<case>\")`" %}
+{% set job_tries = "`@job(tries=3)`" %}
+{% set gave_up = "gave_up" %}
+{% set idempotency_key = "idempotency_key" %}
+{% set later_gave_up = "`@later(..., gave_up=<function>)`" %}
 {% set ai_scripted = "`with ai.scripted(...)`" %}
 {% set gave_up_test = "`monkeypatch` the step it calls so that it fails, then `run_job(\"later:<name>\")` once for each try, with the clock two hours on each time (`time_machine`). A person's retry in a test: `call_command(\"later_actions\", retry=<its id>)`, then `run_job` again" %}
 {% macro scoped_traps() -%}
