@@ -558,13 +558,51 @@ def started(words: list[str]) -> list[str]:
     return words
 
 
+RUNNERS = ("npm", "pnpm", "yarn", "bun")
+
+
+def ran(words: list[str]) -> list[str]:
+    """What is run in the end: inside a container, behind `bundle exec`, and a package's script by any runner."""
+    words = started(words)
+    while len(words) > 1:
+        program, rest = os.path.basename(words[0]), words[1:]
+        if program in ("docker", "docker-compose", "podman") and {"exec", "run"} & set(rest):
+            at = next(i for i, w in enumerate(rest) if w in ("exec", "run")) + 1
+            while at < len(rest) and rest[at].startswith("-"):
+                at += 2 if rest[at] in ("-e", "--env", "-u", "--user", "-w", "--workdir", "--name", "-v", "-p") else 1
+            words = started(rest[at + 1 :]) or ["docker"]
+        elif program == "bundle" and rest[0] == "exec" and len(rest) > 1:
+            words = started(rest[1:])
+        elif program in RUNNERS:
+            return [
+                "npm",
+                *[w for i, w in enumerate(rest) if not (w in ("run", "run-script") and "run" not in rest[:i])],
+            ]
+        else:
+            break
+    return words
+
+
+def follows(given: list[str], wanted: list[str]) -> bool:
+    """Whether the wanted words are the first ones given, with only options and their values among them."""
+    for i, word in enumerate(given):
+        if not wanted or word == "--":
+            break
+        if word == wanted[0]:
+            wanted = wanted[1:]
+        elif not word.startswith("-") and not (i and given[i - 1].startswith("-") and "=" not in given[i - 1]):
+            return False
+    return not wanted
+
+
 def check_owner_commands(words: list[str], config: dict) -> None:
-    """The commands an owner's "never without me" names: the program or script, and its words in order."""
-    program, *rest = started(words)
+    """The commands an owner's "never without me" names: the program or script, and its words one after the other."""
+    program, *rest = ran(words)
     for command in config["owner_commands"]:
-        name, *wanted = started(shlex.split(command))
-        given = iter(rest)
-        if os.path.basename(program) == os.path.basename(name) and all(w in given for w in wanted):
+        name, *wanted = ran(shlex.split(command))
+        if os.path.basename(program) == os.path.basename(name) and (
+            follows(rest, wanted) or (program == "make" and set(wanted) <= set(rest))  # each of its words is a target
+        ):
             raise Refuse(f"`{command}` is the owner's to run, by their own rule. {OWNER}")
 
 
