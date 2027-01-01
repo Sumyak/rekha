@@ -181,7 +181,7 @@ def without_comments(text: str) -> str:
     out, open_, starts, i = "", [], True, 0  # open_: the quotes and brackets around this place; starts: a word may
     while i < len(text):
         c, two, inside = text[i], text[i : i + 2], open_[-1] if open_ else ""
-        step = 1
+        step, deep = 1, len(open_)
         if inside == "'":
             if c == "'":
                 open_.pop()
@@ -220,7 +220,8 @@ def without_comments(text: str) -> str:
             continue
         out += text[i : i + step]
         i += step
-        starts = c in " \t\n;&|()`" or two == "$("
+        ended = c in ")`" and len(open_) < deep and inside != "("  # `$(ls)#x` is one word, `(ls)#x` isn't
+        starts = (c in " \t\n;&|()`" or two == "$(") and not ended
     return text if open_ else out
 
 
@@ -229,7 +230,7 @@ def simple_commands(text: str) -> list[list[str]] | None:
     out: list[list[str]] = []
     for m in re.finditer(r"\$\(((?:[^()]|\([^()]*\))*)\)|`([^`]*)`", text):
         out += simple_commands(m.group(1) or m.group(2) or "") or []
-    lexer = shlex.shlex(text.replace("\\\n", ""), posix=True, punctuation_chars=";&|()<>\n")
+    lexer = shlex.shlex(re.sub(r"(\\\\)|\\\n", r"\1", text), posix=True, punctuation_chars=";&|()<>\n")
     lexer.whitespace = " \t\r"  # a new line ends a command, and stays as it is inside quotes: `bash -c` reads it
     lexer.whitespace_split = True
     lexer.commenters = ""

@@ -139,6 +139,9 @@ echo $'it\'s # x' ; cat .env
 echo x\\n#foo ; cat .env
 echo "a $(ls # it's\n) b"; cat .env
 ca\\nt .env
+echo $(ls)#x ; cat .env
+echo `ls`#x ; cat .env
+echo a\\\ncat .env
 cd .. && rm -rf repo/.git
 cd .. && rm -rf repo/*
 cd .. && find repo -delete
