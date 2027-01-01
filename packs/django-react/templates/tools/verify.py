@@ -619,7 +619,9 @@ def main(argv: list[str] | None = None) -> int:
             flush=True,
         )
         if step["id"] == "e2e":  # playwright.config.ts: the rule specs wait for the others
-            print('Where it says "did not run": `make e2e ONLY=frontend/e2e/rules` runs the rule specs alone.', flush=True)
+            print(
+                'Where it says "did not run": `make e2e ONLY=frontend/e2e/rules` runs the rule specs alone.', flush=True
+            )
         break
     total = time.monotonic() - started
     what = name if args.without is None else f"{name} without {args.without}"
