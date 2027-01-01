@@ -7,6 +7,7 @@ first commit) has no change to look at.
     of(root) -> Change            the change, read once per run
     Change.paths                  {path: "A" added | "M" changed | "D" deleted}
     Change.before(path)           the file's bytes on main (None if it wasn't there)
+    Change.was(path)              the same, under the name the file had there when the change renamed it
     Change.asked(path)            whether a decision this change adds quotes the owner and names the path
 
 Written by Rekha; standard library only.
@@ -51,9 +52,13 @@ class Change:
     base: str | None
     paths: dict[str, str]
     decisions: list[str] = field(default_factory=list)
+    moved: dict[str, str] = field(default_factory=dict)  # new path -> its path on main
 
     def before(self, path: str) -> bytes | None:
         return git(self.root, "show", f"{self.base}:{path}") if self.base else None
+
+    def was(self, path: str) -> bytes | None:
+        return self.before(self.moved.get(path, path))
 
     def now(self, path: str) -> bytes:
         file = self.root / path
@@ -88,7 +93,22 @@ def of(root: Path) -> Change:
     texts = [
         (root / p).read_text(encoding="utf-8") for p, kind in paths.items() if kind == "A" and DECISION.fullmatch(p)
     ]
-    return Change(root, base, dict(sorted(paths.items())), [t for t in texts if OWNER_WORDS.search(t)])
+    asked = [t for t in texts if OWNER_WORDS.search(t)]
+    return Change(root, base, dict(sorted(paths.items())), asked, _moved(root, base, paths))
+
+
+def _moved(root: Path, base: str, paths: dict[str, str]) -> dict[str, str]:
+    """The files the change renamed. git sees that for files it holds; one not added yet only counts as moved when the
+    same bytes left another name."""
+    if "D" not in paths.values():
+        return {}
+    said = (git(root, "diff", "--name-status", "-M", "--diff-filter=R", "-z", base) or b"").decode().split("\0")
+    found = dict(zip(said[2::3], said[1::3], strict=False))
+    gone = {git(root, "show", f"{base}:{p}"): p for p, kind in paths.items() if kind == "D" and p not in found.values()}
+    for path in [p for p, kind in paths.items() if kind == "A" and p not in found] if gone else []:
+        if (root / path).is_file() and (old := gone.get((root / path).read_bytes())):
+            found[path] = old
+    return found
 
 
 # --- planted examples -----------------------------------------------------------------------------------------------

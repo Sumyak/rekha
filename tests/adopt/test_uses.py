@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-FILE = Path(__file__).resolve().parents[2] / "packs/existing/templates/tools/checks/uses.py"
+FILE = Path(__file__).resolve().parents[2] / "core/adopt/checks/uses.py"
 spec = importlib.util.spec_from_file_location("existing_uses", FILE)
 assert spec and spec.loader
 uses = importlib.util.module_from_spec(spec)

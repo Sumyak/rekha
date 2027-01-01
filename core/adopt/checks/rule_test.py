@@ -1,6 +1,6 @@
 """The rule-test check in an app that already existed: a rule about what the app does has a test that names it.
 
-Each [[instance]] in tools/checks/rule_test.toml has `message`, `fix` and:
+Each instance has `message`, `fix` and:
     tests     globs of the app's tests
 
 A test names its rule by id, in its name or a comment (`R-NEVER-3`, or `r_never_3`). A rule no test names yet is said at
@@ -18,7 +18,6 @@ import checklib
 from report import Violation
 
 CAPABILITY = "rule-test"
-AGAINST_MAIN = True
 
 
 def _tests(instance: dict[str, Any]) -> list[str]:
@@ -58,10 +57,6 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
             where = checklib.data_path(CAPABILITY)
             found.append(Violation(rule, where, None, f"{i['message']}: no test names it yet", i["fix"], warn=True))
     return found
-
-
-def targets(instance: dict[str, Any]) -> list[str]:
-    return []
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, tuple[str | None, str | None]]:

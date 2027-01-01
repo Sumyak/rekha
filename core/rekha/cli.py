@@ -81,6 +81,14 @@ def build_parser() -> argparse.ArgumentParser:
     ch.add_argument("--words", help="with --apply: the owner's own words for the change, kept as a decision")
     ch.add_argument("--date", type=date.fromisoformat, default=None, help=argparse.SUPPRESS)
 
+    ad = sub.add_parser("adopt", help="set up an app that already exists, beside what it has")
+    ad.add_argument(
+        "step",
+        choices=("look", "plan", "write"),
+        help="look: the facts its files show, as JSON; plan: what .rekha/setup.json would write; write: write it",
+    )
+    ad.add_argument("--repo", type=Path, default=Path("."), metavar="PATH", help="the app's folder (default: this one)")
+
     ids = sub.add_parser("identities", help="write which repository the project lives in, and nothing else")
     ids.add_argument("--profile", type=Path, required=True, help="the profile (.rekha/profile.json)")
     where = ids.add_mutually_exclusive_group(required=True)
@@ -129,9 +137,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_usage(sys.stderr)
         return USAGE
+    from rekha.adopt import AdoptError
     from rekha.change import ChangeError
     from rekha.identities import IdentitiesError
     from rekha.interview import InterviewError
+    from rekha.joined import JoinError
     from rekha.manifest import ManifestError
     from rekha.pack import PackError
     from rekha.profile import ProfileError
@@ -149,6 +159,8 @@ def main(argv: list[str] | None = None) -> int:
             return _identities(args)
         if args.command == "health":
             return _health(args)
+        if args.command == "adopt":
+            return _adopt(args)
         return _check(args)
     except UsageError as e:
         print(f"rekha: {e}", file=sys.stderr)
@@ -161,6 +173,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"rekha: {e}", file=sys.stderr)
         return DRIFT
     except (
+        AdoptError,
+        JoinError,
         ChangeError,
         InterviewError,
         PackError,
@@ -368,6 +382,26 @@ def _change(args: argparse.Namespace) -> int:
         if path:
             print(f"{what}: {path}")
     print(f"Written. Next: {change.next_steps(done.change)}, then `make verify`: it says what is still missing.")
+    return OK
+
+
+def _adopt(args: argparse.Namespace) -> int:
+    from rekha import adopt, found
+
+    root = args.repo.resolve()
+    if args.step == "look":
+        if (root / ".rekha/profile.json").exists():
+            raise adopt.AdoptError("Rekha set this repo up from the start. Fix: /rekha:change changes an answer.")
+        _write(found.look(root).as_json() + "\n", json_text=True)
+        return OK
+    setup = adopt.read_setup(root)
+    if args.step == "plan":
+        _write(adopt.page(root, setup), json_text=False)
+        return OK
+    wrote = adopt.write(root, setup)
+    print(f"Wrote {len(wrote)} files:" if wrote else "Nothing to write: the setup is as the answers say.")
+    for path in wrote:
+        print(f"- {path}")
     return OK
 
 

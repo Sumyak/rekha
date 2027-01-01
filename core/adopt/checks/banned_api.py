@@ -1,6 +1,6 @@
 """The banned-api check in an app that already existed: what the owner keeps to some places isn't used anywhere new.
 
-Each [[instance]] in tools/checks/banned_api.toml has:
+Each instance has:
     pattern   the name: a function, a class, a package, a setting or a web address (uses.py finds it in any language)
     allowed   globs of the places that may use it
     message   what was found; fix: what to do instead
@@ -20,7 +20,6 @@ import uses
 from report import Violation
 
 CAPABILITY = "banned-api"
-AGAINST_MAIN = True
 
 
 def _name(instance: dict[str, Any]) -> tuple[str, list[str]]:
@@ -51,7 +50,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
 
         here = [p for p in added.changed(change) if looked_at(p)]
         now = {p: _lines(p, change.now(p), name) for p in here}
-        before = {p: _lines(p, added.was(change, p), name) for p in here}
+        before = {p: _lines(p, change.was(p), name) for p in here}
         # What left another file of this change, from a place that wasn't allowed either, may turn up in this one.
         gone = Counter[str]()
         for path, kind in change.paths.items():
@@ -75,34 +74,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     return found
 
 
-def targets(instance: dict[str, Any]) -> list[str]:
-    return _name(instance)[1]
-
-
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, tuple[str | None, str | None]]:
     """An old use, which stays silent, and a new one beside it."""
     name, _ = _name(instance)
     path = f"{against_main.tag(instance, n)}.ts"
     return {path: (f"{name}\n", f"{name}\nconst a = 1\n{name}\n")}
-
-
-def never_problem(never: dict[str, Any], entries: list[dict[str, Any]]) -> tuple[str, str] | None:
-    name = str(never["params"].get("pattern", "")).strip()
-    if " " in name or not name:
-        return (
-            "the check looks for one name, and this is several words",
-            "give the function, package or address to look for",
-        )
-    if uses.uses("planted.ts", f"{name.removesuffix('()')}()\n", name):
-        return None
-    return f"the check can't find `{name}` in code that uses it", "give the plain name, without quotes or wildcards"
-
-
-def looks_for(never: dict[str, Any], entries: list[dict[str, Any]]) -> str:
-    allowed = checklib.strings(never["params"].get("allowed"), "allowed")
-    where = f", allowed in {', '.join(allowed)}" if allowed else ""
-    return f"looks in every change for a new use of `{never['params']['pattern']}`{where}"
-
-
-def cant_see(never: dict[str, Any], same: list[dict[str, Any]]) -> str:
-    return "a use that was there before, a name put together while the program runs, or the same thing done another way"

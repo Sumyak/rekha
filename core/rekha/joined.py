@@ -17,7 +17,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 START, END = "rekha:start", "rekha:end"
-NOTE = "written by Rekha; `/rekha:change` updates it"
+NOTE = "written by Rekha; `/rekha:adopt` updates it"
 
 
 class JoinError(Exception):
@@ -53,7 +53,8 @@ def join(rel: str, current: bytes | None, part: bytes) -> bytes:
     crlf = "\r\n" in text
     text = text.replace("\r\n", "\n")
     start, end = _marks(rel)
-    block = f"{start}\n{part.decode('utf-8').strip(chr(10))}\n{end}\n"
+    gap = "\n" if start.startswith("<!--") else ""  # as the usual formatters leave Markdown
+    block = f"{start}\n{gap}{part.decode('utf-8').strip(chr(10))}\n{gap}{end}\n"
     found = list(_block(rel).finditer(text))
     if len(found) > 1 or len(re.findall(START, text)) != len(found):
         raise JoinError(

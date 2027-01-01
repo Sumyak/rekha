@@ -102,7 +102,7 @@ def test_a_makefiles_target_goes_before_a_script(tmp_path):
 def test_what_stands_where_rekha_writes(tmp_path):
     files = {"tools/verify.py": "", "docs/facts.md": "", "docs/adr/0001-postgres.md": "", ".env": "KEY=1\n"}
     found = look(app(tmp_path, files))
-    assert found.in_the_way == ["docs/facts.md", "tools/verify.py"]
+    assert found.in_the_way == ["docs/facts.md"]
     assert found.decisions == "docs/adr"
     assert found.env_files == [".env"]
 

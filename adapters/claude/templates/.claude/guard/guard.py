@@ -75,6 +75,7 @@ def load_config() -> dict:
         "owner_merges": True,
         "production": [],
         "secret_files": [],
+        "open_files": [],  # env files the repo itself holds: everybody who has it has read them
         "owner_commands": [],
         "scratch_databases": ["test_*", "*_test", "*_test_*", "tmp_*", "*_tmp", "*scratch*"],
     }
@@ -82,15 +83,15 @@ def load_config() -> dict:
         config.update(json.loads((HERE / "guard.json").read_text()))
     except FileNotFoundError:
         pass
-    if not config["owner_merges"] and owner_merges_on_main():
+    if not config["owner_merges"] and owner_merges_on_main(config["protected_branches"]):
         config["owner_merges"] = True
         config["owner_commands"] = [*config["owner_commands"], "make merge"]
     return config
 
 
-def owner_merges_on_main() -> bool:
+def owner_merges_on_main(branches: list[str]) -> bool:
     """That agents may merge counts once the owner has merged it: a branch can't give itself the right."""
-    for main in ("origin/main", "main"):
+    for main in [f"{at}{branch}" for branch in branches for at in ("origin/", "")]:
         run = subprocess.run(
             ["git", "-C", str(HERE), "show", f"{main}:./guard.json"], capture_output=True, text=True, timeout=10
         )
@@ -122,10 +123,10 @@ def is_secret(word: str, config: dict, cwd: Path | None = None) -> bool:
     word = word.split("=", 1)[1] if re.match(r"^--?[\w-]+=", word) else word
     word = word.rsplit(":", 1)[-1] if re.search(r":[^/]*\.env", word) else word  # HEAD:.env, box:/srv/.env
     name = os.path.basename(word.rstrip("/"))
-    if re.fullmatch(r"\.env(rc)?|\.env[.*?\[].*|\*\.env|[\w-]+\.env", name):
-        return not name.endswith(SAFE_ENV)
     full = os.path.expanduser(word.replace("$HOME", "~").replace("${HOME}", "~"))
     full = os.path.normpath(cwd / full) if cwd else full
+    if re.fullmatch(r"\.env(rc)?|\.env[.*?\[].*|\*\.env|[\w-]+\.env", name):
+        return not name.endswith(SAFE_ENV) and full not in [str(HERE.parents[1] / p) for p in config["open_files"]]
     if full.endswith(".pub") or name in ("known_hosts", "config") and "/.ssh/" in full:
         return False
     return any(fnmatch.fnmatch(full, os.path.expanduser(p)) for p in (*HOME_SECRETS, *config["secret_files"]))

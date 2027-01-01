@@ -1,6 +1,6 @@
 """The secret-scan check in an app that already existed: no change writes down a key whose shape is known.
 
-Each [[instance]] in tools/checks/secret_scan.toml has `message` and `fix`. Only the lines a change adds are read, in
+Each instance has `message` and `fix`. Only the lines a change adds are read, in
 every file git would commit. What is found is named by its kind, and never printed. A made-up key that a test needs is
 written in parts (`"AKIA" + "..."`), or named in a decision that quotes the owner.
 
@@ -18,7 +18,6 @@ import checklib
 from report import Violation
 
 CAPABILITY = "secret-scan"
-AGAINST_MAIN = True
 # The same list as the readiness score's (core/rekha/readiness/checks.py; a test compares them).
 SECRETS = (
     ("a private key", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----")),
@@ -46,10 +45,6 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         for line, text in added.lines(change, path)
         if (what := kind(text))
     ]
-
-
-def targets(instance: dict[str, Any]) -> list[str]:
-    return []
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, tuple[str | None, str | None]]:

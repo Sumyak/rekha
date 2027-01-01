@@ -44,6 +44,16 @@ TARGETS = {
     "e2e": ("e2e", "test-e2e"),
 }
 WRITES = re.compile(r"--fix\b|--write\b|(?<!\S)-w\b")  # it changes files, so it is no check
+TESTS = {
+    "**/*.test.*": r"\.test\.[cm]?[jt]sx?$",
+    "**/*.spec.*": r"\.spec\.[cm]?[jt]sx?$",
+    "**/__tests__/**": r"(?:^|/)__tests__/.*\.[cm]?[jt]sx?$",
+    "**/test_*.py": r"(?:^|/)test_[^/]*\.py$",
+    "**/*_test.py": r"_test\.py$",
+    "**/tests.py": r"(?:^|/)tests\.py$",
+    "**/*_test.go": r"_test\.go$",
+    "**/*_spec.rb": r"_spec\.rb$",
+}
 PLACEHOLDER = "no test specified"
 GROUPS = ("format", "lint", "types", "unit", "e2e")
 
@@ -67,6 +77,7 @@ class Found:
     install: list[Command]
     commands: list[Command]
     migrations: list[str]  # globs
+    tests: list[str]  # globs, each naming some file
     unread_migrations: list[str]  # those whose language no reader knows: still never edited once on main
     pages: dict[str, int]  # agent instructions -> lines
     agent_settings: bool
@@ -259,9 +270,8 @@ def _commands(folder: Folder, found: list[tuple[str, str]], targets: list[str]) 
     packages = [rel for stack, rel in found if stack == "JavaScript"]
     if packages:
         run, add = _node_runner(folder)
-        install.append(
-            Command("install", add, _cwd(packages[0]) if "package.json" not in packages else ".", packages[0])
-        )
+        first = "package.json" if "package.json" in packages else packages[0]
+        install.append(Command("install", add, _cwd(first), first))
         here = _from_package(folder, "package.json", run) if "package.json" in packages else []
         out += [c for c in here if c.group not in {o.group for o in out}]  # a Makefile's target goes first
         # A workspace's own scripts count only for what the root has no script for: the root's run them all.
@@ -335,9 +345,7 @@ def _readable(folder: Folder, where: str, suffix: str) -> bool:
 PAGES = ("AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", ".cursorrules", ".github/copilot-instructions.md", "GEMINI.md")
 # What Rekha writes as its own in an app that exists: a file of the app's at one of these stops the setup.
 OWN = (
-    "docs/facts.md", "docs/rules.md", "rekha.mk", ".claude/guard/guard.py", ".claude/guard/guard.json",
-    ".github/workflows/rekha.yml", "tools/.gitignore", "tools/verify.py", "tools/verify_steps.toml", "tools/stack.toml",
-    "tools/rules.py", "tools/decision.py", "tools/checks",
+    "docs/facts.md", ".claude/guard", ".github/workflows/rekha.yml", ".rekha",
 )  # fmt: skip
 
 
@@ -394,6 +402,7 @@ def look(root: Path) -> Found:
         install=install,
         commands=commands,
         migrations=known,
+        tests=[glob for glob, named in TESTS.items() if any(map(re.compile(named).search, folder.paths))],
         unread_migrations=unread,
         pages={p: len((folder.text(p) or "").splitlines()) for p in PAGES if folder.has(p)},
         agent_settings=folder.has(".claude/settings.json"),
