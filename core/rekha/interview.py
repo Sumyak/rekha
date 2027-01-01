@@ -1062,7 +1062,7 @@ KEPT_BY = {
 
 
 def _kept_by(check: Any) -> str:
-    said: str = KEPT_BY.get(check.capability, check.capability)
+    said = KEPT_BY.get(str(check.capability), str(check.capability))
     for name, value in check.params.items():
         said = said.replace(f"{{{name}}}", _said(value))
     return said
