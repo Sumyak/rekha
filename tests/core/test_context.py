@@ -199,6 +199,20 @@ def test_a_pending_rule_is_marked_pending_in_must_read(grown):
     assert "it switches on once orders.PackedOrder is written: add-check skill" in must  # R-NEVER-4
 
 
+def test_ways_in_that_were_looked_at_are_not_asked_about_again(grown):
+    """Probe `edit`: an agent had named every way in on the rule's `checked:` list, and each was still listed."""
+    asked = "not in Entry points (?): endpoint POST /api/orders/cancel_order/{id}/cancel"
+    out = ok(context(grown, "--module", "orders", TODAY))
+    assert asked in out
+    ways = ", ".join(re.search(r"not in Entry points \(\?\): (endpoint .*)", out)[1].split(", "))
+    page = (grown / "docs/rules.md").read_text()
+    write(
+        grown,
+        {"docs/rules.md": page.replace("Entry points: none yet", f"Entry points: none apply yet (checked: {ways})")},
+    )
+    assert asked not in ok(context(grown, "--module", "orders", TODAY))
+
+
 def test_three_tiers_in_order_with_paths_and_one_line_summaries(grown):
     out = ok(context(grown, "--module", "orders"))
     tiers = [line for line in out.splitlines() if line in ("MUST READ", "LIKELY AFFECTED", "FURTHER READING")]

@@ -1,5 +1,5 @@
-# The verify ladder as data: tools/verify.py runs the steps for a level, in order, and stops at
-# the first failure. Rekha writes this file; to change a step, record a decision.
+# The verify ladder as data: tools/verify.py runs the steps for a level, in order. A step that
+# fails stops the tests after it (the groups unit, e2e and slow), not the quick steps. Rekha writes this file; to change a step, record a decision.
 #
 #   id       the step's name, printed with its time
 #   group    what `make lint`, `make typecheck`, `make test`, `make e2e` select

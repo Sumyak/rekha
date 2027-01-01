@@ -47,6 +47,7 @@ def before_migration(transactional_db: None) -> Iterator[Callable[[str, str], An
 
         old = before_migration("orders", "0001_initial")      # the tables as that migration left them, empty
         old.get_model("orders", "Order").objects.create(...)  # a row from then
+
         old.migrate()                                         # the later migrations run over it
 
     After the test every migration is on again."""

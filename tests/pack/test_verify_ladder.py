@@ -84,15 +84,35 @@ def test_steps_run_in_order_and_each_time_is_printed(tmp_path):
     assert "ok" in done.stdout and "a" in done.stdout and "s" in done.stdout
 
 
-def test_first_failing_step_stops_and_is_named(tmp_path):
+def test_a_failing_step_stops_the_tests_and_not_the_quick_steps(tmp_path):
     repo = write_repo(
         tmp_path,
-        [step("one", say("pass")), step("two", say("raise SystemExit(3)")), step("three", say("print('MARK-X')"))],
+        [
+            step("one", say("pass")),
+            step("two", say("raise SystemExit(3)")),
+            step("three", say("print('MARK-X')")),
+            step("four", say("raise SystemExit(1)")),
+            step("unit-py", say("print('MARK-T')"), group="unit"),
+        ],
     )
     done = verify(repo)
     assert done.returncode == 1
-    assert "two" in done.stdout + done.stderr and "MARK-X" not in done.stdout
-    assert "FAILED" in done.stdout + done.stderr
+    assert "FAILED   two" in done.stdout and "MARK-X" in done.stdout and "FAILED   four" in done.stdout
+    assert "MARK-T" not in done.stdout and "not run  unit-py" in done.stdout  # said, not silent
+    last = done.stdout.splitlines()[-1]
+    assert last.startswith("FAILED  verify ") and last.endswith(": two, four")
+
+
+def test_a_failing_test_step_stops_the_ones_after_it(tmp_path):
+    repo = write_repo(
+        tmp_path,
+        [
+            step("unit-py", say("raise SystemExit(1)"), group="unit"),
+            step("slow", say("print('MARK-S')")),
+        ],
+    )
+    done = verify(repo)
+    assert done.returncode == 1 and "MARK-S" not in done.stdout and "not run  slow" in done.stdout
 
 
 def test_fast_mode_skips_steps_whose_paths_did_not_change(tmp_path):

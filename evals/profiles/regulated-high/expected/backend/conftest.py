@@ -57,9 +57,11 @@ def before_migration(transactional_db: None) -> Iterator[Callable[[str, str], An
     """For testing a migration on data that already exists:
 
         old = before_migration("orders", "0001_initial")      # the tables as that migration left them, empty
-        old.get_model("orders", "Order").objects.create(...)  # a row from then, with its organisation_id
+        old.get_model("orders", "Order").objects.create(...)  # a row from then
+
         old.migrate()                                         # the later migrations run over it
 
+    The row's organisation: take the fixture `organisation` too, and give `organisation_id=organisation.pk`.
     After the test every migration is on again."""
     from django.db import connection
     from django.db.migrations.executor import MigrationExecutor
