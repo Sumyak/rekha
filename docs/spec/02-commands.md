@@ -23,7 +23,8 @@ So the render can be tested automatically (section 11), `upgrade` can later star
 ```
 rekha/
   .claude-plugin/          plugin.json, marketplace.json
-  bin/rekha                the CLI below (on the Bash PATH while the plugin is enabled)
+  scripts/rekha            the CLI below. Not in `bin/`: claude.ai doesn't install a plugin with that folder
+  hooks/                   at the start of a session, puts `rekha` last on the PATH of Claude's commands
   core/                    stack-neutral parts: the CLI, interview.toml, stakes.toml, rules.toml, capabilities.toml,
                            templates, the repo's health checks (section 06)
   parts/react/             the React front end, which packs share (section 06)
@@ -68,7 +69,7 @@ rekha/
 
 ## `/rekha:init`: set up a new repo
 
-1. **Preflight.** `rekha check preflight` reads the folder and the tools (git, uv, Node at the pack's version, Docker installed and running, gh signed in) and lists what's missing with its install line.
+1. **Preflight.** `rekha check preflight` reads the folder and the tools (git and a name for it, uv, Node at the pack's version, Docker installed and running, gh signed in) and lists what's missing with its install line.
    - `empty` and `new-git` go on. `has-draft` (a draft and nothing else) offers to resume. `unfinished-setup` (a confirmed profile, no commit on any branch) offers to carry on from the render. `has-profile` points to `/rekha:health`. Anything else, a link in place of `.rekha`, or a git repo that can't be read, is `not-empty` and stops.
 2. **Look before asking.** Read the folder and any brief. Facts are Rekha's job; only decisions go to the owner.
 3. **The interview** (section 03). Each answer is saved at once to `.rekha/profile.draft.json`.

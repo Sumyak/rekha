@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -492,3 +493,19 @@ def test_the_repo_looks_for_node_where_preflight_does():
 
     tool = rekha.ROOT / "core/templates/tools/worktree_env.py"
     assert f'NODES = "{NODES}"' in tool.read_text()
+
+
+def test_git_without_a_name_is_said_before_the_interview(tmp_path, monkeypatch):
+    """The first commit failed with "Author identity unknown" after every answer, the render and the checks."""
+    for name in [n for n in os.environ if n.startswith(("GIT_AUTHOR", "GIT_COMMITTER", "EMAIL"))]:
+        monkeypatch.delenv(name)
+    config = tmp_path / "gitconfig"
+    config.write_text("[user]\n\tuseConfigOnly = true\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    folder = tmp_path / "product"
+    empty(folder)
+    report = preflight(folder, PACK, which=every_tool, run=gh_says(0))
+    assert ("a name for git" in dict(report.missing)) and "git config --global user.name" in describe(report)
+    config.write_text("[user]\n\tname = T\n\temail = t@example.test\n")
+    assert "a name for git" not in dict(preflight(folder, PACK, which=every_tool, run=gh_says(0)).missing)

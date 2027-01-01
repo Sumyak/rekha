@@ -89,7 +89,7 @@ Always asked, and never answered for the owner. The recommendation is that chang
 
 ## The playback
 
-One short page (`rekha interview playback --text`): the product, its modules, the first flow, the stage, what is at stake and what that adds, how the data is protected, each never with its check, what it looks for and what it can't see, who merges and what is asked first, the stack, then **Defaulted** and **Fixed in this version**. Rekha's standard rules are one line.
+One short page (`rekha interview playback --text`), which reads back every answer the owner gave: the product, its modules, the first flow, the stage, what is at stake and what that adds, how the data is protected, each never with what keeps it in plain words (a test in one module says "and in no other"; a record nobody can change says that a mistake needs a new one), what it looks for and what it can't see, who merges and what is asked first, the stack, then **Defaulted** and **Fixed in this version**. Rekha's standard rules are one line.
 
 - What the agent proposed on the skip path (nevers, module map) shows as proposed, "say if wrong", never as the owner's (R073).
 - Only a clear yes to "What's wrong or missing? If nothing is, say yes and I set it up. After that an answer can still change, with more work" confirms.

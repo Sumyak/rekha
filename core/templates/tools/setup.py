@@ -48,6 +48,16 @@ class SetupError(Exception):
     """Something to tell the person in plain words (no traceback)."""
 
 
+def as_started(env: dict[str, str]) -> dict[str, str]:
+    """PATH as the person has it. `uv run` puts the folder of the Python it starts first, and until this repo has its
+    own .venv that is a shared one, like /usr/local/bin or Homebrew's: an old Node there hid the newer one."""
+    first, _, rest = env.get("PATH", "").partition(os.pathsep)
+    shared = sys.prefix == sys.base_prefix
+    if not (first and rest and shared) or os.path.realpath(first) != os.path.realpath(os.path.dirname(sys.executable)):
+        return env
+    return {**env, "PATH": rest if first in rest.split(os.pathsep) else f"{rest}{os.pathsep}{first}"}
+
+
 def need(tool: str) -> None:
     if shutil.which(tool) is None:
         raise SetupError(f"`{tool}` isn't installed. Fix: {HOW[tool]}, then run `make setup` again.")
@@ -507,7 +517,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-hooks", action="store_true", help="leave git's hooks as they are (the night run's copy)")
     args = parser.parse_args(argv)
     try:
-        env = worktree_env.with_tools({**os.environ, **worktree_env.current()})
+        env = worktree_env.with_tools(as_started({**os.environ, **worktree_env.current()}))
     except (ValueError, RuntimeError) as e:
         print(str(e), file=sys.stderr)
         return 2

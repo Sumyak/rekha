@@ -24,7 +24,7 @@ def test_no_command_is_usage_error():
 
 def test_shim_says_how_to_install_uv(tmp_path):
     r = subprocess.run(
-        ["/bin/sh", str(ROOT / "bin/rekha"), "--version"],
+        ["/bin/sh", str(ROOT / "scripts/rekha"), "--version"],
         env={"PATH": str(tmp_path)},
         capture_output=True,
         text=True,
@@ -34,13 +34,13 @@ def test_shim_says_how_to_install_uv(tmp_path):
 
 
 def test_shim_runs_the_cli():
-    r = subprocess.run(["/bin/sh", str(ROOT / "bin/rekha"), "--version"], capture_output=True, text=True)
+    r = subprocess.run(["/bin/sh", str(ROOT / "scripts/rekha"), "--version"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == f"rekha {rekha.__version__}"
 
 
 def test_shim_is_executable():
-    assert (ROOT / "bin/rekha").stat().st_mode & 0o111
+    assert (ROOT / "scripts/rekha").stat().st_mode & 0o111
 
 
 # --- `rekha identities` (plan 08 T0; SQ18, R054) ---------------------------------------------------------------

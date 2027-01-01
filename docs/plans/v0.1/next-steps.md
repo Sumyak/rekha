@@ -176,7 +176,13 @@ A fresh reviewer then got past the guard in five ways, in the real programs: Cur
 
 Only after steps 2 to 7, so the launch can say what the trials showed, where Rekha didn't win included. A clean install by someone who has never seen it, from the README alone; the licences of everything vendored; no trace of the first users; `SECURITY.md`; a changelog.
 
-**The owner's:** the date, the name on it, and the marketplace listing.
+**Ready (2 Jan 2027, R135):** the install from the README alone, by a fresh agent, from the clone to a first feature; the licences; no trace of the first users in the files or the history. What each version changes for a person is already written down, one file per version in `core/upgrades/`: recommended as the changelog, so that no second list has to be kept in step.
+
+**Waits for the owner:**
+
+- The date, the name on it, and the marketplace listing.
+- `SECURITY.md` and where a fault is reported. Recommended: GitHub's private reporting, which is off in this repo and is switched on under Settings. The file is written once it is on, so that it never names a door that is shut.
+- One real try on claude.ai: adding Rekha there and answering `/rekha:init`. It needs an owner's account; here only the limits claude.ai puts on a plugin could be checked.
 
 ## Beside the order
 

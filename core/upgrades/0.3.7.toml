@@ -2,4 +2,4 @@
 schema_version = 1
 
 [[change]]
-says = "The check that no test is skipped also sees a front end test that skips itself, or is skipped by an option."
+says = "The first `make setup` in a fresh copy of the repo no longer stops at an old Node that sits beside the newer one."

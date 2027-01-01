@@ -68,14 +68,16 @@ KEY_ORDER = (
 def first_roles_and_source(answers: dict[str, Any], modules: dict[str, Any]) -> tuple[list[str], str]:
     """The roles the first feature's screen is for, in A2's order, and where they came from: `named` (the
     module map's `first_roles`, the owner's own list), `flow` (the roles the first flow, A3, names as words:
-    `shift_lead` is "shift lead", a plural counts) or `all` (nothing names a role, so every role)."""
+    `shift_lead` is "shift lead", and one or several is the same: "a parent" names `parents`) or `all` (nothing
+    names a role, so every role)."""
     roles = [r for r in answers.get("A2", []) if isinstance(r, str)]
     named = modules.get("first_roles")
     if isinstance(named, list) and named:
         return [r for r in roles if r in named], "named"
     flow = answers.get("A3")
     if isinstance(flow, str):
-        said = [r for r in roles if re.search(rf"\b{re.escape(r.replace('_', ' '))}s?\b", flow, flags=re.I)]
+        words = {r: re.sub(r"(?<=[a-z]{2})(?<!s)s$", "", r.replace("_", " ")) for r in roles}
+        said = [r for r in roles if re.search(rf"\b{re.escape(words[r])}s?\b", flow, flags=re.I)]
         if said:
             return said, "flow"
     return roles, "all"
@@ -766,7 +768,7 @@ def _cross_field_problems(data: dict[str, Any]) -> list[Problem]:
                             else "Ask E3 first (many organisations share one app?) and save its answer; if it is yes, "
                             "save this never again. Or give this never another "
                         )
-                        + "capability: `rule-test` for who may see what (a table test in its module), or "
+                        + "capability: `rule-test` for who may see what (one for each module that holds such data), or "
                         "`prose-only` with the reason.",
                     )
                 )

@@ -43,7 +43,7 @@ class Setup:
         if mine:
             return "a Rekha interview was started here on this computer and not finished: /rekha:init carries it on"
         what = "a Rekha profile" if self.setup == "profile" else "an unfinished Rekha interview"
-        shim = rekha.ROOT / "bin" / "rekha"
+        shim = rekha.ROOT / "scripts" / "rekha"
         return (
             f"this folder has {what}, but this computer has no record that its owner set it up here: it may come "
             "from someone else, another computer or another folder, so nothing of it is run (its own checks run "

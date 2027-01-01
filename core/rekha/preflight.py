@@ -171,6 +171,25 @@ def has_origin(folder: Path, run: Run) -> bool:
         return False
 
 
+NO_NAME = (
+    "git doesn't know your name and email yet, and it writes both on every commit. In a terminal, with your own: "
+    '`git config --global user.name "Your Name"` and `git config --global user.email "you@example.com"`, '
+    "then run /rekha:init again"
+)
+
+
+def no_identity(folder: Path, run: Run) -> bool:
+    """Git would refuse the first commit ("Author identity unknown"), after the whole interview. Asked of git itself,
+    which also takes a name from the environment; where it can't be asked, the commit says it."""
+    ask = ["git", "-C", str(folder if folder.is_dir() else Path.cwd()), "var", "GIT_AUTHOR_IDENT"]
+    try:
+        english = {**os.environ, "LC_ALL": "C"}
+        done = run(ask, capture_output=True, text=True, timeout=GH_TIMEOUT, env=english)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode != 0 and "identity unknown" in (done.stderr or "").lower()
+
+
 def gh_works(which: Which, run: Run) -> bool:
     """`gh` is signed in. A cloud session signs it in for GitHub's plain calls only, and `gh auth status` calls that
     invalid: there, a call that works is the answer."""
@@ -194,6 +213,8 @@ def preflight(folder: Path, pack: Pack, *, which: Which | None = None, run: Run 
         missing.append(("node", old))
     if "docker" in tools and (down := docker_problem(which, run)):
         missing.append(("docker", down))
+    if which("git") and no_identity(folder, run):
+        missing.append(("a name for git", NO_NAME))
     if in_cloud() and which("git") and not has_origin(folder, run):
         missing.append(("a GitHub repo", NO_REPO))
     signed_in = gh_works(which, run)

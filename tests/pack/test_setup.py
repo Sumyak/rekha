@@ -633,3 +633,22 @@ def test_a_taken_port_never_changes_a_name_set_in_the_shell(tmp_path):
         done = run_setup(repo, env | {"COMPOSE_PROJECT_NAME": "myproj", "APP_DB_NAME": "mydb"})
     assert done.returncode == 0, done.stderr
     assert "myproj compose up" in log.read_text() and "mydb run python backend/manage.py migrate" in log.read_text()
+
+
+def test_setup_finds_the_node_the_person_has(tmp_path):
+    """`uv run` puts its Python's folder first on PATH. Before the repo has a .venv that was /usr/local/bin, where an
+    old Node sat, and the first `make setup` asked for a Node that was there."""
+    repo = frontend_repo(tmp_path)
+    code = """
+import os, sys
+sys.path.insert(0, "tools")
+import setup
+python = os.path.dirname(sys.executable)
+def first(path): return setup.as_started({"PATH": path.replace("PY", python)})["PATH"].replace(python, "PY")
+sys.prefix = sys.base_prefix
+print(first("PY:/new:PY"), first("PY:/new"), first("/new:/usr/bin"), first("PY"))
+sys.prefix = "/repo/.venv"
+print(first("PY:/new"))
+"""
+    done = subprocess.run([sys.executable, "-c", code], cwd=repo, capture_output=True, text=True, timeout=60)
+    assert done.stdout.split() == ["/new:PY", "/new:PY", "/new:/usr/bin", "PY", "PY:/new"], done.stderr

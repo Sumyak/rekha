@@ -378,6 +378,9 @@ def code_name(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", folded.lower()).strip("_")
 
 
+NOT_A_NAME = ("i", "me", "myself", "us", "we")  # true of the one who answers, and of nobody who reads the code
+
+
 def user_names(given: Any) -> Any:
     """A2 as code names. Plain words are taken too: "Reception, porters and admins" (or a list of such
     words) gives `reception`, `porters`, `admins`. Anything else is left for the profile check to refuse."""
@@ -402,6 +405,11 @@ def _lost_letters(text: str) -> bool:
 def _refuse_lost_names(given: Any) -> None:
     """A2 in another script: dropping the word would drop that kind of user, so the agent gives the code name."""
     items = [given] if isinstance(given, str) else given if isinstance(given, list) else []
+    if own := [n for n in user_names(items) if n in NOT_A_NAME]:
+        raise InterviewError(
+            f"A2: `{own[0]}` says who is answering, not what they do there, and it becomes a role in the app. Fix: "
+            f"name the role, like: {answer_command('A2', ['owner', 'customer'])}"
+        )
     lost = [p.strip() for i in items if isinstance(i, str) for p in re.split(r"[,;\n/&]", i) if _lost_letters(p)]
     if lost:
         raise InterviewError(
@@ -563,6 +571,13 @@ def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owne
         problems = never_problems(draft["nevers"], pack)
     if problems:
         lines = "\n".join(format_problem(p) for p in problems)
+        if qid == "modules" and any(
+            "isn't in modules.layers" in p.message for p in problems if p.path[:7] != "modules"
+        ):
+            lines += (
+                "\nTo rename a module: save the map with both names in it, save the answers above with the new name, "
+                "then save the map without the old one."
+            )
         raise InterviewError(f"{qid} wasn't saved:\n{lines}")
     _write_draft(draft_path, draft)
 
@@ -870,6 +885,7 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
                 "source": r.source,
                 "proposed": r.source == "never" and sources.get("B3") == "default",  # R073
                 "checks": [c.capability for c in r.checks],
+                "kept_by": _kept_by(r.checks[0]) if r.source == "never" and r.checks else None,
                 "looks_for": searched.get(r.id),  # what its check searches for, for the owner to correct (R080)
                 "cant_see": missed.get(r.id),  # and what that misses
                 "state": r.state,
@@ -883,6 +899,11 @@ def playback(draft: dict[str, Any], pack: Pack) -> dict[str, Any]:
             {"id": r.id, "text": r.text, "missing": list(r.missing)}
             for r in unchecked_rules(profile, pack)
             if not r.whole
+        ],
+        "others": [
+            {"header": q.header, "answer": label_of(q, answers[q.id]), "means": _in_words(q, answers[q.id])}
+            for q in _questions()
+            if q.id in given and q.id not in (*ON_THE_PAGE, *defaulted, *fixed) and q.id in answers
         ],
         "decides": label_of(question("C1"), answers["C1"]) if "C1" in answers else None,
         "merges": label_of(question("C2"), answers["C2"]) if "C2" in answers else None,
@@ -907,6 +928,11 @@ def _means(q: Question, answers: dict[str, Any]) -> str:
     return means if better in (None, label) else f'{means}. Rekha suggests "{better}" here'
 
 
+def _in_words(q: Question, value: Any) -> str:
+    """What a yes or a no says about the app: "Jobs: No" alone can't be checked by its owner."""
+    return q.descriptions[q.values.index(value)].rstrip(".") if isinstance(value, bool) and q.descriptions else ""
+
+
 # Answers the repo doesn't follow as they are given: the page says what it really does, rather than read as
 # something the owner is about to get. The alerts' other routes and the watchdog are v0.1.
 REALLY = {
@@ -920,6 +946,11 @@ SWITCH = {
     True: 'You can change this any time: tell the agent "from now on I want to approve every change"',
     False: 'You can change this any time: tell the agent "from now on let changes go in by themselves"',
 }
+
+
+# The answers with a line of their own on the page. Every other answer the owner gave is listed by its header: one that
+# isn't read back can't be corrected.
+ON_THE_PAGE = ("A0", "A1", "A2", "A3", "B3", "B6", "C2", "C3", "G1", "H1", "S1")
 
 
 def _said(value: Any, empty: str = "not said yet") -> str:
@@ -995,6 +1026,10 @@ def playback_page(data: dict[str, Any]) -> list[str]:
         lines.append(f"When the spec doesn't say: {data['spec_gaps']['label']}")
     # as docs/facts.md joins them: an item may hold commas of its own (R082)
     lines.append("Always asked first: " + ("; ".join(data["ask_first"]) or "nothing"))
+    lines += [
+        f"{row['header']}: {_plain(row['answer'])}" + (f" ({row['means']})" if row["means"] else "")
+        for row in data["others"]
+    ]
     lines.append(f"Stack: the {data['stack']['pack']} pack")
     if data["defaulted"]:
         lines.append("Defaulted (say if any is wrong):")
@@ -1010,8 +1045,31 @@ def playback_page(data: dict[str, Any]) -> list[str]:
     return lines
 
 
+# What keeps a never, in words for an owner who reads no code, and how far it reaches: one test in one module was
+# taken for the whole app, and "never delete" for a record that can still be corrected.
+KEPT_BY = {
+    "boundary": "a check that the code of {from} never uses {to}",
+    "banned-api": "a search of the code",
+    "generated-path": "a check that stops an edit of {glob}, unless a decision of yours names the file",
+    "immutable-path": "a check that stops an edit of {glob}",
+    "immutable-record": "the database refuses to change or delete {table}, so a mistake in one is put right with a "
+    "new one",
+    "scoped-data": "every list and page of {models} is kept to one organisation, and tests try to get at another's",
+    "pii-guard": "a search for {patterns}, in {places} and nowhere else",
+    "ask-gate": "an agent stops and asks you first, for these commands and files only: {commands} {paths}",
+    "rule-test": "tests in the module `{module}`, and in no other",
+}
+
+
+def _kept_by(check: Any) -> str:
+    said = KEPT_BY.get(str(check.capability), str(check.capability))
+    for name in re.findall(r"{(\w+)}", said):
+        said = said.replace(f"{{{name}}}", _said(check.params.get(name), ""))
+    return " ".join(said.split())
+
+
 def _never_lines(rule: dict[str, Any]) -> list[str]:
-    how_checked = ", ".join(rule["checks"]) or "written down only"
+    how_checked = rule.get("kept_by") or "written down only"
     if rule["checks"] and rule.get("looks_for"):
         how_checked += f": {rule['looks_for']}"
     waits = f"; pending: {rule['missing']}" if rule["state"] == "pending" and rule.get("missing") else ""
