@@ -15,6 +15,7 @@ The name comes from *Lakshman Rekha*, the line you don't cross.
 - **Works with other agent programs:** Codex, Cursor and Gemini CLI get the same pages, skills and guard, once you trust the folder in them (Codex also asks you to trust the guard itself).
 - **Keeps agents contained:** a change that skips a test, edits Rekha's own files or breaks one of your rules doesn't pass the checks. Changing or deleting stored data, new spending and messages to real people wait for your yes.
 - **Lets you change your mind:** `/rekha:change` shows what a changed answer does ("we will take payments after all"), then writes it on a branch after your yes and lists the work that is left.
+- **Keeps up with itself:** `/rekha:upgrade` brings a repo an older Rekha set up to the one you have now, in one pull request, with your own changes kept.
 - **Scores a repo it didn't set up:** `/rekha:health` in an existing repo gives a read-only readiness level (1 to 3), what is missing worst first with one fix each, and what it couldn't check there (for a stack with no Rekha pack, such as Node: its lint, types and tests). It changes nothing and runs nothing of the repo.
 - **Sets up an app that already exists:** `/rekha:adopt` reads what is there, asks only what the code can't say, and adds the facts page, your decisions, the guard and a check of what each change adds, in one pull request that touches no product code. It works with any language; your app keeps its own commands, tests and layout, and what is in it today is never reported.
 

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from rekha.context import CONTEXT_KEYS, build_context, check_dest
-from rekha.manifest import Drift, Manifest, sha256_bytes
+from rekha.manifest import AS_WRITTEN, Drift, Manifest, sha256_bytes
 from rekha.pack import PackError, load_pack
 from rekha.profile import ProfileError, load_profile
 from rekha.render import OwnedDrift, RenderError, RenderResult, render
@@ -347,7 +347,7 @@ def test_a_single_vendored_file_is_never_rendered_either(tmp_path):
 
 def test_manifest_lists_every_written_file_and_nothing_else(tmp_path):
     out = render_to(tmp_path / "out")
-    files = set(tree(out)) - {".rekha/manifest.json", LISTING, *listed(out)[1]}
+    files = set(tree(out)) - {".rekha/manifest.json", AS_WRITTEN, LISTING, *listed(out)[1]}
     m = Manifest.load(out)
     assert set(m.files) == files
     for rel, entry in m.files.items():
@@ -363,7 +363,7 @@ def test_modes_are_applied_and_recorded(tmp_path):  # mode "755" -> executable, 
 
 def test_files_end_with_one_newline_and_use_lf(tmp_path):
     out = render_to(tmp_path / "out")
-    copied = {"assets/logo.bin", ARCHIVE}
+    copied = {"assets/logo.bin", ARCHIVE, AS_WRITTEN}
     for rel, data in tree(out).items():
         if rel in copied:
             continue

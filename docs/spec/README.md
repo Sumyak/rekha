@@ -5,7 +5,7 @@ Written one section at a time; each is reviewed by the owner before the next. St
 | # | Section | What it answers | Status |
 |---|---|---|---|
 | 01 | [What Rekha is](01-what-rekha-is.md) | The problem, who it's for, what makes it different, what it won't do, design rules, how we know v0 works | 👀 |
-| 02 | [Commands](02-commands.md) | `init` (interview + render) and `health` in v0; `adopt` for an app that exists; `rule` and `upgrade` later; the tools as one locked file | 👀 |
+| 02 | [Commands](02-commands.md) | `init` (interview + render) and `health` in v0; `change` and `upgrade`; `adopt` for an app that exists; `rule` later; the tools as one locked file | 👀 |
 | 03 | [The interview](03-interview.md) | Core questions, 6 more, the rest; what is at stake; what each answer changes | 👀 |
 | 04 | [The repo it writes](04-repo-it-writes.md) | Architecture (with research), tools, tree, shapes, the screen map, AGENTS.md | 👀 |
 | 05 | [Enforcement](05-enforcement.md) | Each rule and its check, the ask-first list, the guard, `make verify` and merging | 👀 |

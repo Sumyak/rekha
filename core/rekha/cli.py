@@ -38,7 +38,7 @@ def _shared(p: argparse.ArgumentParser, *, suppress: bool) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rekha", description="Rekha: set up an agent-native repo.")
     parser.add_argument("--version", action="version", version=f"rekha {__version__}")
-    sub = parser.add_subparsers(dest="command", metavar="{interview,render,change,check,identities,health}")
+    sub = parser.add_subparsers(dest="command", metavar="{interview,render,change,upgrade,check,identities,health}")
 
     iv = sub.add_parser("interview", help="the interview, as data (reads and writes .rekha/profile.draft.json)")
     iv.add_argument("--answers", type=Path, help="replay an answers file without the question tool")
@@ -80,6 +80,22 @@ def build_parser() -> argparse.ArgumentParser:
     ch.add_argument("--apply", action="store_true", help="write it, on a branch")
     ch.add_argument("--words", help="with --apply: the owner's own words for the change, kept as a decision")
     ch.add_argument("--date", type=date.fromisoformat, default=None, help=argparse.SUPPRESS)
+
+    up = sub.add_parser("upgrade", help="bring a repo an older Rekha set up to this one: says what it does first")
+    up.add_argument("--profile", type=Path, default=Path(".rekha/profile.json"), help="default: this folder's")
+    up.add_argument("--apply", action="store_true", help="write it, on a branch")
+    up.add_argument(
+        "--keep-edits",
+        action="store_true",
+        help="files of Rekha's that were changed by hand stay as the team's own, with what is new carried in",
+    )
+    up.add_argument(
+        "--answer",
+        action="append",
+        default=[],
+        metavar="ID=ANSWER",
+        help="the owner's answer to a question that is new and has no recommended one",
+    )
 
     ad = sub.add_parser("adopt", help="set up an app that already exists, beside what it has")
     ad.add_argument(
@@ -155,6 +171,8 @@ def main(argv: list[str] | None = None) -> int:
             return _render(args)
         if args.command == "change":
             return _change(args)
+        if args.command == "upgrade":
+            return _upgrade(args)
         if args.command == "identities":
             return _identities(args)
         if args.command == "health":
@@ -382,6 +400,30 @@ def _change(args: argparse.Namespace) -> int:
         if path:
             print(f"{what}: {path}")
     print(f"Written. Next: {change.next_steps(done.change)}, then `make verify`: it says what is still missing.")
+    return OK
+
+
+def _upgrade(args: argparse.Namespace) -> int:
+    from rekha import upgrade
+
+    answers = dict(given.partition("=")[::2] for given in args.answer)
+    if not args.apply:
+        found = upgrade.preview(args.profile, keep_edits=args.keep_edits, answers=answers)
+        print("\n".join(upgrade.page(found)))
+        if not found.same:
+            print("\nNothing was written. To write it, on a branch: the same line with --apply.")
+        return OK
+    done = upgrade.apply(args.profile, keep_edits=args.keep_edits, answers=answers)
+    print("\n".join(upgrade.page(done.upgrade)))
+    if done.upgrade.same:
+        return OK
+    print("")
+    if done.places:
+        print(f"Each place to change by hand, in full: {done.places}")
+    if done.plan:
+        print(f"The plan for the work left: {done.plan}")
+    steps = upgrade.next_steps(done.upgrade, upgrade.LAST)
+    print(f"Written. Next: {steps}, then `make verify`: it says what is still missing.")
     return OK
 
 

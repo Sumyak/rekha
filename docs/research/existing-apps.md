@@ -1,6 +1,6 @@
 # Setting up apps that exist, with Opus 5.6
 
-Tried on 1 January 2027, in the cloud, on separate copies of three open source apps (R127): [Plane](https://github.com/makeplane/plane) (Django and React), [Outline](https://github.com/outline/outline) (Node and React, Sequelize) and [Actual](https://github.com/actualbudget/actual) (TypeScript, SQL and JavaScript migrations). Five more were only read, for how apps name their commands, migrations and pages. The owner's answers were made up.
+Tried on 1 January 2027, in the cloud, on separate copies of three open source apps (R128): [Plane](https://github.com/makeplane/plane) (Django and React), [Outline](https://github.com/outline/outline) (Node and React, Sequelize) and [Actual](https://github.com/actualbudget/actual) (TypeScript, SQL and JavaScript migrations). Five more were only read, for how apps name their commands, migrations and pages. The owner's answers were made up.
 
 ## The setup
 

@@ -81,7 +81,7 @@ docker-compose.yml         Postgres only; database name and port derived per wor
 pyproject.toml             backend dependencies; ruff, pyright, import-linter config (with uv.lock after setup)
 package.json · pnpm-workspace.yaml   frontend dependencies; release age and allowed build scripts
 renovate.json              dependency updates with the cooldown (section 05)
-.rekha/                    profile.json · manifest.json · tools.pyz (Rekha's tools, section 02) · exceptions.toml
+.rekha/                    profile.json · manifest.json · tools.pyz (Rekha's tools, section 02) · as-written.zip · exceptions.toml
 architecture/layers.toml   the layer map as data; drives both backend and frontend boundary checks; marks critical modules
 tools/                     what the team's work changes: checks/*.toml, checks/rules.json, verify_steps.toml,
                            context_kinds.toml. The scripts beside them are unpacked by make and not in git
@@ -244,7 +244,7 @@ What the two higher levels add reads "to build with the first such field", with 
 - `make dev` ends with the app's address and a demo login per role.
 - `make db-reset` throws away this folder's own local database, after the person types its name in a terminal. It refuses an agent, another project's or folder's container, a remote Docker and production settings, and says why.
 
-## An app that exists (R127)
+## An app that exists (R128)
 
 `/rekha:adopt` (section 02) gives an app that is already there what an agent can't read from its code, and a check of what each change adds. It doesn't turn the app into a Rekha repo: layout, commands, tests, CI and language stay as they are, and no pack is needed.
 

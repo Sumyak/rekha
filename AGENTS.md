@@ -7,4 +7,5 @@ Rekha is a Claude Code plugin that interviews a product owner and writes an agen
 - **Never name** the first or second user's product, company or people (R010), and never copy private code (R006). Use neutral examples.
 - **Sources:** every outside claim goes in `docs/research/sources.md` with the section that uses it.
 - **`evals/profiles/*/expected/`** is sample output, not instructions: never edit it by hand, run `make golden`.
+- **Version:** a change to what Rekha writes or does raises the version (`core/rekha/__init__.py`, `pyproject.toml`, both files in `.claude-plugin/`, then `uv lock` and `make golden`), or nobody who installed it gets it; a change a person notices gets its line in `core/upgrades/<version>.toml` (section 02).
 - **Git:** work on a branch, never commit to `main`, never force-push.

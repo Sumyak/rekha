@@ -29,8 +29,8 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 6 | Weekly cleanup | Done (R123) |
 | 7 | Growth trials: 10, 50, 100 features | |
 | 8 | The Node pack | |
-| 9 | `/rekha:adopt` | Built (R127, `docs/research/existing-apps.md`). Left: the second user's repo, with their yes |
-| 10 | `/rekha:upgrade` | |
+| 9 | `/rekha:adopt` | Built (R128, `docs/research/existing-apps.md`). Left: the second user's repo, with their yes |
+| 10 | `/rekha:upgrade` | Done (R127) |
 | 11 | Codex, Cursor and Gemini | Done (R126, `docs/research/other-agents.md`) |
 | 12 | Public release | Needs the owner |
 
@@ -135,7 +135,7 @@ A back end in Node and TypeScript with React, for the second user, and the proof
 
 1. **Read:** the stack, the test and lint commands, modules and their imports, the tables, the roles, existing agent pages and decisions. Facts are found; only decisions are asked. Found facts show in the playback as "read from the code".
 2. **Three kinds of file.** Rekha's own (guard, facts, tools) are added. Theirs (`AGENTS.md`, CI, lint settings) are kept, and Rekha's lines are proposed as a diff in the pull request. A file at a path Rekha needs stops the render with a Fix line.
-3. **The ratchet** (built another way, R127: every check compares with the main branch, so no count is kept): `.rekha/ratchet.json` holds, for each rule and file, today's number of violations. A check fails when a number goes up, and writes the lower number when it goes down. New files start at zero. A secret in the code and a hole in tenant scoping are never pinned: they are the first things to fix.
+3. **The ratchet** (built another way, R128: every check compares with the main branch, so no count is kept): `.rekha/ratchet.json` holds, for each rule and file, today's number of violations. A check fails when a number goes up, and writes the lower number when it goes down. New files start at zero. A secret in the code and a hole in tenant scoping are never pinned: they are the first things to fix.
 4. **Commands:** `make` targets wrap the repo's own (`npm test` stays `npm test`). *(Built without the targets: the page names the app's own commands.)*
 
 **Order inside the step:** a Django and React repo from the open source world first, then a Node one, then the second user's with them watching. Never on a repo without its owner's yes.
@@ -148,11 +148,11 @@ A back end in Node and TypeScript with React, for the second user, and the proof
 
 **The person sees** "Rekha 0.3 changes these four things in your repo", then one pull request.
 
-**Build:** the manifest already holds the version and each file's hash, so: render with the new version; owned files not edited are replaced; edited ones are shown as a three-way difference with a proposal; seeded files stay the team's, and what a new version would write there is listed as advice. Each version ships `core/upgrades/<version>.toml`: what changed for a person in one line each, files gone, questions that are new (asked), and settings that moved. Rekha's own version number goes up with every release from here on.
+**Built** (section 02, `core/rekha/upgrade.py`) on the merge of step 5, without the old Rekha: a cloud session often can't fetch it, so a repo now keeps what Rekha wrote in its team's files (`.rekha/as-written.zip`), and an older repo finds that in its own git history. The manifest didn't hold Rekha's version, as this plan had said; it does now. Rekha's version goes up with every change from here on, and each has its `core/upgrades/<version>.toml`.
 
-**Reuse the merge of step 5** (`core/rekha/change.py`): the same render by the old Rekha and by the new one, merged into the repo line by line. Tried by hand on the shop of 45 screens, over about a week of Rekha's own changes: 29 files came up to date and 10 places were left by hand. What it needs is the old version's render, so each release must stay able to be fetched.
+**Measured.** An app made a week earlier, rendered again by today's Rekha without an upgrade: `make setup` fails, and 7 of 16 quick checks. With it: the apps of eight earlier Rekhas, two sizes each, with three edits of the team's own, come out as today's Rekha writes them plus those edits, and `make verify` and `make e2e` pass on both made by the oldest. The shop of 45 screens: 5 places in 3 files are left by hand (13 before new imports and names found their own place; 10 in the try by hand, with fewer files brought up to date). An agent finished those 13, and the shop's 687 and 307 tests and 143 browser tests passed.
 
-**Done when** a repo rendered by each earlier 0.x version, with three edits of the team's own, comes up to date with those edits kept and `make verify` green. Repos from before the lighter Rekha (R107) get one hand-written path, or are said to be too old.
+**Done when** a repo rendered by each earlier 0.x version, with three edits of the team's own, comes up to date with those edits kept and `make verify` green. Repos from before the lighter Rekha (R107) are said to be too old.
 
 ## 11. Codex, Cursor and Gemini
 

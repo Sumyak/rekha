@@ -62,10 +62,10 @@ def fresh_render(repo: Path, out: Path) -> Path:
 __all__ = ["rendered"]  # the pack's session fixture: one render of each fixture profile
 
 # The files a grown repo may hold differently from a fresh render of its final profile: the new
-# module's spec page (the render fills it from the interview, the scaffold writes it blank), and the manifest
-# (its record of seeded files keeps the hash of their first write). The deploy page is written once too: it says
-# when the packages are audited, which the first thing at stake changes.
-TEAMS_OWN = {".rekha/manifest.json", "docs/spec/refunds.md", "docs/deploy.md"}
+# module's spec page (the render fills it from the interview, the scaffold writes it blank), the
+# manifest and the files as written beside it (their record of seeded files is of the first write). The deploy page is
+# written once too: it says when the packages are audited, which the first thing at stake changes.
+TEAMS_OWN = {".rekha/manifest.json", ".rekha/as-written.zip", "docs/spec/refunds.md", "docs/deploy.md"}
 
 
 @pytest.mark.parametrize(("name", "above"), [("min-low", None), ("full-high", "payments")])
@@ -154,7 +154,7 @@ def test_an_existing_module_can_be_made_critical(grow, tmp_path):
     fresh = tree(fresh_render(repo, tmp_path / "fresh"))
     grown = tree(repo)
     differ = sorted(k for k in fresh.keys() | grown.keys() if fresh.get(k) != grown.get(k))
-    assert set(differ) <= {".rekha/manifest.json", "docs/spec/reports.md"}, differ
+    assert set(differ) <= {".rekha/manifest.json", ".rekha/as-written.zip", "docs/spec/reports.md"}, differ
     again = make_critical(repo, "reports", with_rekha(tmp_path / "bin"))
     assert again.returncode == 2 and "already a critical module" in again.stderr, again.stderr
 

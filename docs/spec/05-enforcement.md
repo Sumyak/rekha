@@ -181,7 +181,7 @@ How the pattern of an owner's never is read (`tools/checks/never_patterns.py`; R
 
 The playback says the likely ones to the owner (section 03).
 
-## In an app that exists (R127)
+## In an app that exists (R128)
 
 `sh .rekha/check` looks at what the branch changes, compared with where it left the main branch. So a violation that was there before is never reported, in a file that moved either, and there is no list of old ones to keep up to date. `rekha health` names old secrets, and the setup's pull request lists what is wrong today.
 
