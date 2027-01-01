@@ -1,0 +1,21 @@
+# For a repository where GitHub's checks don't run (docs/facts.md, Merge): this computer runs them on the pull request
+# as main would be with it, and merges it when they pass.
+merge:
+	$(call need,PR,make merge PR=12)
+	@$(TOOL) tools/merge.py "$(PR)"
+
+# The same checks, and nothing merged: for an agent, where merging is the owner's.
+check-pr:
+	$(call need,PR,make check-pr PR=12)
+	@$(TOOL) tools/merge.py "$(PR)" --check
+
+# R099: the night run on this computer, where GitHub doesn't run it (docs/deploy.md). On and off change this computer's
+# scheduler, so they are the owner's, in a terminal: the script refuses a coding agent. Status is anyone's.
+nightly-on:
+	@$(TOOL) tools/health/schedule.py on
+
+nightly-off:
+	@$(TOOL) tools/health/schedule.py off
+
+nightly-status:
+	@$(TOOL) tools/health/schedule.py status

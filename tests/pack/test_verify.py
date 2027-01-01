@@ -81,14 +81,14 @@ def unit_step(db: bool) -> str:
     return (
         f'[[step]]\nid = "unit-py"\ngroup = "unit"\nrun = {run_}\nlevels = ["fast", "verify", "full"]\n'
         f'paths = ["backend/**"]\nscope = "modules"\ndb = {"true" if db else "false"}\nshard = true\n'
-        "ok_codes = [0, 5]\n"
+        'ok_codes = [0, 5]\ntests = ["backend"]\n'
     )
 
 
 def repo_with_tests(tmp: Path, *, db: bool = True) -> Path:
     tmp.mkdir(parents=True)
     (tmp / "tools").mkdir()
-    for name in ("verify.py", "worktree_env.py"):
+    for name in ("verify.py", "worktree_env.py", "stack.py", "stack.toml"):
         shutil.copy(TEMPLATES / "tools" / name, tmp / "tools" / name)
     (tmp / "tools/verify_steps.toml").write_text(unit_step(db))
     (tmp / "tools/setup.py").write_text(SETUP)
@@ -208,6 +208,8 @@ run = ["pnpm", "exec", "vitest", "run"]
 levels = ["fast"]
 paths = ["frontend/**"]
 cwd = "frontend"
+tests = ["frontend/src"]
+runner = "vitest"
 
 [[step]]
 id = "e2e"
@@ -216,6 +218,8 @@ levels = ["full"]
 paths = ["frontend/**"]
 cwd = "frontend"
 alone = true
+tests = ["frontend/e2e"]
+runner = "playwright"
 """
 
 

@@ -160,6 +160,26 @@ class Repo:
         return self.once("by-agent", work)
 
     @cached_property
+    def stack(self) -> ModuleType:
+        """Where this repo's stack keeps things (tools/stack.py)."""
+        return self.tool("tools/stack.py")
+
+    def can_check(self, capability: str) -> bool:
+        """Whether the repo's stack has this kind of check at all. One that a rule in force needs it has, whatever
+        tools/stack.toml says: then a missing check is a failure, and not "nothing to do"."""
+        from health import rulelist  # it imports this module
+
+        rows: Any = rulelist.rows
+
+        return capability in self.stack.STACK["capabilities"] or any(
+            capability in r["capabilities"] for r in rows(self)
+        )
+
+    def node_folders(self) -> list[str]:
+        """The folders of the app that have packages of Node's."""
+        return [s["folder"] for s in self.stack.SIDES.values() if (self.root / s["folder"] / "package.json").is_file()]
+
+    @cached_property
     def profile(self) -> dict[str, Any]:
         data = _read_json(self.root, PROFILE)
         if not isinstance(data, dict):

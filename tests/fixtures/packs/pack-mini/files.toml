@@ -6,16 +6,6 @@ dest = "Makefile"
 kind = "owned"
 
 [[file]]
-src = "templates/AGENTS.md.j2"
-dest = "AGENTS.md"
-kind = "seeded"
-
-[[file]]
-src = "templates/docs/product.md.j2"
-dest = "docs/product.md"
-kind = "seeded"
-
-[[file]]
 src = "templates/tools/run.sh"
 dest = "tools/run.sh"
 kind = "owned"

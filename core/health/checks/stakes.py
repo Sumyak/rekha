@@ -16,7 +16,6 @@ from health.repo import PROFILE, Repo
 from health.rulelist import CHECKLIB
 
 ID = "rules.stakes"
-MODELS = re.compile(r"backend/modules/([a-z0-9_]+)/(?:models\.py|models/[^/]+\.py)")
 OWN_MODULES = ("accounts", "core", "ai")  # Rekha's: every app has people who sign in
 PEOPLE = re.compile(
     r"(first|last|full|family|customer|contact)_name|(e_?mail|phone|mobile|postal)(_\w+)?|(\w+_)?address(_\w+)?|"
@@ -27,6 +26,7 @@ HEALTH = re.compile(
     r"medical_\w+|guardian(_\w+)?|child_name|\w*parental_consent"
 )
 PAYMENTS = re.compile(r"(stripe|razorpay|braintree|adyen|paypal\w*|squareup|mollie\S*|checkout-sdk|cashfree\S*)", re.I)
+COLUMN = re.compile(r"^\s+(\w+): (?:\w+\.)?\w+\(", re.M)  # of a table written in TypeScript
 PINS = re.compile(r'"(?:@([a-z0-9-]+)/)?([A-Za-z0-9._-]+)(?:\[[^]]*\])?(?:==[^"]*"|":)')
 
 
@@ -43,7 +43,7 @@ def outgrown(repo: Repo) -> list[Finding]:
         if found and value not in held and (value != "personal" or not held):
             out.append(_proposal(value, said, f"`{found[0][0]}`", found[0][1]))
     if "payments" not in held:
-        for rel in ("pyproject.toml", "frontend/package.json"):
+        for rel in ("pyproject.toml", *(f"{folder}/package.json" for folder in repo.node_folders())):
             path = repo.root / rel
             text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
             names = [m.group(1) or m.group(2) for m in PINS.finditer(text)]
@@ -65,9 +65,17 @@ def _proposal(value: str, said: str, seen: str, where: str) -> Finding:
 def _fields(repo: Repo) -> list[tuple[str, str]]:
     """The name of every field on the app's own models, and where it is."""
     out = []
-    for rel in repo.tool(CHECKLIB).all_files(repo.root):
-        m = MODELS.fullmatch(rel)
-        if not m or m.group(1) in OWN_MODULES:
+    lib, stack = repo.tool(CHECKLIB), repo.stack
+    for rel in lib.all_files(repo.root):
+        if not lib.matches(rel, stack.STACK["tables"]) or rel.startswith(
+            tuple(f"{stack.MODULES}/{m}/" for m in OWN_MODULES)
+        ):
+            continue
+        if not rel.endswith(".py"):
+            text = (repo.root / rel).read_text(encoding="utf-8", errors="replace")
+            for m in COLUMN.finditer(text):
+                name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", m.group(1)).lower()
+                out.append((name, f"{rel}:{text.count(chr(10), 0, m.start(1)) + 1}"))
             continue
         try:
             tree = ast.parse((repo.root / rel).read_text(encoding="utf-8", errors="replace"))

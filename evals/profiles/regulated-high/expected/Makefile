@@ -6,7 +6,8 @@
 # -P: a file beside a tool never stands in for a part of Python the tool imports (tools/argparse.py).
 TOOL := uv run --no-project --python 3.13 python -P
 UV := uv run
-WT_ENV := $(shell $(TOOL) .rekha/tools.pyz tools/worktree_env.py)
+# -E: nor does a module that PYTHONPATH names.
+WT_ENV := $(shell $(TOOL) -E .rekha/tools.pyz tools/worktree_env.py)
 $(foreach line,$(WT_ENV),$(eval export $(line)))
 # The pnpm package.json pins, once `make setup` has installed it (tools/worktree_env.py names its folder).
 ifneq ($(REKHA_TOOLS_PATH),)
@@ -79,8 +80,9 @@ lint:
 typecheck:
 	@$(TOOL) tools/verify.py --only types
 
-# make test ONLY=backend/modules/orders: the tests of what you touch. Files, folders and pytest ids, with spaces between.
+# make test ONLY=backend/modules/orders: the tests of what you touch. Files, folders and test ids, with spaces between.
 # make e2e ONLY=frontend/e2e/orders.spec.ts: only these browser tests.
+# make e2e SCREENS=orders,order: what every screen must hold (links, accessibility, roles), for these screens only.
 test:
 	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only unit)
 
@@ -91,7 +93,7 @@ verify:
 	@$(TOOL) tools/verify.py
 
 e2e:
-	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only e2e)
+	@$(TOOL) tools/verify.py $(if $(SCREENS),--screens "$(SCREENS)"$(if $(ONLY), --tests $(ONLY)),$(if $(ONLY),--tests $(ONLY),--only e2e))
 
 verify-full:
 	@$(TOOL) tools/verify.py --full

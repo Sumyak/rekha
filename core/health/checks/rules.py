@@ -3,7 +3,7 @@
 A proof is asked for by rule, capability and type, and looked up the same way, so two proofs of one rule never
 cover another that has none. `required` says what is needed, `found` what a run showed:
 
-    planted         its planted test in backend/tests/rules/planted/ ran and caught the example
+    planted         its planted test ran and caught the example
     table           the behaviour rule's table test ran and passed
     wiring          where something is at stake: each way in the rule applies to has its `blocked`, `allowed` and
                     `boundary` test, and each of them ran and passed
@@ -14,6 +14,7 @@ What the guard keeps is tried in the guards area. Written by Rekha; standard lib
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -231,7 +232,7 @@ def every_rule_has_a_check(repo: Repo) -> list[Finding]:
 
 
 def _table_fix(repo: Repo, b: Behaviour) -> str:
-    name = f"test_{repo.tool(RULE_TEST).slug(b.rule)}_table"
+    name = f"test_{_slug(b.rule)}_table"
     return f"have the agent write `{name}` in the module's tests, one row for each case (the add-check skill says how)"
 
 
@@ -242,9 +243,9 @@ def _add_check(repo: Repo, rel: str) -> str:
 
 def _planted_files(repo: Repo) -> dict[tuple[str, str], str]:
     """(rule, capability) -> the planted file that tests it, for each file with the fixed three lines."""
-    shapes = repo.tool("backend/tests/rules/test_registry.py")
+    shapes = repo.tool(f"{repo.stack.RULE_TESTS}/test_registry.py")
     files: dict[tuple[str, str], str] = {}
-    for path in sorted((repo.root / proof.PLANTED_DIR).glob("r_*.py")):
+    for path in sorted((repo.root / proof.planted_dir(repo)).glob("r_*.py")):
         rel = path.relative_to(repo.root).as_posix()
         try:
             capability, rule = shapes.three_lines(path, rel)
@@ -254,10 +255,14 @@ def _planted_files(repo: Repo) -> dict[tuple[str, str], str]:
     return files
 
 
+def _slug(rule: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", rule.lower()).strip("_")
+
+
 def planted_file(repo: Repo, rule: str, capability: str) -> str:
     """Where a rule's planted test is: r_clock.py, and r_secrets_scan.py for a capability with a file of its own."""
-    name = _SPLIT.get((rule, capability)) or repo.tool(RULE_TEST).slug(rule)
-    return f"{proof.PLANTED_DIR}/{name}.py"
+    name = _SPLIT.get((rule, capability)) or _slug(rule)
+    return f"{proof.planted_dir(repo)}/{name}.py"
 
 
 _SPLIT = {("R-SECRETS", "secret-scan"): "r_secrets_scan", ("R-AI", "ai-gate"): "r_ai_gate"}
@@ -307,7 +312,7 @@ def _unproven(repo: Repo, triple: Triple, got: Proof | None) -> Finding:
             what = "it has no planted test, so nothing shows its check works"
             fix = _add_check(repo, where)
         else:
-            run = f"uv run python tools/verify.py --evidence {where}::test_{repo.tool(RULE_TEST).slug(rule)}_is_caught"
+            run = f"uv run python tools/verify.py --evidence {where}::test_{_slug(rule)}_is_caught"
             what = (
                 f"its planted test failed: the check no longer catches the example it must catch{detail}"
                 if got.outcome == "failed"
@@ -319,9 +324,7 @@ def _unproven(repo: Repo, triple: Triple, got: Proof | None) -> Finding:
     elif kind == "table":
         b = behaviours(repo)[rule]
         where = (
-            f"{b.table[0]}:{b.table[1]}"
-            if b.table
-            else (f"backend/modules/{b.module}/tests/" if b.module else RULES_MD)
+            f"{b.table[0]}:{b.table[1]}" if b.table else (f"{repo.stack.MODULES}/{b.module}/" if b.module else RULES_MD)
         )
         what = "its table test failed" if got and got.outcome == "failed" else f"its table test didn't run{detail}"
         if b.table is None:
@@ -355,7 +358,7 @@ def none_empty(repo: Repo) -> list[Finding]:
 @check("rules.lifecycle", AREA, 2)
 def lifecycle(repo: Repo) -> list[Finding]:
     """A rule that waits for code fails from the day the code is there, by the checks' own tests of "there"."""
-    lib, tool = repo.tool(CHECKLIB), repo.tool(RULE_TEST)
+    lib = repo.tool(CHECKLIB)
     id_, out = "rules.lifecycle", []
     waiting = [r for r in rows(repo) if r["waiting"] and r["state"] != "prose-only"]
 
@@ -371,12 +374,12 @@ def lifecycle(repo: Repo) -> list[Finding]:
             late(rule, model, "which is written now", f"{path}:{line}")
         if BEHAVIOUR in row["capabilities"]:
             for target in row["waiting"]:
-                if tool.unwritten(row["id"], target, repo.root) is None:
-                    late(row["id"], target, "whose table test is written now", f"backend/modules/{target}/")
+                if repo.tool(RULE_TEST).unwritten(row["id"], target, repo.root) is None:
+                    late(row["id"], target, "whose table test is written now", f"{repo.stack.MODULES}/{target}/")
     pending = {r["id"] for r in waiting if BEHAVIOUR in r["capabilities"]}
     if pending:
         try:
-            broken = tool.check(lib.active_instances(BEHAVIOUR, repo.root), None, repo.root)
+            broken = repo.tool(RULE_TEST).check(lib.active_instances(BEHAVIOUR, repo.root), None, repo.root)
         except Exception as exc:
             if not is_data_error(exc):
                 raise
@@ -442,3 +445,19 @@ def pending(repo: Repo) -> list[Finding]:
             )
         )
     return out
+
+
+@check("rules.unchecked", AREA, 2)
+def unchecked(repo: Repo) -> list[Finding]:
+    """Rekha's standard rules that this stack has no check for, or only part of one."""
+    return [
+        finding(
+            "rules.unchecked",
+            "info",
+            f"Rekha can't check {'this' if r['whole'] else 'all of this'} on this stack: \u201c{r['text']}\u201d "
+            f"({r['id']}; no {', '.join(r['missing'])})",
+            "tools/stack.toml",
+            "nothing to run: nobody looks at it by itself, so the reviewer and you have to",
+        )
+        for r in repo.stack.STACK.get("unchecked", [])
+    ]

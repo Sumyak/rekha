@@ -18,7 +18,7 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "c95eb258ae03ce1aad25e32231043d6cbc5325064cd41381d0963d62f60d4ec2"
+      "sha256": "d3175c759298018f2055dd5384f10c950766cbac28c779f875e8cae3a11e218e"
     },
     ".claude/settings.json": {
       "kind": "owned",
@@ -622,12 +622,12 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "2ed5508be7ecd301b4db7aa3e9e28d6d3e27fd8ef8992b9627bbf1e17f7b89e7"
+      "sha256": "d5be2d679082dd9018b73f2ceafcf6e35eaed35d1a49f7f61d3922da28a490e4"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "7207f14c1a6bb31081c28b38b1aceb742ac8aa85b0e2d490a746f6149e44f4c1"
+      "sha256": "4e0580a36190e214c2ef150db2fe7490ece2b0344bc75f01f7015aa258cce2ab"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -637,7 +637,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "516b81e5cc4cd8c8cd5477f9f9f00d111968dc32e0ba2306eff68a0d605bace5"
+      "sha256": "fc3cc0d4493ef1c1080b1a9147811f34856d278e604e7c0e541f3378c7f964d1"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -692,7 +692,7 @@
     "backend/config/settings/local.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "dd2805f7752d0db8df1b1bc5fdef53c243177cd6681b67e4ca415bf9a0857b56"
+      "sha256": "b3bda15ffb21d8921a8270f8720ccf0d64404f4877baca6b338d039625c2198b"
     },
     "backend/config/settings/production.py": {
       "kind": "seeded",
@@ -1107,7 +1107,7 @@
     "backend/tests/rules/harness.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7962be437bc88310cdb4dd477c7ad91194f55c883a895cf8547acf1f90c3ca17"
+      "sha256": "30d66ec639886449be77f364ad1b8ae9cbe061a13bbb8ff22d2c35180ac022f6"
     },
     "backend/tests/rules/planted/__init__.py": {
       "kind": "owned",
@@ -1242,12 +1242,12 @@
     "backend/tests/rules/test_empty_rules.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f4b7b27cb7a0f36d5abb60d786e5aecfb79af327a7cfcca0df2564ddd5a2b55d"
+      "sha256": "71681ac058cb41d6507e12eddee95b77b5fedc910ce2979c91dca5b458e3c981"
     },
     "backend/tests/rules/test_registry.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "13979c729264931dd6ba2e27a802e9ced5ead497041913bb3124256b0e8d8d1c"
+      "sha256": "318008775010a92d6bf4102c3f17b9bc107038dbf2719f3217af9cad00d33f4c"
     },
     "backend/tests/test_seed.py": {
       "kind": "seeded",
@@ -1357,12 +1357,12 @@
     "frontend/e2e/fixtures.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "f751770927c73cb0d7f976479a1e5f07d93745a79c6db088d9401695f719edb8"
+      "sha256": "cb70aaa4c5e77ef840593066faf38533b07b4c5407ca561394ad0e07457dfa97"
     },
     "frontend/e2e/global-setup.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "835bba424ffcb01c2835f5f581a9a4330b04eb396770e2dfd19bcd2eca4c4730"
+      "sha256": "e85d179c6c114e2bf51fe32840cffd3b19683c5914e0805ed4341349b4a2de1f"
     },
     "frontend/e2e/rules/__snapshots__/menu.customer.aria.yml": {
       "kind": "seeded",
@@ -1422,7 +1422,7 @@
     "frontend/playwright.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "6050646ceaf0eec15cef2e6496891809d0a9c7014b6223bff72fd5f5886d8511"
+      "sha256": "db4df7fb5f1fa6416eeaceba75f5769588d8693aafce271447b63b635d729575"
     },
     "frontend/src/app/context.ts": {
       "kind": "seeded",
@@ -1707,7 +1707,7 @@
     "frontend/vite.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3a32c60e2dad9f029380b10ce98e8ceecc8f598e2c63109f3b5d80c57f4be12b"
+      "sha256": "fa3c6c91748ac6f5c8539a0315401f155070732facaf60226e6ce35642e79d64"
     },
     "frontend/vitest.config.ts": {
       "kind": "seeded",
@@ -1854,13 +1854,18 @@
       "mode": "644",
       "sha256": "f6d5fb3ed8b8624774e5a43e27a275823206cdb81116ae962e89b7fabe480883"
     },
+    "tools/stack.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7f403825c51fce084c7a0fee1fa8d400bd85b401d97080c6b6a2237053e3e78c"
+    },
     "tools/verify_steps.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d7c2a929312ff13cc5385dc6910b516f5cccfe59b901f53fe23dd206b78ea89e"
+      "sha256": "46e39c4aca464fa9b91e6c3759f25adcdfe13a7c32a464d20ce31428b5f87fd3"
     }
   },
   "profile_sha256": "3dcad1c7a4a563c934f2ef828961c58e79eac5e54aaa259a839d6c556b89f153",
-  "rekha_version": "0.2.0",
+  "rekha_version": "0.3.1",
   "schema_version": 1
 }

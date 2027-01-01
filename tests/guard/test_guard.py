@@ -427,6 +427,33 @@ def test_settings_that_cant_be_read_switch_off_only_what_they_hold(text: str, re
     assert done.returncode == 0 and "guard.json" in said and "stops nothing" not in said
 
 
+@pytest.mark.parametrize(
+    ("command", "stops"),
+    [
+        ("npm run prices", True),
+        ("yarn prices --all", True),
+        ("pnpm --dir web run-script prices", True),
+        ("docker compose run --rm -e A=1 web npm run prices", True),
+        ("docker compose exec web python manage.py recalc", True),
+        ("bundle exec bin/rails billing:run", True),
+        ("make test close", True),
+        ("npm run test -- prices", False),
+        ("npm run build prices", False),
+        ("python manage.py test recalc", False),
+        ("docker compose exec web python manage.py migrate", False),
+        ("docker compose run web", False),
+        ("make close-test", False),
+    ],
+)
+def test_the_owners_commands_in_the_ways_people_write_them(command: str, stops: bool) -> None:
+    config = {"owner_commands": ["npm run prices", "python manage.py recalc", "rails billing:run", "make close"]}
+    try:
+        guard.check_owner_commands(guard.shlex.split(command), config)
+        assert not stops
+    except guard.Refuse:
+        assert stops
+
+
 def test_a_branch_cant_give_agents_the_right_to_merge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """It counts once the owner has merged it (`rekha change C2 agent` writes it on a branch)."""
     folder = tmp_path / ".claude/guard"

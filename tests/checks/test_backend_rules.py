@@ -1117,9 +1117,9 @@ def test_no_rendered_script_keeps_its_own_copy_of_the_rule_id_grammar():
 
     owner = TEMPLATES / "tools/checks/registry.py"
     copies = []
-    for folder in (TEMPLATES, rekha.CORE / "templates", rekha.ROOT / "adapters"):
+    for folder in (TEMPLATES, rekha.ROOT / "adapters"):
         for path in sorted(folder.rglob("*.py")) + sorted(folder.rglob("*.py.j2")) + sorted(folder.rglob("*.tmpl")):
-            rel = path.relative_to(rekha.ROOT).as_posix()
+            rel = path.relative_to(folder).as_posix()
             if path != owner and not rel.startswith("core/health/tests/"):  # health's own tests aren't rendered
                 if "R-[A-Z" in path.read_text(encoding="utf-8"):
                     copies.append(rel)

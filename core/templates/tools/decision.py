@@ -456,7 +456,7 @@ def status(decisions: Iterable[Decision]) -> dict[str, str]:
 def open_to_anyone(root: Path) -> dict[str, str]:
     """{operation id: decision id}: the API's addresses a current decision, with the owner's words, opens to people who
     aren't signed in: `- What changed: open to anyone: `take_payment_event`; ...`, one `open to anyone:` for each. The
-    screen map's check (R-ROLES) and backend/config/tests/test_api_auth.py let these through and no others."""
+    screen map's check (R-ROLES) and the back end's own test of its addresses let these through and no others."""
     decisions = load_all(root)
     replaced = replaced_by(decisions)
     return {name: d.id for d in decisions if d.words and d.id not in replaced for name in OPEN.findall(d.changed)}

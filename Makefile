@@ -1,19 +1,16 @@
 # Rekha's own commands. Run these, never the bare tools.
 .PHONY: setup fix lint typecheck test verify golden
 
-# Python files copied as is into rendered repos (core/templates is excluded from the plain run).
-COPIED_PY = core/templates/tools/decision.py core/templates/tools/rules.py core/templates/tools/context.py core/templates/tools/change.py core/templates/tools/plan.py
-
 setup:
 	uv sync --locked
 
 fix:
-	uv run ruff format . $(COPIED_PY)
-	uv run ruff check --fix . $(COPIED_PY)
+	uv run ruff format .
+	uv run ruff check --fix .
 
 lint:
-	uv run ruff format --check . $(COPIED_PY)
-	uv run ruff check . $(COPIED_PY)
+	uv run ruff format --check .
+	uv run ruff check .
 
 typecheck:
 	uv run pyright

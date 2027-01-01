@@ -18,8 +18,8 @@ from health.repo import Repo
 from health.rulelist import CHECKLIB
 
 ID = "rules.copied-helpers"
-PYTHON = re.compile(r"backend/modules/([a-z0-9_]+)/(?!(?:.+/)?(?:tests|migrations)/)(?:.+/)?(?!test_|conftest)\w+\.py")
-SCREENS = re.compile(r"frontend/src/(?!shared/api/|routeTree)(?!.*\.(?:test|spec|gen)\.)(.+)\.tsx?")
+INSIDE = re.compile(r"([a-z0-9_]+)/(?!(?:.+/)?(?:tests|migrations)/)(?:.+/)?(?!test_|conftest)\w+\.py")
+SCRIPT = re.compile(r"(?!.*\.(?:test|spec|gen)\.).+\.(?:tsx?|m?js)")
 FUNCTION = re.compile(
     r"^(?:export )?(?:async )?(?:function (\w+)|const (\w+) = (?:async )?\([^)\n]*\)[^=\n]*=>) ?.*\{$", re.M
 )
@@ -34,8 +34,15 @@ SHOWN = 5
 def copied(repo: Repo) -> list[Finding]:
     bodies: dict[str, list[tuple[str, str]]] = defaultdict(list)  # what it does -> (its name, where)
     names: dict[str, list[tuple[str, str, str]]] = defaultdict(list)  # a private name -> (module, where, what it does)
-    for rel in repo.tool(CHECKLIB).all_files(repo.root):
-        module, screen = PYTHON.fullmatch(rel), SCREENS.fullmatch(rel)
+    lib, stack = repo.tool(CHECKLIB), repo.stack
+    own = tuple(f"{stack.MODULES}/{m}/" for m in OWN_MODULES)
+    typed = tuple(f"{s['folder']}/src/" for s in stack.SIDES.values() if s["language"] == "typescript")
+    for rel in lib.all_files(repo.root):
+        inside = rel.removeprefix(f"{stack.MODULES}/")
+        module = INSIDE.fullmatch(inside) if inside != rel else None
+        screen = (rel.startswith(typed) or inside != rel and not rel.startswith(own)) and SCRIPT.fullmatch(rel)
+        if screen and lib.matches(rel, stack.STACK["generated"]):
+            continue
         if not screen and (not module or module.group(1) in OWN_MODULES):
             continue
         text = (repo.root / rel).read_text(encoding="utf-8", errors="replace")
@@ -66,7 +73,7 @@ def copied(repo: Repo) -> list[Finding]:
 def _finding(name: str, places: list[str], how: str) -> Finding:
     what = f"the helper `{name}` {how} {len(places)} times" if how else f"{places[0]} helpers are copied"
     fix = (
-        "ask your agent to keep one, in the module that owns the subject or in `core` (`frontend/src/shared` for a "
+        "ask your agent to keep one, in the module that owns the subject or in `core` (`src/shared` for a "
         "screen's), and to use it from the others"
     )
     return Finding(ID, "rules", None, "info", what, ", ".join(places) if how else "the same kinds of place", fix)

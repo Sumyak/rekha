@@ -37,6 +37,9 @@ def dep_audit(repo: Repo) -> list[Finding]:
     """No known vulnerability in the locked packages is left without a fix or an exception. The audit runs now; when
     the network doesn't answer, the last one's log does, for 7 days. With neither, it is "couldn't be checked"."""
     id_ = "security.dep-audit"
+    if not repo.can_check("dep-audit"):
+        what = "Rekha has no audit of this stack's packages, so nothing looks for known vulnerabilities in them"
+        return [_finding(id_, "na", what, "tools/stack.toml", "nothing to do in this repo")]
     if not _in_force(repo, "R-CVE", "dep-audit"):
         what = "the rule that packages are audited (R-CVE) is switched off here, so nothing looks for vulnerabilities"
         return [
@@ -170,7 +173,7 @@ def exceptions(repo: Repo) -> list[Finding]:
     """No recorded exception is past its date or unfounded; the ones that still count are listed with theirs."""
     id_ = "security.exceptions"
     tool = repo.tool(EXCEPTIONS)
-    rules = sorted(repo.tool(AUDIT).TAKES_EXCEPTIONS)
+    rules = sorted(tool.TAKES_EXCEPTIONS)
     try:
         entries = tool.load(repo.root, repo.today)
         wrong = [v for rule in rules for v in tool.problems(rule, repo.root, day=repo.today)]
@@ -214,7 +217,10 @@ def cooldown_lock(repo: Repo) -> list[Finding]:
     id_ = "security.cooldown-lock"
     out: list[Finding] = []
     for rule, capability in SETTINGS:
-        if _in_force(repo, rule, capability):
+        if not repo.can_check(capability):
+            what = f"Rekha has no check for {rule} on this stack"
+            out.append(_finding(id_, "na", what, "tools/stack.toml", "nothing to do in this repo"))
+        elif _in_force(repo, rule, capability):
             out += rulelist.tool_findings(repo, id_, AREA, 3, RUN, capability, stopped="unknown")
         else:
             rel = f"tools/checks/{capability.replace('-', '_')}.toml"

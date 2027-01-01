@@ -10,6 +10,8 @@
 #   when_changed  levels (besides fast) where the step also runs only when a path that differs from main
 #            matches `paths` (a deleted or moved file counts); a CI job (CI=true), --full and --only run it
 #            always, and so does a repo where git can't say what changed (no `main` or `origin/main`)
+#   tests    the folders whose tests the step runs (`make test ONLY=...`, a plan's evidence)
+#   runner   what runs them: pytest (the default), vitest, node or playwright
 #   cwd      the folder to run in (default: the repo root)
 #   per_file in a fast run, append the changed files that match `paths`; otherwise append `targets`
 #   scope    "modules": in a fast run, append the test folders of the changed backend modules
@@ -181,6 +183,7 @@ paths = [".claude/**"]
 id = "unit-py"
 group = "unit"
 run = ["uv", "run", "pytest", "-q", "-m", "not slow"]
+tests = ["backend/"]
 levels = ["fast", "verify", "full"]
 paths = ["backend/**", "pyproject.toml"]
 scope = "modules"
@@ -192,6 +195,8 @@ ok_codes = [0, 5]
 id = "unit-ts"
 group = "unit"
 run = ["pnpm", "exec", "vitest", "run"]
+tests = ["frontend/"]
+runner = "vitest"
 levels = ["fast", "verify", "full"]
 paths = ["frontend/**"]
 cwd = "frontend"
@@ -200,6 +205,8 @@ cwd = "frontend"
 id = "e2e"
 group = "e2e"
 run = ["pnpm", "exec", "playwright", "test"]
+tests = ["frontend/e2e/"]
+runner = "playwright"
 levels = ["full"]
 paths = ["backend/**", "frontend/**"]
 cwd = "frontend"

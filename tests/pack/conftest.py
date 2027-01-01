@@ -17,6 +17,7 @@ import rekha
 from rekha.pack import load_pack
 from rekha.render import render
 from tests.helpers import fixture
+from tests.layers import templates
 
 PACK_NAME = "django-react"
 PROFILES = ("min-low", "full-high")
@@ -142,11 +143,11 @@ def files_containing(root: Path, needle: str, glob: str = "*.py") -> list[str]:
     return sorted(p.relative_to(root).as_posix() for p in root.rglob(glob) if needle in p.read_text(errors="replace"))
 
 
-TEMPLATES = Path(rekha.ROOT) / "packs" / PACK_NAME / "templates"
+TEMPLATES = templates()
 
 
 def load_tool(rel: str):
-    """Import one of the pack's copied stdlib-only tool scripts straight from the templates folder."""
+    """Import one of the pack's copied stdlib-only tool scripts straight from its layer's templates."""
     import importlib.util
     import sys
 
@@ -158,11 +159,16 @@ def load_tool(rel: str):
     assert spec and spec.loader, path
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
-    sys.path.insert(0, str(path.parent))
+    beside = [str(path.parent), str(TEMPLATES / "tools")]
+    sys.path[:0] = beside
     try:
         spec.loader.exec_module(module)
+    except BaseException:
+        del sys.modules[name]
+        raise
     finally:
-        sys.path.remove(str(path.parent))
+        for folder in beside:
+            sys.path.remove(folder)
     return module
 
 

@@ -107,6 +107,28 @@ def nothing_at_stake(root: Path) -> None:
     path.write_text(path.read_text().replace("every_way_in = true", "every_way_in = false"))
 
 
+def without(root: Path, capability: str) -> None:
+    """tools/stack.toml with a check taken out, as an agent in a hurry would."""
+    path = root / "tools/stack.toml"
+    text = path.read_text()
+    assert f'"{capability}"' in text
+    path.write_text(re.sub(rf'"{capability}",? ?', "", text, count=1))
+
+
+def test_a_check_a_rule_needs_cannot_be_taken_off_the_stacks_list(ready):
+    assert not Repo(ready).can_check("no-such-check")
+    without(ready, "immutable-record")
+    assert Repo(ready).can_check("immutable-record")
+
+
+def test_rules_nobody_checks_are_named(ready):
+    assert run(ready, "rules.unchecked") == []
+    with (ready / "tools/stack.toml").open("a") as f:
+        f.write('\n[[unchecked]]\nid = "R-CVE"\ntext = "No known holes"\nmissing = ["dependency-scan"]\nwhole = true\n')
+    (found,) = run(ready, "rules.unchecked")
+    assert "R-CVE" in line(found) and found.status == "info"
+
+
 # --- the registry ----------------------------------------------------------------------------------------------------
 
 

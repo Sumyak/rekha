@@ -1,0 +1,95 @@
+schema_version = 1
+name = "toy-cli"
+# A stack that is as little like Rekha's first one as can be: a command-line tool in plain JavaScript, with no screens,
+# no database and no API. Nobody is offered it. It shows what in core/ still knows a stack: core must render, check and
+# judge a repo of it with nothing added to core (spec section 06).
+detect = ["src/main.js"]
+requires = ["uv", "node", "gh"]
+flags = { has_ui = false, has_db = false, has_api_contract = false }
+
+[layout]
+modules = "src"
+rule_tests = "tests/rules"
+installed = ["node_modules", ".venv"]
+env = "src/main.js"
+shared = ["tools/", ".github/", "Makefile", "pyproject.toml", "uv.lock", "package.json", "pnpm-lock.yaml", "src/main.js"]
+
+[layout.sides.src]
+folder = "src"
+language = "typescript"
+code = ["src/**/*.js"]
+settings = ["src/main.js"]
+whole = "src/main\\.js"
+
+[commands]
+setup = "tools/setup.py"
+lint = "tools/verify.py --only lint"
+test = "tools/verify.py --only unit"
+verify-fast = "tools/verify.py --fast"
+verify = "tools/verify.py"
+verify-full = "tools/verify.py --full"
+health = "tools/health/run.py"
+
+[versions]
+python = "3.13"
+node = "24"
+pytest = "9.2.0"
+ruff = "0.17.6"
+pre_commit = "4.7.0"
+pnpm = "12.27.0"
+semgrep = "1.188.0"
+eslint = "10.16.0"
+typescript = "6.0.3"
+typescript_eslint = "8.74.0"
+
+# What it can check. The rest of core's rules are dropped from a repo of this stack, and the playback says so.
+[capabilities.banned-api]
+template = "checks/banned_api.toml.j2"
+planted = "core:planted/rule.py.j2"
+prove = "core:templates/tools/checks/banned_api.py"
+check = "tools/checks/run.py banned-api: ESLint over src, and a comment scan for TODOs"
+
+[capabilities.generated-path]
+template = "checks/generated_path.toml.j2"
+planted = "core:planted/change.py.j2"
+check = "tools/checks/run.py generated-path: a generated file changes only together with what it is made from"
+
+[capabilities.immutable-path]
+template = "core:checks/immutable_path.toml.j2"
+planted = "core:planted/change.py.j2"
+check = "tools/checks/run.py immutable-path: a file under the glob that is on main never changes"
+
+[capabilities.test-integrity]
+template = "checks/test_integrity.toml.j2"
+planted = "core:planted/change.py.j2"
+check = "tools/checks/run.py test-integrity: a change adds no skip, only or todo marker, and a deleted test file is named"
+
+[capabilities.secret-scan]
+template = "core:checks/secret_scan.toml.j2"
+planted = "core:planted/rule.py.j2"
+planted_dest = "tests/rules/planted/{{ rule.slug }}_scan.py"
+check = "tools/checks/run.py secret-scan: gitleaks over every file git would commit"
+
+[capabilities.deny-read]
+
+[capabilities.git-guard]
+
+[capabilities.dep-cooldown]
+template = "core:checks/dep_cooldown.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py dep-cooldown"
+
+[capabilities.dep-lock]
+template = "core:checks/dep_lock.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py dep-lock"
+
+[capabilities.pr-shape]
+template = "core:checks/pr_shape.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/pr_shape.py"
+
+[capabilities.doc-fresh]
+template = "core:checks/doc_fresh.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py doc-fresh"

@@ -1,0 +1,5 @@
+import { greeting } from "./{{ modules.first }}/index.js";
+import { VERSION } from "./version.js";
+
+const [name = process.env.USER ?? "you"] = process.argv.slice(2);
+console.log(name === "--version" ? VERSION : greeting(name));

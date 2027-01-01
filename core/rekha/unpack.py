@@ -87,7 +87,8 @@ def main(argv: list[str]) -> int:
     for name in put_back:
         print(f"{name} was changed here. It is Rekha's own, so it was put back from {ARCHIVE}.", file=sys.stderr)
     if argv:
-        os.execv(sys.executable, [sys.executable, "-P", str(root / argv[0]), *argv[1:]])
+        alone = ["-E"] if sys.flags.ignore_environment else []
+        os.execv(sys.executable, [sys.executable, "-P", *alone, str(root / argv[0]), *argv[1:]])
     return 0
 
 

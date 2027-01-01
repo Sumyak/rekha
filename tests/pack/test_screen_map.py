@@ -583,3 +583,58 @@ def test_the_module_map_can_name_the_first_screens_roles_and_no_named_role_means
     )
     assert menus(nobody) == {"reception": ["reception-home", "check-in"], "porter": ["porter-home", "check-in"]}
     assert "roles: [...roles]," in (nobody / "frontend/src/app/nav.ts").read_text()
+
+
+# ---- the browser tests of some screens ---------------------------------------------------------------------------
+
+
+def test_the_browser_tests_of_some_screens_are_found_by_their_names(rendered, tmp_path):
+    """In a shop of 331 screens every one of these tests took 21 minutes, and nobody could ask for three screens'
+    (the growth trials). The pattern reads the tests' names, so the names as they are written are pinned to it."""
+    repo = rendered("full-high")
+    screens = screens_tool()
+    ids = [str(s["id"]) for s in screens.read_map(repo)[1]]
+    folder, pattern = screens.browser_tests([ids[0]], repo)
+    names = {
+        (spec.name, name)
+        for spec in sorted((repo / folder).glob("*.spec.ts"))
+        for name in re.findall(r"test\(\s*[`\"]([^`\"]+)[`\"]", spec.read_text())
+    }
+    about_one = {(spec, name) for spec, name in names if "${screen.id}" in name}
+    assert len(about_one) == 5, about_one  # a new one needs its place in the pattern
+
+    def found(screen: str, wanted: str) -> set[str]:
+        _, title = screens.browser_tests([wanted], repo)
+        written = {n.replace("${role}", "owner").replace("${screen.id}", screen) for _, n in names}
+        return {n for n in written if re.search(title, f"chromium rules/links.spec.ts {n}")}
+
+    assert len(found(ids[0], ids[0])) == 5
+    assert found(f"{ids[0]}-more", ids[0]) == set() == found(f"more-{ids[0]}", ids[0])
+    assert "the menu" in " ".join(n for _, n in names)  # a screen called menu, links or owner finds only its own
+    nav = tmp_path / "frontend/src/app/nav.ts"
+    nav.parent.mkdir(parents=True)
+    (tmp_path / "frontend/src/shared").mkdir()
+    shutil.copy(repo / "frontend/src/shared/roles.ts", tmp_path / "frontend/src/shared/roles.ts")
+    for odd_id in ("menu", "links", "owner", "roles"):
+        nav.write_text((repo / "frontend/src/app/nav.ts").read_text().replace(f'id: "{ids[0]}"', f'id: "{odd_id}"'))
+        _, title = screens.browser_tests([odd_id], tmp_path)
+        others = {n.replace("${role}", "owner").replace("${screen.id}", "other") for _, n in names}
+        assert not [n for n in others if re.search(title, f"chromium rules/{odd_id}.spec.ts {n}")], odd_id
+
+
+def test_the_browser_tests_of_a_screen_nobody_has_are_refused_before_anything_starts(rendered):
+    repo = rendered("full-high")
+    for asked, words in (("no-such-screen", "no screen `no-such-screen`"), (" , ", "no screen is named")):
+        done = tool(repo, "verify.py", "--screens", asked)
+        assert done.returncode == 2 and words in done.stderr and "Fix:" in done.stderr, done.stdout + done.stderr
+    both = tool(repo, "verify.py", "--screens", "x", "--tests", "frontend/e2e/shop.spec.ts")
+    assert both.returncode == 2 and "drop the other options" in both.stderr
+    make = run(repo, "make", "-n", "e2e", "SCREENS=orders,order").stdout
+    assert 'tools/verify.py --screens "orders,order"' in make and "--only" not in make, make
+
+
+def test_the_browser_tests_server_says_only_what_failed(rendered):
+    """Their log held 14,404 lines for requests that went well, between the tests' own results."""
+    local = (rendered("full-high") / "backend/config/settings/local.py").read_text()
+    quiet = local.index('["django.server"]["level"] = "WARNING"')
+    assert '.endswith("_e2e")' in local[:quiet].splitlines()[-3]

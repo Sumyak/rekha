@@ -11,7 +11,7 @@ import { browserTests } from "../worktree.ts";
 
 export { expect };
 
-// The same as backend/seed.py: made up, and only ever works on an empty local database.
+// The same as the backend's seed: made up, and only ever works on an empty local database.
 export const DEMO_PASSWORD = "demo-password-not-a-secret";
 
 export function demoEmail(role: Role): string {
@@ -105,7 +105,7 @@ export const test = base.extend<Fixtures>({
   },
 });
 
-/** Put the demo logins back as seed.py made them, in the browser tests' own database. */
+/** Put the demo logins back as the seed made them, in the browser tests' own database. */
 export function restoreSeed(): void {
   const root = fileURLToPath(new URL("../..", import.meta.url));
   execFileSync("uv", ["run", "python", "backend/seed.py"], {

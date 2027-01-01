@@ -109,7 +109,7 @@ def test_a_blank_in_the_owners_address_stands_for_whatever_fills_it(repo, rule):
 def test_the_planted_example_fills_the_blanks_in():
     examples = load_tool("tools/checks/never_examples.py")
     for pattern in ("{version}/{id}/messages", "v20.0/PHONE_ID/messages", "v20.0/:id/messages", "v20.0/*/messages"):
-        for side in (examples.backend, examples.frontend):
+        for side in (examples.python, examples.typescript):
             call = side(f"https://graph.example.com/{pattern}")["call"]
             assert not any(blank in call for blank in ("{version}", "{id}", "PHONE_ID", ":id", "*")), call
             assert "/messages" in call

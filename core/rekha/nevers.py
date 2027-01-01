@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import functools
 import importlib.util
+import json
 import re
 import shlex
 import sys
@@ -21,31 +22,49 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from rekha import CORE
 from rekha.pack import Pack
 from rekha.profile import Problem
-from rekha.shared import rules_tool
+from rekha.shared import TOOLS, rules_tool
 
 # Words no command holds: the never describes what happens rather than what is typed.
 SPOKEN = {"to", "the", "a", "an", "any", "my", "our", "without", "when", "into"}
 
 
+def _stack(layout: dict[str, Any]) -> ModuleType:
+    """The repo's tools/stack.py with the pack's layout, as it will be once there is a repo."""
+    spec = importlib.util.spec_from_file_location("stack", TOOLS / "stack.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    module.__dict__["LAYOUT"] = layout
+    spec.loader.exec_module(module)
+    return module
+
+
 @functools.cache
-def _load(path: Path) -> ModuleType:
-    """The pack's check, loaded from its file with the files beside it. What it imports there is taken out of
-    `sys.modules` again, so no name of the pack's shadows another module's."""
-    folder, before = str(path.parent), set(sys.modules)
+def _load(path: Path, beside: tuple[str, ...] = (), layout: str = "") -> ModuleType:
+    """A check, loaded from its file with the files that will be beside it, whatever layer has them (its own folder
+    when none is given). What it imports there is taken out of `sys.modules` again, so none of its names shadows
+    another module's. There is no repo yet, so a pack's check gets the pack's own layout (JSON, as the cache's key) as
+    its `stack` (tools/stack.py)."""
+    beside = beside or (str(path.parent),)
+    before = set(sys.modules)
     spec = importlib.util.spec_from_file_location(f"rekha_pack_{path.stem}", path)
     if spec is None or spec.loader is None:  # pragma: no cover - load_pack checked the file is there
         raise ImportError(f"can't load {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # dataclasses look their module up there
-    sys.path.insert(0, folder)
+    if layout:
+        sys.modules["stack"] = _stack(json.loads(layout))
+    sys.path[:0] = beside
     try:
         spec.loader.exec_module(module)
     finally:
-        sys.path.remove(folder)
+        for folder in beside:
+            sys.path.remove(folder)
+        sys.modules.pop("stack", None)
         for name in set(sys.modules) - before - {spec.name}:
-            if str(getattr(sys.modules[name], "__file__", None) or "").startswith(folder):
+            if str(getattr(sys.modules[name], "__file__", None) or "").startswith(beside):
                 del sys.modules[name]
     return module
 
@@ -53,7 +72,12 @@ def _load(path: Path) -> ModuleType:
 def pack_check(pack: Pack, capability: str) -> ModuleType | None:
     """The pack's own check of a capability, when it can say whether it keeps a never."""
     how = pack.capabilities.get(capability)
-    return _load(pack.root / how.prove) if how is not None and how.prove else None
+    if how is None or not how.prove:
+        return None
+    _, folder, rel = pack.source(how.prove)
+    layers = dict.fromkeys((folder, pack.root, *pack.parts.values(), CORE))
+    beside = tuple(str((layer / rel).parent) for layer in layers)
+    return _load(folder / rel, beside, json.dumps(pack.layout))
 
 
 def looks_for(never: dict[str, Any], pack: Pack) -> str | None:
@@ -61,7 +85,7 @@ def looks_for(never: dict[str, Any], pack: Pack) -> str | None:
     check = pack_check(pack, str(never.get("capability")))
     if check is None or not hasattr(check, "looks_for") or not isinstance(never.get("params"), dict):
         return None
-    return check.looks_for(never, rules_tool().derived_instances(never))
+    return check.looks_for(never, rules_tool().derived_instances(never, pack.layout["sides"]))
 
 
 def cant_see(never: dict[str, Any], nevers: list[dict[str, Any]], pack: Pack) -> str | None:
@@ -97,6 +121,8 @@ def never_problems(nevers: Any, pack: Pack) -> list[Problem]:
 
 def _problem(never: dict[str, Any], pack: Pack) -> tuple[str, str] | None:
     capability, params = never.get("capability"), never.get("params") or {}
+    if capability != "prose-only" and capability not in pack.capabilities:
+        return f"the {pack.name} stack has no check of this kind", "choose another kind of check"
     if capability == "boundary" and params.get("from") == params.get("to"):
         return f"`{params.get('from')}` can't be kept from itself", "name two different modules"
     if capability in ("immutable-path", "generated-path"):
@@ -110,7 +136,11 @@ def _problem(never: dict[str, Any], pack: Pack) -> tuple[str, str] | None:
                 return found
         return None
     check = pack_check(pack, str(capability))
-    return check.never_problem(never, rules_tool().derived_instances(never)) if check is not None else None
+    return (
+        check.never_problem(never, rules_tool().derived_instances(never, pack.layout["sides"]))
+        if check is not None
+        else None
+    )
 
 
 def _glob_problem(glob: str) -> tuple[str, str] | None:

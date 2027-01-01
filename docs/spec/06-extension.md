@@ -4,6 +4,7 @@ Rekha is built so a new stack or a new agent tool is a new folder, not a change 
 
 ```
 core/              stack- and agent-neutral
+parts/<name>/      a piece that several packs share: the React front end
 packs/<stack>/     how a stack implements the core's capabilities
 adapters/<tool>/   how an agent tool receives the pages, the guard and the skills
 ```
@@ -42,6 +43,16 @@ Every pack must provide:
 
 **Monorepos:** the profile holds `apps[]`, each app with its own pack and path. Rules and verify commands run per app, and the boundary map can span apps.
 
+**Where a stack keeps its things** is data too: `[layout]` in `pack.toml` (section 13). The render writes it into the repo as `tools/stack.toml`, and the core's tools, checks and health read the folders, file endings and commands there. None of them names a stack's folder for itself, unless it first looks whether the folder is there.
+
+**How a stack speaks** in the pages and skills that every stack gets: `words.j2` in the pack, a page of short phrases ("a Django migration"), which the adapters' skills take in. A skill that wraps a scaffold is written only where the pack has that `make` command.
+
+**A rule without a check.** A standard rule keeps the checks the pack has, and is dropped when none is left. The playback and `make health` name those rules, and the rules that are checked only in part. An owner's own never is not dropped: the interview refuses one that this stack can't check, and offers to write it down as `prose-only`.
+
+## A part (`parts/<name>/`)
+
+A piece that more than one pack uses, such as the React front end (`parts/react/`). A pack lists it under `parts`; its files, checks, commands and versions then come with it, and where both say a command, a version, a check or a layout key, the pack wins; a file has one writer, so a pack can't replace a part's. What the part asks of the pack is in its `README.md`, and under `needs` in `part.toml`: a pack without it doesn't load.
+
 ## An agent adapter (`adapters/<tool>/`)
 
 Four are built, and every new repo gets all four, with no question: nobody knows at the start who will open it, or with what. A folder holds the tool's settings and a `README.md` with what the tool can't do.
@@ -70,7 +81,7 @@ The other adapters run the guard that `claude` brings, so a profile always has t
 
 ## Adding a stack later (how we'll know the seam works)
 
-A toy second pack in v0.1 (section 11) proves the seam early. v1 adds the first real one (Node/TypeScript backend + React, for the second user) **without editing `core/`**. Any core change it needs is a design bug, logged as a decision.
+A toy pack proves the seam (section 11; `tests/fixtures/stacks/packs/toy-cli`): a command in plain JavaScript, with no screens, no database and no API. It is never offered to anyone. v1 adds the first real one (Node/TypeScript backend + React, for the second user) **without editing `core/`**. Any core change it needs is a design bug, logged as a decision.
 
 ## A pack's part of the readiness score (R100)
 

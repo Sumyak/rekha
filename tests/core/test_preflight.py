@@ -490,5 +490,5 @@ def test_a_cloud_session_still_says_what_is_really_missing(tmp_path, cloud):
 def test_the_repo_looks_for_node_where_preflight_does():
     from rekha.preflight import NODES
 
-    tool = rekha.ROOT / "packs/django-react/templates/tools/worktree_env.py"
+    tool = rekha.ROOT / "core/templates/tools/worktree_env.py"
     assert f'NODES = "{NODES}"' in tool.read_text()

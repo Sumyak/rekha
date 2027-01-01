@@ -147,7 +147,7 @@ def api_repo(tmp_path):
     """A tiny repo with the pack's tools, a committed client, and `uv` and `pnpm` that are fakes."""
     repo = tmp_path / "shop"
     (repo / "tools").mkdir(parents=True)
-    for name in ("api.py", "routes.py", "screens.py", "worktree_env.py"):
+    for name in ("api.py", "routes.py", "screens.py", "worktree_env.py", "stack.py", "stack.toml"):
         shutil.copy(TEMPLATES / "tools" / name, repo / "tools" / name)
     (repo / "frontend/src/shared/api").mkdir(parents=True)
     (repo / "frontend/src/shared/api/old.gen.ts").write_text("// the old client\n")

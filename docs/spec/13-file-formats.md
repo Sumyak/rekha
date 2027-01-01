@@ -32,6 +32,19 @@ name = "django-react"
 detect = ["backend/manage.py", "frontend/package.json"]
 requires = ["uv", "node", "docker", "gh"]
 flags = { has_ui = true, has_db = true, has_api_contract = true }
+parts = ["react"]                # pieces shared with other packs (parts/react/part.toml, the same tables)
+
+[layout]                         # where things are; written into the repo as tools/stack.toml
+modules = "backend/modules"
+rule_tests = "backend/tests/rules"
+migrations = ["backend/**/migrations/**/*.py"]
+
+[layout.run]                     # the stack's own commands, each a list
+migrate = ["uv", "run", "python", "backend/manage.py", "migrate", "--noinput"]
+
+[layout.sides.backend]           # one for each half of the app, with its language
+folder = "backend"
+language = "python"
 
 [commands]                       # each make target → the stack's command
 verify-fast = "tools/verify.py --fast"
@@ -48,6 +61,8 @@ planted = "planted/rule.py.j2"
 prove = "templates/tools/checks/banned_api.py"   # optional: the check the interview tries a never on (R080)
 check = "tools/checks/run.py banned-api: …"      # the words docs/rules.md shows
 ```
+
+`core/rekha/layout.py` says what each key of `[layout]` means, and refuses one it doesn't know. A template or a check may be the pack's own, core's (`core:checks/dep_lock.toml.j2`) or a part's (`react:…`).
 
 It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.check]]` entries, each with exactly `id`, `level` (1 to 3), `what`, `where`, `fix` and `any_of` (a non-empty list of `{ file = "<pattern>", contains = "<text>" }`, `contains` optional). Anything else is refused when the pack loads. Section 10 says what they do.
 
@@ -90,6 +105,10 @@ It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.ch
 - **`identities`:** `repository`, and `github_checks` (R086): `false` when GitHub's automatic checks don't run on this repository (section 05). Absent means they do. `rekha identities` writes them.
 
 `.rekha/profile.draft.json` has the same shape, partly filled.
+
+## `.rekha/setup.json`: an app that existed, and its owner's answers
+
+Only in an app that `/rekha:adopt` set up, in place of the profile. Its schema is `core/adopt/setup.schema.json`, with an example in `skills/adopt/SKILL.md`. It holds facts (main branch, commands that were seen to work, migrations, tests, env files git holds, other agents' programs) and answers (who merges, ask or decide, sensitive data, stage, ask first, the nevers with their checks). `.rekha/checks.json` and the other files are made from it, never edited.
 
 ## `core/change.toml`: the work a changed answer leaves
 

@@ -44,8 +44,8 @@ def test_every_step_has_paths_and_a_group(repo):
 
 def write_repo(tmp: Path, steps: list[str]) -> Path:
     (tmp / "tools").mkdir(parents=True)
-    (tmp / "tools" / "verify.py").write_bytes((TEMPLATES / "tools/verify.py").read_bytes())
-    (tmp / "tools" / "worktree_env.py").write_bytes((TEMPLATES / "tools/worktree_env.py").read_bytes())
+    for name in ("verify.py", "worktree_env.py", "stack.py", "stack.toml"):
+        (tmp / "tools" / name).write_bytes((TEMPLATES / "tools" / name).read_bytes())
     (tmp / "tools" / "verify_steps.toml").write_text("\n".join(steps))
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp, check=True)
     subprocess.run(["git", "-c", "user.email=a@example.test", "-c", "user.name=a", "add", "-A"], cwd=tmp, check=True)
@@ -182,7 +182,9 @@ def test_the_test_files_are_split_and_a_failing_part_fails_the_step(tmp_path, le
         "print(os.environ['APP_DB_NAME'], *sys.argv[1:])\n"
         "sys.exit(any('test_bad' in a for a in sys.argv) or 5 * (len(sys.argv) == 2))"
     )
-    repo = write_repo(tmp_path, [step("unit-py", say(run), group="unit", shard=True, ok_codes=[0, 5])])
+    repo = write_repo(
+        tmp_path, [step("unit-py", say(run), group="unit", tests=["backend/"], shard=True, ok_codes=[0, 5])]
+    )
     (repo / "backend").mkdir()
     for name in "abcdefg":
         (repo / f"backend/test_{name}.py").touch()
@@ -210,7 +212,14 @@ def test_a_step_that_asks_a_question_beside_others_fails_at_once(tmp_path):
 def test_stopping_the_run_stops_the_steps_it_started(tmp_path):
     late = f"import time, pathlib; time.sleep(4); pathlib.Path({str(tmp_path / 'late')!r}).touch()"
     repo = write_repo(tmp_path / "repo", [step("a", say(late)), step("b", say(late))])
-    process = subprocess.Popen([sys.executable, "tools/verify.py"], cwd=repo, stdout=subprocess.PIPE, text=True)
+    process = subprocess.Popen(
+        [sys.executable, "tools/verify.py"],
+        cwd=repo,
+        stdout=subprocess.PIPE,
+        text=True,
+        # a test run that a shell put in the background was told to ignore Ctrl-C, and hands that on
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+    )
     assert process.stdout is not None
     process.stdout.readline()
     time.sleep(0.5)
@@ -239,7 +248,10 @@ def test_a_terminal_that_cannot_show_a_sign_still_gets_the_rest(tmp_path):
     ],
 )
 def test_the_parts_hold_every_file_pytest_would_collect(tmp_path, setting, run):
-    repo = write_repo(tmp_path, [step("unit-py", say("import sys; print(*sys.argv[1:])"), group="unit", shard=True)])
+    repo = write_repo(
+        tmp_path,
+        [step("unit-py", say("import sys; print(*sys.argv[1:])"), group="unit", tests=["backend/"], shard=True)],
+    )
     (repo / "pyproject.toml").write_text(f"[tool.pytest.ini_options]\n{setting}\n")
     (repo / "backend/tests").mkdir(parents=True)
     for name in ("test_a.py", "b_check.py", "c_test.py", "helpers.py"):
@@ -430,7 +442,7 @@ def test_a_tree_git_cant_vouch_for_is_logged_dirty(tmp_path):
     one, a folder git refuses to read), the run is logged dirty: plan 06 reuses a run only when it is false."""
     repo = tmp_path / "plain"
     (repo / "tools").mkdir(parents=True)
-    for name in ("verify.py", "worktree_env.py"):
+    for name in ("verify.py", "worktree_env.py", "stack.py", "stack.toml"):
         (repo / "tools" / name).write_bytes((TEMPLATES / "tools" / name).read_bytes())
     (repo / "tools" / "verify_steps.toml").write_text(step("a", say("pass")))
     env = {k: v for k, v in os.environ.items() if not k.startswith("APP_")} | {"GIT_CEILING_DIRECTORIES": str(tmp_path)}

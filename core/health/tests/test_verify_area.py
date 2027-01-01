@@ -448,12 +448,13 @@ def test_rekhas_shared_conftest_changed_to_leave_tests_out_fails(ready):
 @pytest.mark.parametrize("step", ["unit-py", "checks"])
 def test_a_verify_without_its_tests_is_not_verified_even_when_decided(step, ready, fake_make):
     path = ready / "tools/verify_steps.toml"
-    path.write_text(path.read_text().replace(f'id = "{step}"', f'id = "{step}-later"', 1))
+    head, name, rest = path.read_text().partition(f'id = "{step}"')
+    path.write_text(head + name + rest.replace('"verify", ', "", 1))
     says_yes(ready, "tools/verify_steps.toml")
     got = report(ready)
     assert level_of(got) == 1
     [f] = [f for f in got.findings if f.status == "fail"]
-    assert f.id == OWN and f"`{step}`" in f.what
+    assert f.id == OWN and {"checks": "`checks`", "unit-py": "the backend's tests"}[step] in f.what
 
 
 def test_make_reads_no_other_makefile(ready, fake_make, monkeypatch):

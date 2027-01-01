@@ -26,10 +26,9 @@ from health.repo import Repo
 from health.rulelist import CHECKLIB
 
 Kind = Literal["out", "look", "owner"]
-OWN_MODULES = ("accounts", "core", "ai")  # Rekha's: what they offer is there to be used later
 APP = "frontend/src/"
 CLIENT = f"{APP}shared/api/"
-MANIFESTS = ("pyproject.toml", "uv.lock", "frontend/package.json", "pnpm-lock.yaml", "frontend/pnpm-lock.yaml")
+MANIFESTS = re.compile(r"(?:.*/)?(?:pyproject\.toml|uv\.lock|package\.json|pnpm-lock\.yaml)")
 TEXT = re.compile(r"\.(?:py|tsx?|js|mjs|cjs|css|html|json|toml|ya?ml|cfg|ini|txt|sh|j2|md)$|(?:^|/)(?:\w*file|\.\w+)$")
 TODO = re.compile(r"\b(?:TODO|FIXME|XXX)\((\d{4}-\d{2}-\d{2})\):?[ \t]*([^\n]*)")
 CODE = re.compile(r"\.(?:py|[cm]?[jt]sx?|html)$")
@@ -64,6 +63,10 @@ def everything(repo: Repo) -> list[Left]:
     return found
 
 
+def _generated(repo: Repo, rel: str) -> bool:
+    return repo.tool(CHECKLIB).matches(rel, repo.stack.STACK["generated"])
+
+
 def _files(repo: Repo) -> list[str]:
     return repo.once("leftovers.files", lambda: list(repo.tool(CHECKLIB).all_files(repo.root)))
 
@@ -87,17 +90,13 @@ def _untouched(repo: Repo, rel: str) -> bool:
 # --- code -------------------------------------------------------------------------------------------------------------
 
 
-def _starts(rel: str) -> Literal["whole", "loaded", ""]:
+READ = {"python": (".py",), "typescript": (".ts", ".tsx", ".js", ".mjs")}
+
+
+def _starts(repo: Repo, rel: str) -> Literal["whole", "loaded", ""]:
     """How the app gets at this file by itself: all of it, or only what it does when it is loaded."""
-    if rel.startswith("frontend/"):
-        inside = rel.removeprefix(APP)
-        own = not rel.startswith(APP) or inside.startswith("app/routes/") or inside.endswith((".d.ts", ".gen.ts"))
-        return "whole" if own or inside in ("main.tsx", "app/nav.ts") else ""
-    parts = rel.split("/")
-    if parts[1] != "modules" or len(parts) < 4 or parts[2] in OWN_MODULES:
-        return "whole"
-    inner = "/".join(parts[3:])
-    return "whole" if reach.WHOLE.fullmatch(inner) else "loaded" if reach.LOADED.fullmatch(inner) else ""
+    side = repo.stack.SIDES[repo.stack.side_of(rel)]
+    return next((how for how in ("whole", "loaded") if side[how] and re.fullmatch(side[how], rel)), "")  # type: ignore[return-value]
 
 
 def code(repo: Repo) -> list[Left]:
@@ -105,12 +104,11 @@ def code(repo: Repo) -> list[Left]:
     files = [
         f
         for f in _files(repo)
-        if (f.startswith("backend/") and f.endswith(".py"))
-        or (f.startswith("frontend/") and f.endswith((".ts", ".tsx")))
+        if (side := repo.stack.side_of(f)) and f.endswith(READ[repo.stack.SIDES[side]["language"]])
     ]
-    made = reach.Code((f, _read(repo, f)) for f in files)
+    made = reach.Code(((f, _read(repo, f)) for f in files), [s["folder"] for s in repo.stack.SIDES.values()])
     tests = [f for f in files if reach.is_test(f)]
-    how = {f: _starts(f) for f in files if not reach.is_test(f)}
+    how = {f: _starts(repo, f) for f in files if not reach.is_test(f)}
     whole, loaded = ([f for f, h in how.items() if h == wanted] for wanted in ("whole", "loaded"))
     used_files, used = made.reached(whole, loaded)
     tested_files, tested = made.reached([*whole, *tests], loaded)
@@ -120,7 +118,7 @@ def code(repo: Repo) -> list[Left]:
     lost: dict[str, reach.Source] = {}  # whole files
     for rel, start in how.items():
         source = made.sources.get(rel)
-        if source is None or start == "whole" or rel.startswith(CLIENT) or _untouched(repo, rel):
+        if source is None or start == "whole" or _generated(repo, rel) or _untouched(repo, rel):
             continue
         if rel not in used_files:
             lost[rel] = source
@@ -308,7 +306,7 @@ def packages(repo: Repo) -> list[Left]:
     said = "\n".join(
         _read(repo, f)
         for f in [*_files(repo), *_tools(repo)]
-        if TEXT.search(f) and f not in MANIFESTS and ".rekha/" not in f
+        if TEXT.search(f) and not MANIFESTS.fullmatch(f) and ".rekha/" not in f
     )
     out = []
     rekhas = set(repo.profile.get("versions", {}))  # the stack itself: the host runs some of it (gunicorn)
@@ -323,19 +321,22 @@ def packages(repo: Repo) -> list[Left]:
         if not any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", said, re.I) for n in names):
             what = f"nothing names the Python package {name}"
             out.append(Left("look", what, "pyproject.toml", _if_unused(f"uv remove {group}{name}")))
-    try:
-        listed = json.loads(_read(repo, "frontend/package.json") or "{}")
-    except ValueError:
-        return out
-    if not isinstance(listed, dict):
-        return out
     lists = ("dependencies", "devDependencies")
-    said += json.dumps({k: v for k, v in listed.items() if k not in lists})
-    for name in [n for part in lists for n in listed.get(part) or {}]:
-        if name in rekhas or name.startswith("@types/") or re.search(rf"(?<![\w@/-]){re.escape(name)}(?![\w-])", said):
+    for folder in repo.node_folders():
+        rel = f"{folder}/package.json"
+        try:
+            listed = json.loads(_read(repo, rel))
+        except ValueError:
             continue
-        what = f"nothing names the frontend's package {name}"
-        out.append(Left("look", what, "frontend/package.json", _if_unused(f"pnpm --dir frontend remove {name}")))
+        if not isinstance(listed, dict):
+            continue
+        here = said + json.dumps({k: v for k, v in listed.items() if k not in lists})
+        for name in [n for part in lists for n in listed.get(part) or {}]:
+            named = rf"(?<![\w@/-]){re.escape(name)}(?![\w-])"
+            if name in rekhas or name.startswith("@types/") or re.search(named, here):
+                continue
+            what = f"nothing names the {folder}'s package {name}"
+            out.append(Left("look", what, rel, _if_unused(f"pnpm --dir {folder} remove {name}")))
     return out
 
 

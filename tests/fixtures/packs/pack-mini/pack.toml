@@ -7,11 +7,27 @@ flags = { has_ui = true, has_db = true, has_api_contract = true }
 
 [commands]
 verify = "python tools/verify.py"
+new-module = "a scaffold"
+new-adapter = "a scaffold"
+new-workflow = "a scaffold"
 
 [versions]
 python = "3.13"
 node = "24"
 shelf-tool = "1.2.3"
+pre_commit = "4.7.0"
+semgrep = "1.188.0"
+uv = "0.13.12"
+pnpm = "12.27.0"
+
+[layout]
+modules = "backend/modules"
+rule_tests = "backend/tests/rules"
+env = "backend/config/env.py"
+
+[layout.sides.backend]
+folder = "backend"
+language = "python"
 
 [capabilities.boundary]
 

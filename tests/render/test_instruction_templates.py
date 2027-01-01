@@ -19,12 +19,13 @@ from jinja2 import FileSystemLoader, TemplateNotFound, nodes
 
 import rekha
 from rekha.context import CONTEXT_KEYS
+from rekha.render import _layer
 from rekha.templating import make_env
 from tests.render.planned import planned, profile_data
 
 LAYERS = {"core": rekha.CORE, "pack": rekha.ROOT / "packs/django-react", "adapter": rekha.ROOT / "adapters/claude"}
 # What an instruction template may read: whole names, and the parts of two names.
-ALLOWED = {"flags", "product_name", "created"}
+ALLOWED = {"flags", "product_name", "created", "layout", "commands", "capabilities"}  # the last three: the stack's
 ALLOWED_PARTS = {"answers": {"A1"}, "modules": {"layers", "first", "first_feature"}}
 
 
@@ -173,7 +174,7 @@ def instruction_templates() -> list[tuple[str, Any, str, frozenset[str]]]:
     for layer, root, e in entries():
         if e.get("role") != "instruction":
             continue
-        env = make_env(FileSystemLoader(str(root)))
+        env = _layer(layer, root, tuple(LAYERS.items())).env
         local = frozenset({e.get("as", "item")} if "for_each" in e else set())
         path = root / e["src"]
         if path.is_dir():

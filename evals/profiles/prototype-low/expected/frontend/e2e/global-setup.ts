@@ -1,4 +1,4 @@
-// Before the first spec: the browser tests' own database (empty when Django started, see playwright.config.ts)
+// Before the first spec: the browser tests' own database (empty when the backend started, see playwright.config.ts)
 // is migrated and the demo logins exist.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

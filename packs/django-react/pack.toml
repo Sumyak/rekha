@@ -3,6 +3,7 @@ name = "django-react"
 detect = ["backend/manage.py", "frontend/package.json"]
 requires = ["uv", "node", "docker", "gh"]  # not pnpm: `make setup` installs the pinned pnpm itself
 flags = { has_ui = true, has_db = true, has_api_contract = true }
+parts = ["react"]  # the front end, in parts/react: its files, checks, commands and pins
 
 # Names a product's module or first feature can't take. A module is a Django app labelled with its
 # own name, so it can't share one with an app the pack installs (or may install: socialaccount for
@@ -24,6 +25,54 @@ reserved_features = [
 # A role's home page is `/<role>/home`, and every address under `/api` is the server's (frontend/vite.config.ts).
 reserved_roles = ["api"]
 
+# Where things are, for the tools of Rekha's core (rekha/layout.py says what each key means).
+[layout]
+modules = "backend/modules"
+rule_tests = "backend/tests/rules"
+installed = ["node_modules", ".venv"]
+migrations = ["backend/**/migrations/**/*.py"]
+tables = ["backend/modules/*/models.py", "backend/modules/*/models/*.py"]
+env = "backend/config/env.py"
+sign_in = "/_allauth/browser/v1"
+proxied = ["/api/", "/_allauth/"]
+shared = [
+    "backend/modules/core/", "architecture/", "tools/", "backend/config/", ".github/", "Makefile",
+    "docker-compose.yml", "pyproject.toml", "uv.lock", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
+    "renovate.json",
+]
+guards = [
+    "backend/modules/core/scoping.py",
+    "backend/modules/core/append_only.py",
+    "backend/modules/core/seen/",
+    "backend/tests/test_seen.py",
+    "backend/modules/core/apps.py",
+    "backend/modules/core/later.py",
+    "backend/modules/core/models.py",
+    "backend/modules/core/tasks.py",
+    "backend/modules/core/migrations/",
+    "backend/modules/core/management/",
+    "backend/modules/core/tests/test_later.py",
+]
+
+[layout.run]
+migrate = ["uv", "run", "python", "backend/manage.py", "migrate", "--noinput"]
+seed = ["uv", "run", "python", "backend/seed.py"]
+browser_database = ["uv", "run", "python", "-m", "config.browser_database"]
+serve = ["uv", "run", "python", "manage.py", "runserver", "127.0.0.1:$APP_WEB_PORT", "--noreload"]
+schema = ["uv", "run", "python", "backend/manage.py", "export_openapi_schema"]
+later = ["uv", "run", "python", "backend/manage.py", "later_actions", "--json"]
+
+[layout.browser_env]
+DJANGO_SETTINGS_MODULE = "config.settings.local"
+
+[layout.sides.backend]
+folder = "backend"
+language = "python"
+settings = ["backend/config/**"]
+# What isn't in a module of the team's own, and in one what Django or the job runner finds by its name.
+whole = '(?!backend/modules/[^/]+/).*|backend/modules/(?:(?:accounts|core|ai)/.*|[^/]+/(?:(?:urls|admin)\.py|(?:.*/)?(?:migrations|templatetags|management/commands)/\w+\.py))'
+loaded = 'backend/modules/[^/]+/(?:(?:models|tasks|handlers|apps|api|adapters)\.py|(?:.*/)?__init__\.py)'
+
 # Each make target -> the stack's own command. `make` runs these through the Makefile; the
 # Makefile is the one place a person, an agent and CI start from (section 04).
 [commands]
@@ -41,7 +90,6 @@ verify-full = "tools/verify.py --full"
 api = "tools/api.py, which also writes role_screens.json from the screen map and lets the router write the route tree"
 health = "tools/health/run.py"
 cleanup = "tools/health/cleanup.py: what nothing uses any more; it removes nothing"
-screens = "tools/screens.py"
 db-reset = "tools/db_reset.py: delete this folder's own local database and start an empty one, after the person types its name in a terminal"
 decision = "tools/decision.py new"
 merge = "tools/merge.py: where GitHub's checks don't run: run them here on a pull request as main would be with it, then merge it"
@@ -51,7 +99,6 @@ nightly-off = "tools/health/schedule.py off: the owner's: takes out exactly what
 nightly-status = "tools/health/schedule.py status: on or off, the next run, and how the last one went"
 new-module = "tools/scaffold/new_module.py"
 new-feature = "tools/scaffold/new_feature.py"
-new-screen = "tools/scaffold/new_screen.py"
 new-adapter = "tools/scaffold/new_adapter.py"
 new-migration = "tools/scaffold/new_migration.py"
 new-job = "tools/scaffold/new_job.py"
@@ -101,38 +148,6 @@ pre_commit = "4.7.0"
 import_linter = "2.17"
 semgrep = "1.188.0"  # T7: R-SAST where something is at stake, in its own environment (tools/checks/scanners/semgrep)
 pnpm = "12.27.0"
-typescript = "6.0.3"
-react = "19.3.1"
-react_dom = "19.3.1"
-vite = "8.4.1"
-vitejs_plugin_react = "6.3.1"
-tanstack_react_router = "1.171.0"
-tanstack_router_plugin = "1.170.1"
-tanstack_react_query = "5.108.6"
-tailwindcss = "4.3.5"
-tailwindcss_vite = "4.3.5"
-hey_api_openapi_ts = "0.99.0"
-eslint = "10.16.0"
-eslint_js = "10.0.1"
-typescript_eslint = "8.74.0"
-eslint_plugin_boundaries = "7.4.5"
-prettier = "3.10.2"
-msw = "3.0.9"
-vitest = "5.1.2"
-jsdom = "31.0.1"
-testing_library_react = "16.3.3"
-testing_library_jest_dom = "8.0.0"
-testing_library_user_event = "14.6.14"
-playwright_test = "1.65.2"
-axe_core_playwright = "4.14.1"
-types_react = "19.3.3"
-types_react_dom = "19.3.0"
-types_node = "24.19.4"
-globals = "17.15.0"
-class_variance_authority = "0.7.1"
-clsx = "2.1.1"
-tailwind_merge = "3.7.3"
-lucide_react = "1.88.0"
 # plan 03 T8: the uv the workflows install (astral-sh/setup-uv, checksum required), by the same 7-day rule
 uv = "0.13.12"
 
@@ -148,39 +163,39 @@ uv = "0.13.12"
 
 [capabilities.boundary]
 template = "checks/boundary.toml.j2"
-planted = "planted/rule.py.j2"
+planted = "core:planted/rule.py.j2"
 check = "tools/checks/run.py boundary: import-linter contracts built from architecture/layers.toml, and the frontend's eslint-plugin-boundaries rules"
 
 [capabilities.banned-api]
 template = "checks/banned_api.toml.j2"
-planted = "planted/rule.py.j2"
-prove = "templates/tools/checks/banned_api.py"
+planted = "core:planted/rule.py.j2"
+prove = "core:templates/tools/checks/banned_api.py"
 check = "tools/checks/run.py banned-api: ruff's banned-api rule for Python names, ESLint for the frontend, a comment scan for TODOs; an owner's never is read as what it names (a package, a function, a web address in the strings that build it, a setting, words)"
 
 [capabilities.generated-path]
 template = "checks/generated_path.toml.j2"
-planted = "planted/change.py.j2"
+planted = "core:planted/change.py.j2"
 check = "tools/checks/run.py generated-path: a generated file changes only together with what it is made from; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo"
 
 [capabilities.immutable-path]
-template = "checks/immutable_path.toml.j2"
-planted = "planted/change.py.j2"
+template = "core:checks/immutable_path.toml.j2"
+planted = "core:planted/change.py.j2"
 check = "tools/checks/run.py immutable-path: a file under the glob that is on main never changes; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo"
 
 [capabilities.immutable-record]
 template = "checks/immutable_record.toml.j2"
-planted = "planted/rule.py.j2"
+planted = "core:planted/rule.py.j2"
 check = "a Postgres trigger, AppendOnly in the model's migration, refuses UPDATE, DELETE and TRUNCATE on the table (backend/tests/rules/test_append_only.py checks it is there); tools/checks/run.py immutable-record: no ORM call, raw SQL or migration changes or deletes its rows, and nothing switches the trigger off"
 
 [capabilities.scoped-data]
 template = "checks/scoped_data.toml.j2"
-planted = "planted/rule.py.j2"
+planted = "core:planted/rule.py.j2"
 check = "ScopedModel's managers refuse queries outside scoped(organisation) and see one organisation's rows inside it (backend/tests/rules/test_tenant_leak.py checks every model and manager); tools/checks/run.py scoped-data: every model outside accounts and core is a ScopedModel, with no unscoped manager, no raw SQL, and its keys to shared tables hidden"
 
 # T7: R-SECRETS' scan half (plan 04's deny-read is the other half, so the planted test has its own name).
 [capabilities.secret-scan]
-template = "checks/secret_scan.toml.j2"
-planted = "planted/rule.py.j2"
+template = "core:checks/secret_scan.toml.j2"
+planted = "core:planted/rule.py.j2"
 planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_scan.py"
 check = "tools/checks/run.py secret-scan: gitleaks (pinned, installed by make setup, its sha256 checked at every run) with its default rules over every file git would commit, its findings redacted; gitleaks:allow comments and .gitleaksignore files change nothing"
 
@@ -190,93 +205,69 @@ check = "tools/checks/run.py secret-scan: gitleaks (pinned, installed by make se
 
 [capabilities.test-integrity]
 template = "checks/test_integrity.toml.j2"
-planted = "planted/change.py.j2"
+planted = "core:planted/change.py.j2"
 check = "tools/checks/run.py test-integrity: a change adds no skip, xfail, only or todo marker, and a deleted test file is named; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo"
 
 [capabilities.pii-guard]
 template = "checks/pii_guard.toml.j2"
-planted = "planted/rule.py.j2"
+planted = "core:planted/rule.py.j2"
 prove = "templates/tools/checks/pii_guard.py"
 check = "tools/checks/run.py pii-guard: a scan of tests, fixtures, seed data and prompts for real-looking email, phone, id and card values, and of backend code for personal fields reaching a log line, an error or a prompt; modules/core/logging.py masks emails and phone numbers in every log line"
 
 [capabilities.ai-gate]
 template = "checks/ai_gate.toml.j2"
-planted = "planted/rule.py.j2"
+planted = "core:planted/rule.py.j2"
 planted_dest = "backend/tests/rules/planted/{{ rule.slug }}_gate.py"
 check = "tools/checks/run.py ai-gate: every job in backend/modules/ai/live.toml (and its backup model) has an eval record at its live settings, with at least 3 runs per case, every case passed and no safety case failed, the sha256 of the prompt, answer shape and cases it ran, its price and the day's limit, and a manual eval's evidence folder under docs/research/"
 
 [capabilities.ask-gate]
 template = "checks/ask_gate.toml.j2"
-planted = "planted/change.py.j2"
+planted = "core:planted/change.py.j2"
 check = "tools/checks/run.py ask-gate: a migration that changes or deletes what is stored, and a never's own files, come with a decision that quotes the owner and names the file; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo. A never's commands are refused by the guard (.claude/guard/guard.py)"
 
 [capabilities.log-shape]
 template = "checks/log_shape.toml.j2"
-planted = "planted/rule.py.j2"
+planted = "core:planted/rule.py.j2"
 check = "tools/checks/run.py log-shape: every log call at warning or above inside an except block passes exc_info, or is logger.exception"
-
-[capabilities.nav-map]
-# T6 (plan 03): the UI rules
-template = "checks/nav_map.toml.j2"
-planted = "planted/rule.py.j2"
-check = "tools/checks/run.py nav-map: nav.ts is read as plain data and compared with the route files (lazy halves too), the roles, role_screens.json, the menu snapshots, each route's requireScreen guard and the API's auth (closed by default; only require_screen and require_role narrow it), a page no menu shows names the screen it is reached from, shares a role with it and can be reached (from the shell, the public pages and the menus' screens, through the links each page's files use, or from outside with openedFrom), no link helper and no file of src/features or src/shared is left over, no route file hides the ones under it, and no screen's path or label is written outside nav.ts and links.ts (as a string, a link's text or name, a page heading or a hand-made item's label); frontend/src/app/nav.test.ts and the Playwright spec e2e/rules/roles.spec.ts check the same in the router and the browser, e2e/rules/links.spec.ts follows one of each kind of link from every screen to the page of one thing, which must show what the link names, and backend/tests/rules/test_api_roles.py calls every API route as every role"
 
 # T7: dependency and code security. Exceptions to R-COOLDOWN, R-CVE, R-SAST and the secret scan are
 # entries in .rekha/exceptions.toml with a reason, the day written, an expiry at most 90 days later and
 # a decision.
 [capabilities.dep-cooldown]
-template = "checks/dep_cooldown.toml.j2"
-planted = "planted/rule.py.j2"
+template = "core:checks/dep_cooldown.toml.j2"
+planted = "core:planted/rule.py.j2"
 check = "tools/checks/run.py dep-cooldown: uv's exclude-newer, pnpm's minimumReleaseAge and Renovate's minimumReleaseAge equal the repo's cooldown, nothing switches pnpm's lockfile age check off, uv.lock holds no file uploaded inside the cooldown, every per-package exemption has an exception, and so has every package locked from a git repository or a URL; pnpm's settings are all in pnpm-workspace.yaml (no include, config packages or pnpmfile); pnpm refuses a too-new pnpm-lock.yaml entry at each locked install"
 
 [capabilities.dep-lock]
-template = "checks/dep_lock.toml.j2"
-planted = "planted/rule.py.j2"
+template = "core:checks/dep_lock.toml.j2"
+planted = "core:planted/rule.py.j2"
 check = "tools/checks/run.py dep-lock: every Python project and pnpm workspace has its lockfile, not git-ignored, in step with it (`uv lock --check --offline`, `pnpm install --frozen-lockfile --lockfile-only --offline`) and hashing every file; install scripts run only for allowBuilds' packages (no include, config packages or pnpmfile sets them elsewhere), and at High uv never builds from source"
 
 [capabilities.dep-audit]
-template = "checks/dep_audit.toml.j2"
-planted = "planted/rule.py.j2"
+template = "core:checks/dep_audit.toml.j2"
+planted = "core:planted/rule.py.j2"
 check = "tools/checks/dep_audit.py (network; the workflows: every pull request, and each night where something is at stake): OSV-Scanner (pinned, sha256-checked) over uv.lock and pnpm-lock.yaml, each finding fixed or excepted, logged in .rekha/logs/audit.json, and new_packages.py refuses an added package whose first release is under 90 days old; tools/checks/run.py dep-audit (offline): every exception has a reason, the day it was written, an expiry at most 90 days later and a decision, and recorded reports are triaged"
 
 [capabilities.sast]
 template = "checks/sast.toml.j2"
-planted = "planted/rule.py.j2"
+planted = "core:planted/rule.py.j2"
 check = "tools/checks/run.py sast: ruff's security rules (S) over the backend, migrations and generated files too, `# noqa` ignored; where something is at stake, Semgrep (pinned, its own environment) with tools/checks/scanners/semgrep.yml over the backend and the frontend, `# nosemgrep` ignored"
 
 [capabilities.pr-shape]
 # plan 03 T8: R-PR
-template = "checks/pr_shape.toml.j2"
-planted = "planted/rule.py.j2"
+template = "core:checks/pr_shape.toml.j2"
+planted = "core:planted/rule.py.j2"
 check = "tools/checks/pr_shape.py, in the pull request workflow: the PR's body (read from the event file, never through a shell) has each of section 08's seven headings with something written under it; a section holding only the template's placeholder (an HTML comment) or a word like N/A is empty, and only Defaulted and Picks made for you may say None. tools/checks/run.py pr-shape checks a body saved as `*.pr.md` the same way"
 
 [capabilities.doc-fresh]
-template = "checks/doc_fresh.toml.j2"
-planted = "planted/rule.py.j2"
+template = "core:checks/doc_fresh.toml.j2"
+planted = "core:planted/rule.py.j2"
 check = "tools/checks/run.py doc-fresh: every AGENTS.md is under 100 lines, names only paths, modules and make targets that exist, and has its CLAUDE.md; docs past their last_verified limit are reported"
 
 [capabilities.rule-test]
 template = "checks/rule_test.toml.j2"
-planted = "planted/rule.py.j2"
+planted = "core:planted/rule.py.j2"
 check = "tools/checks/run.py rule-test: docs/rules.md is read, and each behaviour rule needs a test_<rule slug>_table in its module that pytest runs, parametrized over its cases"
-
-[capabilities.design-tokens]
-# T6 (plan 03): the UI rules
-template = "checks/design_tokens.toml.j2"
-planted = "planted/rule.py.j2"
-check = "tools/checks/run.py design-tokens: every string, class and style of the frontend's code and CSS is read, with no arbitrary Tailwind value, no style prop, no raw colour or font, and no raw button, input, select, textarea or table outside src/shared/ui"
-
-[capabilities.ui-states]
-# T6 (plan 03): the UI rules
-template = "checks/ui_states.toml.j2"
-planted = "planted/rule.py.j2"
-check = "tools/checks/run.py ui-states: each route's imports are followed, and a screen that shows data must declare and render loading, empty and error (the shared LoadingState, EmptyState and ErrorState; a form that only sends shows none); frontend/src/app/states.test.tsx renders each screen slow, empty and failing"
-
-[capabilities.a11y]
-# T6 (plan 03): the UI rules
-template = "checks/a11y.toml.j2"
-planted = "planted/rule.py.j2"
-check = "tools/checks/run.py a11y: labels, alt text, button names, keyboard reach, focus rings (classes and CSS), reduced motion and 44px targets read from the code; frontend/e2e/rules/a11y.spec.ts runs axe on every screen as each role that has it (serious and critical findings fail), and keyboard.spec.ts walks the first flow by keyboard"
 
 # R100: what this pack adds to the read-only readiness score of a repo Rekha didn't set up (`rekha health --repo`),
 # when every `detect` path is there. Data only: `where` is where the fix goes; each check passes when any file of `any_of` is in git (a pattern,

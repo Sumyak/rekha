@@ -316,7 +316,7 @@ def main(argv: list[str] | None = None, *, cwd: Path | None = None, gh: report_i
     todo: list[tuple[str, Callable[[], Outcome]]] = [(SETUP, not_started)]
     if not args.not_started:
         todo = [(VERIFY, lambda: verify_full(repo))]
-        if audit_tonight(pace_of(repo), args.weekly):
+        if repo.can_check("dep-audit") and audit_tonight(pace_of(repo), args.weekly):
             todo.append((AUDIT, lambda: audit(repo)))
         if args.weekly:
             todo.append((HEALTH, lambda: weekly_health(repo, workflow=workflow)))

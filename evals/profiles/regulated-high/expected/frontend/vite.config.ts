@@ -8,9 +8,9 @@ import { worktree } from "./worktree.ts";
 const { webPort, frontendPort } = worktree();
 const backend = `http://127.0.0.1:${webPort}`;
 
-// The dev server runs on Django's port + 1000 and sends /api and /_allauth to Django, so the
+// The dev server runs on the backend's port + 1000 and sends the API's addresses to the backend, so the
 // browser sees one origin (cookies and CSRF work as in production). Host is left as the browser
-// sent it, which is what Django's CSRF origin check compares against.
+// sent it, which is what the backend's check of a request's origin compares against.
 const proxy = {
   // With the last slash: "/api" alone would also take a screen like /api-keys.
   "/api/": backend,

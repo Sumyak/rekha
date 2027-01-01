@@ -31,7 +31,7 @@ For each sample profile, a fixed order of steps (`tests/samples/`): render; inst
 
 - **The six scenarios** (plan 08 T17) are `sample` tests in `tests/scenarios/`, each in a repo rendered and installed for it, with no AI: a rule becomes real; the owner changes their mind; a critical module added later; two workers race; a fresh agent resumes after another pull request merged; an outside service acts and the worker dies before recording it. `docs/plans/v0/acceptance.md` records where each was run.
 
-**The second-pack test** (section 06, v0.1): a toy pack for another stack, without any change to `core/`.
+**The second-pack test** (section 06, `tests/render/test_toy_stack.py`): a toy pack, a command in plain JavaScript, rendered with the real core and adapters. Its pages name nothing of another stack and no `make` command it doesn't have. Run for real, it sets up, passes `make verify`, refuses a broken never and reaches health level 3.
 
 ## 3. Guard tests
 

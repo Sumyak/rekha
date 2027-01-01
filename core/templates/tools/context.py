@@ -53,32 +53,17 @@ DONE_PLANS = "docs/plans/done"
 HANDOFFS = "docs/handoffs"
 LOGS = ".rekha/logs"
 BIG_CHANGE = 400  # changed lines, generated files left out: past this every check runs
-SHARED = (
-    "backend/modules/core/",
-    "architecture/",
-    "tools/",
-    "backend/config/",
-    "frontend/src/shared/",
-    "frontend/src/app/routes/",
-    "frontend/src/routes/",
-    ".github/",
-)
-SHARED_FILES = (
-    "Makefile",
-    "docker-compose.yml",
-    "pyproject.toml",
-    "uv.lock",  # a dependency that moved is everyone's, with or without a line in pyproject.toml
-    "package.json",
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-    "renovate.json",
-    "frontend/package.json",
-    "frontend/src/app/nav.ts",
-    "frontend/src/shared/roles.ts",
-)
+
+
+if str(TOOLS) not in sys.path:
+    sys.path.append(str(TOOLS))
+import stack as where  # noqa: E402
+
+MODULES = where.MODULES
+SHARED = where.STACK["shared"]  # folders end in a slash, files don't
 CI_LINE = (
-    "CI is configured to run `make verify` and `make e2e` in full, whatever this says. Whether it has run: "
-    "`make health`."
+    f"CI is configured to run `make verify`{' and `make e2e`' if 'frontend' in where.SIDES else ''} in full, whatever "
+    "this says. Whether it has run: `make health`."
 )
 
 
@@ -102,7 +87,8 @@ class Repo:
     def __init__(self, root: Path, today: datetime.date):
         self.root = root
         self.today = today
-        self.stack = _load("context_stack")
+        self.stack = _load("context_stack")  # what the stack's code says
+        self.reads = _load("context_repo")  # and what reads the same on every stack
         self.decision = _load("decision")
         self._cache: dict[str, Any] = {}
 
@@ -113,11 +99,11 @@ class Repo:
 
     @property
     def layers(self) -> dict[str, Any]:
-        return self._get("layers", lambda: self.stack.layers(self.root))
+        return self._get("layers", lambda: self.reads.layers(self.root))
 
     @property
     def modules(self) -> list[str]:
-        return self._get("modules", lambda: self.stack.modules(self.root))
+        return self._get("modules", lambda: self.reads.modules(self.root))
 
     @property
     def at_stake(self) -> bool:
@@ -133,7 +119,7 @@ class Repo:
 
     @property
     def rules(self) -> dict[str, Any]:
-        return self._get("rules", lambda: self.stack.rules(self.root))
+        return self._get("rules", lambda: self.reads.rules(self.root))
 
     @property
     def rule_ids(self) -> set[str]:
@@ -141,7 +127,7 @@ class Repo:
 
     @property
     def rule_tests(self) -> dict[str, Any]:
-        return self._get("rule_tests", lambda: self.stack.rule_tests(self.root))
+        return self._get("rule_tests", lambda: self.reads.rule_tests(self.root))
 
     @property
     def decisions(self) -> tuple[list[Any], dict[str, str], str | None]:
@@ -156,11 +142,11 @@ class Repo:
         return self._get("decisions", read)
 
     @property
-    def python_files(self) -> list[Path]:
-        return self._get("python_files", lambda: self.stack.python_files(self.root))
+    def code_files(self) -> list[Path]:
+        return self._get("code_files", lambda: self.stack.code_files(self.root))
 
     def links(self, module: str) -> list[Any]:
-        return self._get(f"links:{module}", lambda: self.stack.links_to(self.root, module, self.python_files))
+        return self._get(f"links:{module}", lambda: self.stack.links_to(self.root, module, self.code_files))
 
     def ways(self, module: str) -> list[Any]:
         return self._get(f"ways:{module}", lambda: self.stack.other_ways(self.root, module))
@@ -186,7 +172,7 @@ class Repo:
         )
 
     def rules_for(self, module: str) -> list[dict[str, Any]]:
-        return self.stack.rules_for(self.root, module, self.rules["rules"])
+        return self.reads.rules_for(self.root, module, self.rules["rules"])
 
     def ways_in(self, module: str) -> list[str]:
         return self._get(f"ways_in:{module}", lambda: self.stack.ways_in(self.root, module))
@@ -218,7 +204,7 @@ def _is_test(path: str) -> bool:
     """A test file, a test folder's helper or a conftest: it shows who a change may break, never how the
     product runs."""
     name = path.rsplit("/", 1)[-1]
-    return "/tests/" in f"/{path}" or name.startswith("test_") or name == "conftest.py"
+    return "/tests/" in f"/{path}" or name.startswith("test_") or ".test." in name or name == "conftest.py"
 
 
 def _spec_lines(root: Path, module: str) -> list[str] | None:
@@ -444,12 +430,15 @@ def header(repo: Repo, module: str) -> str:
     layer_rows: list[list[str]] = repo.layers["layers"]
     index = next((i for i, row in enumerate(layer_rows, 1) if module in row), None)
     parts = [module, f"layer {index} of {len(layer_rows)}" if index else "not in architecture/layers.toml"]
+    if not layer_rows:
+        parts = [module]  # a stack without the check on borders has no layers
     if module in repo.layers["critical"]:
         parts.append("critical")
     below = [m for row in layer_rows[index:] for m in row] if index else []
-    parts.append("may call: " + (", ".join(below) if below else "none"))
+    if layer_rows:
+        parts.append("may call: " + (", ".join(below) if below else "none"))
     callers = sorted(
-        {m for link in repo.links(module) if link.sure and (m := repo.stack.module_of(repo.root, link.path))}
+        {m for link in repo.links(module) if link.sure and (m := repo.reads.module_of(repo.root, link.path))}
     )
     parts.append("called by: " + (", ".join(callers) if callers else "none"))
     return " · ".join(parts)
@@ -472,7 +461,7 @@ def flow_line(repo: Repo, module: str) -> str | None:
             (
                 link
                 for link in repo.links(module)
-                if link.sure and not _is_test(link.path) and repo.stack.module_of(repo.root, link.path) == start
+                if link.sure and not _is_test(link.path) and repo.reads.module_of(repo.root, link.path) == start
             ),
             key=lambda link: (link.path, link.line),
         )
@@ -551,14 +540,14 @@ def kind_lines(repo: Repo, paths: list[str]) -> list[str]:
     """The kinds of change these files show, with the rules each brings (at most eight lines)."""
     present = repo.rule_ids
     rows = []
-    for kind in repo.stack.kinds(repo.root, present):
-        seen = [p for p in paths if repo.stack.kind_seen(repo.root, kind, p)]
+    for kind in repo.reads.kinds(repo.root, present):
+        seen = [p for p in paths if repo.reads.kind_seen(repo.root, kind, p)]
         if not seen:
             continue
         ids = list(kind["rules"])
         if kind.get("nevers"):
             for path in seen:
-                ids += [i for i in repo.stack.nevers_naming(repo.rules["rules"], path, repo.root) if i not in ids]
+                ids += [i for i in repo.reads.nevers_naming(repo.rules["rules"], path, repo.root) if i not in ids]
         if ids:
             rows.append((str(kind["name"]), ", ".join(ids), str(kind.get("says", ""))))
     if not rows:
@@ -571,8 +560,8 @@ def exception_lines(repo: Repo, module: str, only_expired: bool = False) -> list
     every, _, _ = repo.decisions
     tagged = {d.id for d in every if module in d.modules}
     rows = []
-    for e in repo.stack.exceptions(repo.root, repo.today):
-        mine = (e["path"] or "").startswith(f"backend/modules/{module}/") or e["decision"] in tagged
+    for e in repo.reads.exceptions(repo.root, repo.today):
+        mine = (e["path"] or "").startswith(f"{MODULES}/{module}/") or e["decision"] in tagged
         if not mine or (only_expired and not e["expired"]):
             continue
         when = f"EXPIRED {e['expires']}: the check is red again" if e["expired"] else f"until {e['expires']}"
@@ -646,7 +635,7 @@ def decision_lines(repo: Repo, module: str, feature: str | None, everything: boo
 
 
 def contract_lines(repo: Repo, module: str, feature: str | None) -> list[str]:
-    api = f"backend/modules/{module}/api.py"
+    api = f"{MODULES}/{module}/{repo.stack.PUBLIC}"
     names = repo.stack.public_api(repo.root, module)
     out = ["Contracts"]
     if not (repo.root / api).exists():
@@ -664,7 +653,7 @@ def contract_lines(repo: Repo, module: str, feature: str | None) -> list[str]:
                 where = f"{n['source']}:{n['line']}"
             out.append(f"    {_cell(str(n['signature']), width)}{where}".rstrip())
     if feature:
-        schemas = f"backend/modules/{module}/{feature}/schemas.py"
+        schemas = f"{MODULES}/{module}/{feature}/{repo.stack.SCHEMAS}"
         if feature not in repo.features(module):
             out.append(f"  {schemas}   (no folder yet)")
         elif (repo.root / schemas).exists():
@@ -708,7 +697,7 @@ def affected_blocks(repo: Repo, module: str, feature: str | None) -> list[Block]
         )
     )
 
-    prefix = f"backend/modules/{module}/"
+    prefix = f"{MODULES}/{module}/"
     mine = [e for e in repo.endpoints if e.file.startswith(prefix)]
     if feature:
         mine.sort(key=lambda e: (not e.file.startswith(f"{prefix}{feature}/"), e.path, e.method))
@@ -730,7 +719,7 @@ def affected_blocks(repo: Repo, module: str, feature: str | None) -> list[Block]
     for event, path, line in _sent(repo, module):
         hearers = sorted({m for m in repo.modules for w in repo.ways(m) if w.kind == "event" and w.name == event})
         rows.append(f"  event      sends {event}   heard by {', '.join(hearers) or 'no module yet'}   {path}:{line}")
-    flows = sorted(p.relative_to(root).as_posix() for p in (root / "backend/modules" / module).rglob("workflow.py"))
+    flows = sorted(p.relative_to(root).as_posix() for p in (root / MODULES / module).rglob(repo.stack.WORKFLOW))
     rows += [f"  flow       {path}" for path in flows]
     blocks.append(
         Block(
@@ -740,7 +729,7 @@ def affected_blocks(repo: Repo, module: str, feature: str | None) -> list[Block]
         )
     )
 
-    screens = repo.stack.screens_of(root, module)
+    screens = repo.reads.screens_of(root, module)
     rows = [f"  screens    make screens NAME=<screen> lists a screen's links ({', '.join(screens)})"] if screens else []
     blocks.append(Block(rows, rows, ""))
 
@@ -765,7 +754,7 @@ def _sent(repo: Repo, module: str) -> list[tuple[str, str, int]]:
 def further_blocks(repo: Repo, module: str, others: dict[str, int]) -> list[Block]:
     root = repo.root
     blocks = []
-    agents = f"backend/modules/{module}/AGENTS.md"
+    agents = f"{MODULES}/{module}/AGENTS.md"
     if (root / agents).exists():
         blocks.append(Block([f"  {agents} (traps)"], [f"  {agents} (traps)"], ""))
     replaced = repo.replaced(module)
@@ -817,10 +806,10 @@ def module_view(repo: Repo, module: str, feature: str | None, everything: bool) 
         must.append(f"Rules: none name this module ({len(repo.rules['rules'])} repo-wide: docs/rules.md)")
     paths = [
         p.relative_to(root).as_posix()
-        for p in sorted((root / "backend/modules" / module).rglob("*"))
+        for p in sorted((root / MODULES / module).rglob("*"))
         if p.is_file() and "__pycache__" not in p.parts
     ]
-    paths += [f"{s}/x" for s in repo.stack.screens_of(root, module)]
+    paths += [f"{s}/x" for s in repo.reads.screens_of(root, module)]
     must += kind_lines(repo, paths)
     must += exception_lines(repo, module)
     must += unresolved_lines(repo, module)
@@ -847,7 +836,7 @@ def module_view(repo: Repo, module: str, feature: str | None, everything: bool) 
 def _generated(repo: Repo, path: str) -> bool:
     return any(
         fnmatch.fnmatchcase(path, g) or path.startswith(g.rstrip("*").rstrip("/") + "/") and g.endswith("/**")
-        for g in repo.stack.generated(repo.root)
+        for g in repo.reads.generated(repo.root)
     )
 
 
@@ -861,7 +850,7 @@ def verify_level(repo: Repo, changed: list[Any], lines: int) -> tuple[str, list[
         {
             p
             for p in paths
-            if p.startswith(SHARED) or p in SHARED_FILES or re.fullmatch(r"backend/modules/[^/]+/api\.py", p)
+            if p in SHARED or p.startswith(tuple(s for s in SHARED if s.endswith("/"))) or repo.stack.is_public(p)
         }
     )
     if shared:
@@ -871,10 +860,10 @@ def verify_level(repo: Repo, changed: list[Any], lines: int) -> tuple[str, list[
             + (f" +{len(shared) - 3} more" if len(shared) > 3 else "")
             + ")"
         )
-    migrations = sorted(p for p in paths if re.fullmatch(r"backend/modules/[^/]+/migrations/(?!__init__)[^/]+\.py", p))
+    migrations = sorted(p for p in paths if repo.stack.is_migration(p))
     if migrations:
         why.append("a migration changed (" + ", ".join(migrations[:3]) + ")")
-    critical = sorted({m for p in paths if (m := repo.stack.module_of(repo.root, p)) in repo.layers["critical"]})
+    critical = sorted({m for p in paths if (m := repo.reads.module_of(repo.root, p)) in repo.layers["critical"]})
     if critical:
         why.append("a critical module changed (" + ", ".join(critical) + ")")
     if why:
@@ -905,7 +894,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
     touched: list[str] = []
     for c in found:
         for path in (c.path, c.old_path):
-            if path and (m := repo.stack.module_of(root, path)) and m not in touched:
+            if path and (m := repo.reads.module_of(root, path)) and m not in touched:
                 touched.append(m)
     touched.sort(key=lambda m: repo.modules.index(m) if m in repo.modules else len(repo.modules))
     summary = (
@@ -918,8 +907,8 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
     groups: dict[str, list[str]] = {}
     for c in listed:
         module = (
-            repo.stack.module_of(root, c.path)
-            or (repo.stack.module_of(root, c.old_path) if c.old_path else None)
+            repo.reads.module_of(root, c.path)
+            or (repo.reads.module_of(root, c.old_path) if c.old_path else None)
             or "other"
         )
         what = {"D": " (deleted)", "A": " (new)", "R": f" (renamed from {c.old_path})"}.get(c.status, "")
@@ -961,11 +950,11 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
     changed_names: dict[str, set[str]] = {}
     for c in found:
         for path, gone in ((c.path, False), (c.old_path, True)):
-            if not path or not re.fullmatch(r"backend/modules/[^/]+/api\.py", path):
+            if not path or not repo.stack.is_public(path):
                 continue
-            module = path.split("/")[2]
+            module = path.removeprefix(f"{MODULES}/").split("/")[0]
             old = change.old_text(root, base.sha, c.old_path or c.path) if c.status != "A" or gone else None
-            before = _public_names(repo, old)
+            before = repo.stack.public_names(old)
             after = (
                 {}
                 if (gone or c.status == "D")
@@ -981,7 +970,8 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             changed_names.setdefault(module, set()).update(
                 n
                 for n in set(before) & set(after)
-                if _source(old, n) != _source(now_text, n) or (before[n] and before[n] != after[n])
+                if repo.stack.source_of(old, n) != repo.stack.source_of(now_text, n)
+                or (before[n] and before[n] != after[n])
             )
             changed_names[module].update(set(after) - set(before))
     # A public name api.py re-exports, changed or gone in the file that defines it (api.py itself untouched)
@@ -991,16 +981,16 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             home, real, name = str(n.get("home") or ""), str(n.get("real") or ""), str(n["name"])
             if not home:
                 continue
-            for path in (f"backend/{home.replace('.', '/')}.py", f"backend/{home.replace('.', '/')}/__init__.py"):
+            for path in repo.stack.files_of(home):
                 c = by_path.get(path)
                 if c is None:
                     continue
                 here = path == c.path  # False: the path is a renamed file's old name, so nothing is there now
                 old = change.old_text(root, base.sha, (c.old_path or path) if here else path)
-                was = _source(old, real)
+                was = repo.stack.source_of(old, real)
                 if was is None:
                     continue
-                now = _source(_read(root / path), real) if here and c.status != "D" else None
+                now = repo.stack.source_of(_read(root / path), real) if here and c.status != "D" else None
                 if now is None:
                     users = [link for link in repo.links(module) if link.name == name]
                     still = f"still called from {' · '.join(_places(users))}" if users else "no caller left"
@@ -1029,20 +1019,19 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             [(c.path, "deleted")] if c.status == "D" else [(c.old_path, f"renamed to {c.path}")] if c.old_path else []
         )
         for path, how in gone:  # the file isn't there any more: whoever still imports it is broken
-            if path.endswith(".py") and path.startswith("backend/") and not (root / path).exists():
-                users = [u for u in repo.stack.importers_of(root, _dotted(path), repo.python_files) if u.path != c.path]
+            if repo.stack.is_code(path) and not (root / path).exists():
+                users = [
+                    u
+                    for u in repo.stack.importers_of(root, repo.stack.dotted(path), repo.code_files)
+                    if u.path != c.path
+                ]
                 if users:
                     rows.append(f"  {path} ({how}): still imported by {' · '.join(_places(users))}")
-        if (
-            c.status == "D"
-            or not c.path.endswith(".py")
-            or not c.path.startswith("backend/")
-            or c.path.endswith("/api.py")
-        ):
+        if c.status == "D" or not repo.stack.is_code(c.path) or c.path.endswith(f"/{repo.stack.PUBLIC}"):
             continue
         users = [
             u
-            for u in repo.stack.importers_of(root, _dotted(c.path), repo.python_files)
+            for u in repo.stack.importers_of(root, repo.stack.dotted(c.path), repo.code_files)
             if u.path != c.path and "/tests/" not in u.path
         ]
         if users:
@@ -1060,7 +1049,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
     rows = []
     changed_set = {c.path for c in found}
     for module in touched:
-        prefix = f"backend/modules/{module}/"
+        prefix = f"{MODULES}/{module}/"
         for e in repo.endpoints:
             if e.file.startswith(prefix):
                 rows.append(
@@ -1078,10 +1067,10 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             rows.append(
                 f"  event      sends {event}   heard by {', '.join(hearers) or 'no module yet'}   {path}:{line}"
             )
-        if repo.stack.screens_of(root, module):
+        if repo.reads.screens_of(root, module):
             rows.append(f"  screens    {module} has screens: make screens NAME=<screen> lists a screen's links")
-    if any(c.path.endswith(("/schemas.py", "/endpoint.py")) or c.path == "backend/config/api.py" for c in found):
-        rows.insert(0, "  run `make api`: a schemas.py or an endpoint changed, so the API client is out of date")
+    if any(repo.stack.shapes_api(c.path) for c in found):
+        rows.insert(0, "  run `make api`: a request shape or an endpoint changed, so the API client is out of date")
     if rows:
         blocks.append(
             Block(
@@ -1098,10 +1087,10 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             f"  {path} ({count} file{'' if count == 1 else 's'})" for path, count in repo.stack.tests_of(root, module)
         ]
     for c in listed:
-        if c.status == "D" or not c.path.endswith(".py") or not c.path.startswith("backend/") or "/tests/" in c.path:
+        if c.status == "D" or not repo.stack.is_code(c.path) or "/tests/" in c.path:
             continue
-        for user in repo.stack.importers_of(root, _dotted(c.path), repo.python_files):
-            if re.search(r"(^|/)test_[^/]*\.py$", user.path):
+        for user in repo.stack.importers_of(root, repo.stack.dotted(c.path), repo.code_files):
+            if _is_test(user.path):
                 rows.append(f"  {user.path} (imports {c.path})")
     for module in touched:
         for rule in repo.rules_for(module):
@@ -1141,67 +1130,12 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
     return out, top, entries
 
 
-def _dotted(path: str) -> str:
-    """`backend/modules/orders/queries.py` -> `modules.orders.queries` (a package's `__init__.py`: the package)."""
-    return ".".join(Path(path).with_suffix("").parts[1:]).removesuffix(".__init__")
-
-
 def _read(path: Path) -> str | None:
     """A file's text, or None when it isn't there or can't be read."""
     try:
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-
-
-def _public_names(repo: Repo, text: str | None) -> dict[str, str]:
-    """{name: signature} of an api.py's public names, read from its text (an old version); a name imported from
-    another file has no signature here."""
-    if text is None:
-        return {}
-    import ast
-
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return {}
-    names: dict[str, str] = {}
-    listed = None
-    for node in tree.body:
-        targets = (
-            node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
-        )
-        value = getattr(node, "value", None)
-        if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets) and isinstance(
-            value, ast.List | ast.Tuple
-        ):
-            listed = [e.value for e in value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            names[node.name] = repo.stack._signature(node)
-        elif isinstance(node, ast.ClassDef):
-            names[node.name] = f"{node.name} (class)"
-        elif isinstance(node, ast.ImportFrom):
-            for alias in node.names:
-                names[alias.asname or alias.name] = ""  # defined elsewhere: its own file's change is listed
-    if listed is not None:
-        return {n: names.get(n, n) for n in listed}
-    return {n: s for n, s in names.items() if not n.startswith("_")}
-
-
-def _source(text: str | None, name: str) -> str | None:
-    if text is None:
-        return None
-    import ast
-
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return None
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) and node.name == name:
-            return ast.get_source_segment(text, node)
-    return None
 
 
 def snapshot_paths(root: Path) -> tuple[Path, Path]:

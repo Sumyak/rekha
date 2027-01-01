@@ -5,10 +5,10 @@ import { chromium, defineConfig, devices } from "@playwright/test";
 
 import { browserTests } from "./worktree.ts";
 
-// `make e2e` runs the browser tests on their own database and their own servers (Django, and the built frontend with
+// `make e2e` runs the browser tests on their own database and their own servers (the backend, and the built frontend with
 // a proxy to it: a built page opens about four times as fast as the dev server's), so what a test makes up never
-// shows in the app you open with `make dev`, and a `make dev` that is running is left alone. The database starts empty at every run (backend/config/
-// browser_database.py), before Django connects to it; e2e/global-setup.ts then fills it.
+// shows in the app you open with `make dev`, and a `make dev` that is running is left alone. The database starts empty at every run, before the
+// backend connects to it; e2e/global-setup.ts then fills it.
 const { env, childEnv, webPort, frontendPort } = browserTests();
 // Both servers end with this process, also when it is stopped half way and can't end them itself.
 const whileThisRuns = `uv run python ../tools/run_while.py ${process.pid}`;
