@@ -31,7 +31,7 @@ def write(root: Path, files: dict[str, str]) -> Path:
 def install_tools(root: Path) -> Path:
     """The scripts `make context` runs, where a rendered repo has them."""
     (root / "tools/checks").mkdir(parents=True, exist_ok=True)
-    names = ("context.py", "change.py", "decision.py", "stack.py", "stack.toml", "context_stack.py")
+    names = ("context.py", "change.py", "decision.py", "stack.py", "stack.toml", "context_stack.py", "context_repo.py")
     for name in (*names, "context_kinds.toml"):
         shutil.copy(TOOLS / name, root / "tools" / name)
     for name in CHECKS:

@@ -172,7 +172,15 @@ def commit(root: Path, message: str = "work") -> str:
 def shop(root: Path, *, mode: str = "decide", plan: str | None = None) -> Path:
     """A made-up shop: three modules, decisions, a test file, a plan, facts and spec pages."""
     (root / "tools").mkdir(parents=True, exist_ok=True)
-    for name in ("plan.py", "decision.py", "context.py", "stack.py", "stack.toml"):
+    for name in (
+        "plan.py",
+        "decision.py",
+        "context.py",
+        "context_repo.py",
+        "context_stack.py",
+        "stack.py",
+        "stack.toml",
+    ):
         if (CORE_TOOLS / name).exists():
             shutil.copy(CORE_TOOLS / name, root / "tools" / name)
     write(

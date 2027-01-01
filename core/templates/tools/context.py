@@ -87,7 +87,8 @@ class Repo:
     def __init__(self, root: Path, today: datetime.date):
         self.root = root
         self.today = today
-        self.stack = _load("context_stack")
+        self.stack = _load("context_stack")  # what the stack's code says
+        self.reads = _load("context_repo")  # and what reads the same on every stack
         self.decision = _load("decision")
         self._cache: dict[str, Any] = {}
 
@@ -98,11 +99,11 @@ class Repo:
 
     @property
     def layers(self) -> dict[str, Any]:
-        return self._get("layers", lambda: self.stack.layers(self.root))
+        return self._get("layers", lambda: self.reads.layers(self.root))
 
     @property
     def modules(self) -> list[str]:
-        return self._get("modules", lambda: self.stack.modules(self.root))
+        return self._get("modules", lambda: self.reads.modules(self.root))
 
     @property
     def at_stake(self) -> bool:
@@ -118,7 +119,7 @@ class Repo:
 
     @property
     def rules(self) -> dict[str, Any]:
-        return self._get("rules", lambda: self.stack.rules(self.root))
+        return self._get("rules", lambda: self.reads.rules(self.root))
 
     @property
     def rule_ids(self) -> set[str]:
@@ -126,7 +127,7 @@ class Repo:
 
     @property
     def rule_tests(self) -> dict[str, Any]:
-        return self._get("rule_tests", lambda: self.stack.rule_tests(self.root))
+        return self._get("rule_tests", lambda: self.reads.rule_tests(self.root))
 
     @property
     def decisions(self) -> tuple[list[Any], dict[str, str], str | None]:
@@ -171,7 +172,7 @@ class Repo:
         )
 
     def rules_for(self, module: str) -> list[dict[str, Any]]:
-        return self.stack.rules_for(self.root, module, self.rules["rules"])
+        return self.reads.rules_for(self.root, module, self.rules["rules"])
 
     def ways_in(self, module: str) -> list[str]:
         return self._get(f"ways_in:{module}", lambda: self.stack.ways_in(self.root, module))
@@ -434,7 +435,7 @@ def header(repo: Repo, module: str) -> str:
     below = [m for row in layer_rows[index:] for m in row] if index else []
     parts.append("may call: " + (", ".join(below) if below else "none"))
     callers = sorted(
-        {m for link in repo.links(module) if link.sure and (m := repo.stack.module_of(repo.root, link.path))}
+        {m for link in repo.links(module) if link.sure and (m := repo.reads.module_of(repo.root, link.path))}
     )
     parts.append("called by: " + (", ".join(callers) if callers else "none"))
     return " · ".join(parts)
@@ -457,7 +458,7 @@ def flow_line(repo: Repo, module: str) -> str | None:
             (
                 link
                 for link in repo.links(module)
-                if link.sure and not _is_test(link.path) and repo.stack.module_of(repo.root, link.path) == start
+                if link.sure and not _is_test(link.path) and repo.reads.module_of(repo.root, link.path) == start
             ),
             key=lambda link: (link.path, link.line),
         )
@@ -536,14 +537,14 @@ def kind_lines(repo: Repo, paths: list[str]) -> list[str]:
     """The kinds of change these files show, with the rules each brings (at most eight lines)."""
     present = repo.rule_ids
     rows = []
-    for kind in repo.stack.kinds(repo.root, present):
-        seen = [p for p in paths if repo.stack.kind_seen(repo.root, kind, p)]
+    for kind in repo.reads.kinds(repo.root, present):
+        seen = [p for p in paths if repo.reads.kind_seen(repo.root, kind, p)]
         if not seen:
             continue
         ids = list(kind["rules"])
         if kind.get("nevers"):
             for path in seen:
-                ids += [i for i in repo.stack.nevers_naming(repo.rules["rules"], path, repo.root) if i not in ids]
+                ids += [i for i in repo.reads.nevers_naming(repo.rules["rules"], path, repo.root) if i not in ids]
         if ids:
             rows.append((str(kind["name"]), ", ".join(ids), str(kind.get("says", ""))))
     if not rows:
@@ -556,7 +557,7 @@ def exception_lines(repo: Repo, module: str, only_expired: bool = False) -> list
     every, _, _ = repo.decisions
     tagged = {d.id for d in every if module in d.modules}
     rows = []
-    for e in repo.stack.exceptions(repo.root, repo.today):
+    for e in repo.reads.exceptions(repo.root, repo.today):
         mine = (e["path"] or "").startswith(f"{MODULES}/{module}/") or e["decision"] in tagged
         if not mine or (only_expired and not e["expired"]):
             continue
@@ -725,7 +726,7 @@ def affected_blocks(repo: Repo, module: str, feature: str | None) -> list[Block]
         )
     )
 
-    screens = repo.stack.screens_of(root, module)
+    screens = repo.reads.screens_of(root, module)
     rows = [f"  screens    make screens NAME=<screen> lists a screen's links ({', '.join(screens)})"] if screens else []
     blocks.append(Block(rows, rows, ""))
 
@@ -805,7 +806,7 @@ def module_view(repo: Repo, module: str, feature: str | None, everything: bool) 
         for p in sorted((root / MODULES / module).rglob("*"))
         if p.is_file() and "__pycache__" not in p.parts
     ]
-    paths += [f"{s}/x" for s in repo.stack.screens_of(root, module)]
+    paths += [f"{s}/x" for s in repo.reads.screens_of(root, module)]
     must += kind_lines(repo, paths)
     must += exception_lines(repo, module)
     must += unresolved_lines(repo, module)
@@ -832,7 +833,7 @@ def module_view(repo: Repo, module: str, feature: str | None, everything: bool) 
 def _generated(repo: Repo, path: str) -> bool:
     return any(
         fnmatch.fnmatchcase(path, g) or path.startswith(g.rstrip("*").rstrip("/") + "/") and g.endswith("/**")
-        for g in repo.stack.generated(repo.root)
+        for g in repo.reads.generated(repo.root)
     )
 
 
@@ -859,7 +860,7 @@ def verify_level(repo: Repo, changed: list[Any], lines: int) -> tuple[str, list[
     migrations = sorted(p for p in paths if repo.stack.is_migration(p))
     if migrations:
         why.append("a migration changed (" + ", ".join(migrations[:3]) + ")")
-    critical = sorted({m for p in paths if (m := repo.stack.module_of(repo.root, p)) in repo.layers["critical"]})
+    critical = sorted({m for p in paths if (m := repo.reads.module_of(repo.root, p)) in repo.layers["critical"]})
     if critical:
         why.append("a critical module changed (" + ", ".join(critical) + ")")
     if why:
@@ -890,7 +891,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
     touched: list[str] = []
     for c in found:
         for path in (c.path, c.old_path):
-            if path and (m := repo.stack.module_of(root, path)) and m not in touched:
+            if path and (m := repo.reads.module_of(root, path)) and m not in touched:
                 touched.append(m)
     touched.sort(key=lambda m: repo.modules.index(m) if m in repo.modules else len(repo.modules))
     summary = (
@@ -903,8 +904,8 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
     groups: dict[str, list[str]] = {}
     for c in listed:
         module = (
-            repo.stack.module_of(root, c.path)
-            or (repo.stack.module_of(root, c.old_path) if c.old_path else None)
+            repo.reads.module_of(root, c.path)
+            or (repo.reads.module_of(root, c.old_path) if c.old_path else None)
             or "other"
         )
         what = {"D": " (deleted)", "A": " (new)", "R": f" (renamed from {c.old_path})"}.get(c.status, "")
@@ -1063,7 +1064,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             rows.append(
                 f"  event      sends {event}   heard by {', '.join(hearers) or 'no module yet'}   {path}:{line}"
             )
-        if repo.stack.screens_of(root, module):
+        if repo.reads.screens_of(root, module):
             rows.append(f"  screens    {module} has screens: make screens NAME=<screen> lists a screen's links")
     if any(repo.stack.shapes_api(c.path) for c in found):
         rows.insert(0, "  run `make api`: a request shape or an endpoint changed, so the API client is out of date")

@@ -66,6 +66,11 @@ when = "flags.has_ui"
 # --- plans 06 and 08: context, feature plans, the facts file and health. Plan 09 moved to v0.1 (R064).
 
 [[file]]
+src = "templates/tools/context_repo.py"
+dest = "tools/context_repo.py"
+kind = "owned"
+
+[[file]]
 src = "templates/tools/context.py"
 dest = "tools/context.py"
 kind = "owned"
