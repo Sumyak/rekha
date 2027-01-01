@@ -678,11 +678,11 @@ def step(argv: list[str], cwd: Path, log: Any, timeout: float) -> tuple[int, boo
 
 
 def copy_database(place: Place) -> dict[str, str]:
-    """The copy's own database variables, from its folder's name (tools/worktree_env.py's `derive`): never from this
+    """The copy's own database variables, as tools/worktree_env.py gives them for its folder: never from this
     environment, where `make` may have exported the owner's folder's. Raises NightError when they can't be read."""
     try:
         module = load(place.copy / "tools" / "worktree_env.py", "_rekha_night_env")
-        own = module.derive(place.copy.name)
+        own = module.of(place.copy) if hasattr(module, "of") else module.derive(place.copy.name)
     except Exception as exc:
         raise NightError(f"the copy's database settings couldn't be read ({type(exc).__name__}: {exc})") from None
     return {

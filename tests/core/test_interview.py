@@ -279,6 +279,18 @@ def test_users_may_be_answered_in_plain_words(tmp_path):
     assert read_draft(draft)["answers"]["A2"] == ["shop_owner", "staff"]
 
 
+@pytest.mark.parametrize("users", ["दुकानदार, staff", "दुकानदार", ["staff", "кассир"], "Łódź clerks, staff"])
+def test_a_user_named_in_another_script_is_never_dropped_without_a_word(tmp_path, users):
+    """`दुकानदार, staff` was saved as staff alone, and the setup went on with one kind of user missing."""
+    draft = draft_of(tmp_path)
+    with pytest.raises(InterviewError, match="Fix:") as refusal:
+        record_answer(draft, "A2", users)
+    assert any(word in str(refusal.value) for word in ("दुकानदार", "кассир", "Łódź clerks"))
+    assert "too short" not in str(refusal.value)
+    record_answer(draft, "A2", "Café owners")  # an accent is only taken off
+    assert read_draft(draft)["answers"]["A2"] == ["cafe_owners"]
+
+
 def test_answer_rejects_detailed_answers_v0_does_not_build(tmp_path):
     with pytest.raises(InterviewError, match="not supported in v0"):
         record_answer(draft_of(tmp_path), "E6", ["en", "hi"])

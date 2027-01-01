@@ -22,7 +22,7 @@ The questions, their options and what waits for what are data: `core/interview.t
 |---|---|---|---|---|
 | A0 | Name | What's it called? | (open; one line, at most 60 characters; no default) | The app header, the tab title, `AGENTS.md`, `docs/product.md` |
 | A1 | Product | In two or three sentences: what are you building, and for whom? | (open) | `docs/product.md`, the first line of `AGENTS.md` |
-| A2 | Users | Who uses it? | (open; plain words become code names) | Roles; a demo login per role |
+| A2 | Users | Who uses it? | (open; plain words become code names; a word in another script is refused, never dropped: the agent gives it a name in a to z) | Roles; a demo login per role |
 | B2 | Data | What sensitive data will it hold? (several) | Personal details · Health or children's data · Payments · None | R-PII; what is at stake |
 | B6 | Data safety | How should the app protect the sensitive data it holds? | The basics · The basics plus extra locks · Only the customer can open it · In my own words | `docs/data-safety.md` (below) |
 | B4 | AI | Will the product itself call AI models? | Yes · No | R-AI: one module calls providers and checks what comes back, prompts are versioned, evals run at live settings |
