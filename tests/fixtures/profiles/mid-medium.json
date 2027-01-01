@@ -3,7 +3,10 @@
   "rekha_version": "0.1.0",
   "pack": "django-react",
   "adapters": [
-    "claude"
+    "claude",
+    "codex",
+    "cursor",
+    "gemini"
   ],
   "answers": {
     "A0": "Neighbourhood Bakery",

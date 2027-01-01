@@ -295,7 +295,7 @@ def test_every_problem_has_a_one_sentence_fix():
 def test_load_profile_returns_a_profile():
     p = load_profile(fixture("full-high.json"))
     assert isinstance(p, Profile)
-    assert p.pack == "django-react" and p.adapters == ["claude"]
+    assert p.pack == "django-react" and p.adapters == ["claude", "codex", "cursor", "gemini"]
     assert p.nevers[0] == Never(
         id="R-NEVER-1",
         text="Never call the payment provider outside payments",

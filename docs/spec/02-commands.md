@@ -28,6 +28,7 @@ rekha/
                            templates, the repo's health checks (section 06)
   packs/django-react/      the first stack pack (sections 04, 06)
   adapters/claude/         the Claude Code adapter: the guard, settings, the repo's skills (section 06)
+  adapters/codex, cursor, gemini   the same guard and skills for those programs (section 06)
   skills/init, skills/health, skills/change, skills/upgrade
   evals/                   sample profiles, probes and trials (section 11)
   docs/                    this spec, decisions, research and sources
@@ -118,7 +119,7 @@ The owner says "we will take payments after all". `rekha change B2 '["personal",
 
 `/rekha:change` finds the question from the owner's sentence, shows the result in plain words, and does the work left.
 
-## `/rekha:upgrade`: a newer Rekha (R126)
+## `/rekha:upgrade`: a newer Rekha (R127)
 
 The owner has updated the plugin and wants its setup in a repo an older one wrote. `rekha upgrade` prints "Rekha 0.1.0 -> 0.2.0", what changes for a person (`core/upgrades/`, section 13), which rules are checked from now on, the files, and every place to change by hand, and writes nothing. `--apply` writes it on a branch. Asking for the upgrade is the yes: no answer and no rule of the owner's changes with it.
 
@@ -166,4 +167,4 @@ The repo's `add-check` skill restates the rule, picks its kind of check and para
 
 - `/rekha:rule` (v1): `add-check` from the plugin, with the interview's question style.
 - `/rekha:adopt` (v1): an existing repo, from the score above: pin today's violations, then the same interview.
-- More stack packs and agent adapters (section 06).
+- More stack packs (section 06).

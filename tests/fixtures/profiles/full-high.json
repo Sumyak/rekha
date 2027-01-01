@@ -2,7 +2,12 @@
   "schema_version": 1,
   "rekha_version": "0.1.0",
   "pack": "django-react",
-  "adapters": ["claude"],
+  "adapters": [
+    "claude",
+    "codex",
+    "cursor",
+    "gemini"
+  ],
   "answers": {
     "A0": "Corner Shop Orders",
     "A1": "An ordering tool for small shops: owners take orders, staff pack them.",

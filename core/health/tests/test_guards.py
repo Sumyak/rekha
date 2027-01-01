@@ -229,6 +229,36 @@ def test_a_push_hook_that_no_longer_asks_the_guard_fails(theirs, guarded):
     assert "push to main" in f.what and ("your own hook" if theirs else "make setup") in f.fix
 
 
+def test_the_other_programs_on_this_computer_are_told_what_the_guard_cant_do(guarded, monkeypatch, tmp_path):
+    home, programs = tmp_path / "home", tmp_path / "programs"
+    home.mkdir()
+    programs.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", str(programs))
+    assert found(guarded, "guards.other-agents") == []
+    script(programs / "codex", "#!/bin/sh\n")
+    (home / ".cursor").mkdir()  # the desktop app, with no command
+    said = {f.where: f for f in found(guarded, "guards.other-agents")}
+    assert said.keys() == {".codex/hooks.json", ".cursor/hooks.json"}
+    assert {f.status for f in said.values()} == {"info"} and "/hooks" in said[".codex/hooks.json"].fix
+    (guarded / ".codex/hooks.json").unlink()  # a repo without that adapter
+    assert [f.where for f in found(guarded, "guards.other-agents")] == [".cursor/hooks.json"]
+
+
+def test_a_link_of_rekhas_is_held_like_a_file(guarded):
+    link = guarded / ".agents/skills"
+    assert link.is_symlink() and (link / "add-check/SKILL.md").is_file()
+    link.unlink()
+    link.write_text("../.claude/skills")  # what git writes where links are off
+    assert failing(guarded, OWNED) == []
+    link.unlink()
+    link.symlink_to("../docs")
+    [f] = failing(guarded, OWNED)
+    assert f.where == ".agents/skills" and "git checkout HEAD -- .agents/skills" in f.fix
+    link.unlink()
+    assert [f.where for f in failing(guarded, OWNED)] == [".agents/skills"]
+
+
 SETTINGS_BROKEN = {
     "no hook": lambda s: s.pop("hooks"),
     "one tool left out": lambda s: s["hooks"]["PreToolUse"][0].update(matcher="Bash|Read|Write|Edit"),

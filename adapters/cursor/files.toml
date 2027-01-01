@@ -1,0 +1,8 @@
+schema_version = 1
+# The Cursor adapter (Grok Build since November 2026): the same guard, run before its tools. README.md says what it
+# can't do.
+
+[[file]]
+src = "templates/.cursor/hooks.json"
+dest = ".cursor/hooks.json"
+kind = "owned"

@@ -8,6 +8,9 @@ There is no approval inside it: what it refuses, the owner does in their own ter
 It stops honest mistakes. It is not a wall against someone who wants past it: that is branch protection,
 and keeping production keys off this computer. A command it can't read runs, unless its text plainly asks
 for one of the things above. Settings are in guard.json beside this file.
+
+Claude Code, Codex, Cursor (now Grok Build), Gemini CLI and Antigravity all run this one file. Each has its own names
+for the same tools; `calls_in` puts them into Claude Code's.
 """
 
 from __future__ import annotations
@@ -127,6 +130,9 @@ HOME_SECRETS = (
     "~/.pypirc",
     "~/.docker/config.json",
     "~/.claude/.credentials.json",
+    "~/.codex/auth.json",
+    "~/.gemini/oauth_creds.json",
+    "~/.grok/auth.json",
     "~/.config/gh/*",
     "~/.railway/*",
     "~/.fly/*",
@@ -561,9 +567,20 @@ def check_owner_commands(words: list[str], config: dict) -> None:
             raise Refuse(f"`{command}` is the owner's to run, by their own rule. {OWNER}")
 
 
+# The files that make each program run the guard, or can stop it.
+SWITCHES = re.compile(
+    r"/\.claude/(settings(\.local)?\.json|hooks(/|$))"
+    r"|/\.codex/(hooks\.json|config\.toml)$|/\.(cursor|agents)/hooks\.json$|/\.gemini/settings\.json$"
+    r"|/\.grok/config\.toml$",
+    re.I,  # one file on a Mac, whatever the case
+)
+
+
 def guards_own(path: str, cwd: Path) -> bool:
-    full = os.path.normpath(cwd / os.path.expanduser(path))
-    return full.startswith(str(HERE)) or bool(re.search(r"/\.claude/(settings(\.local)?\.json|hooks(/|$))", full))
+    named = cwd / os.path.expanduser(path)
+    # As it is written, and where it ends up: `.agents/skills` is a link, so `.agents/skills/../guard` is the guard.
+    full = {os.path.normpath(named), os.path.realpath(named)}
+    return any(f.startswith((str(HERE), os.path.realpath(HERE))) or SWITCHES.search(f) for f in full)
 
 
 def check_guard_files(words: list[str], cwd: Path) -> None:
@@ -701,8 +718,77 @@ def check_unreadable(text: str, config: dict) -> None:
         check_sql(text if re.search("drop\\s+database", text, re.I) else "drop database x", "", config)
 
 
-def check_call(tool: str, call: dict, cwd: Path, config: dict) -> None:
-    judge(tool, call, cwd, config)
+# ---- what the programs call their tools -----------------------------------------------------------------------
+
+# Seen in each program itself on 1 January 2027, except Antigravity's: those are from its documentation. A name that is
+# missing here is judged by what it carries: a command, a patch or a path.
+NAMES = {
+    # Cursor's app (its Read, Write and Grep have Claude Code's names) and its terminal program, Grok Build, which has
+    # three more sets of tools that the person can choose
+    "Shell": "Bash",
+    "Delete": "Write",
+    "StrReplace": "Edit",
+    "EditNotebook": "Edit",
+    "run_terminal_command": "Bash",
+    "monitor": "Monitor",
+    "search_replace": "Edit",
+    "write": "Write",
+    "grep": "Grep",
+    "grep_files": "Grep",
+    "hashline_read": "Read",
+    "hashline_edit": "Edit",
+    "hashline_grep": "Grep",
+    # Codex (its shell is Bash already, and its edits are `apply_patch`)
+    "view_image": "Read",
+    # Gemini CLI
+    "run_shell_command": "Bash",
+    "read_many_files": "Read",
+    "replace": "Edit",
+    "grep_search": "Grep",
+    "search_file_content": "Grep",
+    # Gemini CLI, Antigravity and Grok Build
+    "read_file": "Read",
+    "write_file": "Write",
+    # Antigravity
+    "run_command": "Bash",
+    "edit_file": "Edit",
+}
+OURS = ("Bash", "Monitor", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Grep")
+COMMANDS = ("command", "CommandLine")
+FOLDERS = ("cwd", "dir_path", "working_directory", "Cwd")
+PATHS = ("file_path", "path", "notebook_path", "target_file", "target_notebook", "dir_path", "Path")
+PATHS += ("AbsolutePath", "TargetFile", "include")  # two of Antigravity's older names; a list of files to read
+GLOBS = ("glob", "include_pattern", "include")
+PATCHED = re.compile(r"^\s*\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+?)\s*$", re.M)
+
+
+def calls_in(data: dict) -> list[tuple[str, dict, Path]]:
+    """The call a program is about to make, as Claude Code would name it: (tool, input, folder). One for each file or
+    folder it names, in whatever field, since each program reads its own. A patch is an edit of each file in it."""
+    asked = data.get("toolCall") or {}  # Antigravity
+    name = str(data.get("tool_name") or asked.get("name") or "")
+    call = data.get("tool_input") or asked.get("args") or {}
+    cwd = Path(data.get("cwd") or next(iter(data.get("workspacePaths") or []), None) or os.getcwd())
+
+    def given(keys: tuple[str, ...]) -> list[str]:
+        values = [call[key] for key in keys if call.get(key)]
+        return [str(one) for value in values for one in (value if isinstance(value, list) else [value])]
+
+    patch = given(("patch", "command", "input") if name == "apply_patch" else ("patch",))
+    if patch and name not in (*OURS, *NAMES):
+        return [("Edit", {"file_path": path}, cwd) for text in patch for path in PATCHED.findall(text)]
+    tool = name if name in OURS else NAMES.get(name) or ("Bash" if given(COMMANDS) else "Edit")
+    if tool in ("Bash", "Monitor"):
+        said = [call[key] for key in COMMANDS if call.get(key)]
+        commands = [shlex.join(map(str, c)) if isinstance(c, list) else str(c) for c in said]
+        return [(tool, {"command": c}, cwd / folder) for c in commands for folder in given(FOLDERS) or ["."]]
+    globs = given(GLOBS) or [""]
+    return [(tool, {"path": path, "glob": glob}, cwd) for path in given(PATHS) or [""] for glob in globs]
+
+
+def check_calls(calls: list[tuple[str, dict, Path]], config: dict) -> None:
+    for tool, call, cwd in calls:
+        judge(tool, call, cwd, config)
     if "unread" in config:
         raise BadSettings(config["unread"])
 
@@ -752,9 +838,9 @@ def main() -> int:
     refused = ""
     data: dict = {}
     try:
-        data = json.load(sys.stdin)
-        cwd = Path(data.get("cwd") or os.getcwd())
-        check_call(str(data.get("tool_name")), data.get("tool_input") or {}, cwd, load_config())
+        data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))  # Cursor on Windows puts a mark in front
+        calls = calls_in(data)
+        check_calls(calls, load_config())  # one look at the settings: a patch of hundreds of files has 10 seconds
     except Refuse as stop:
         refused = str(stop)
     except BadSettings as error:
@@ -768,6 +854,9 @@ def main() -> int:
         said = f"The guard is broken ({type(error).__name__}: {error}) and stops nothing. Run guard.py --check."
         print(json.dumps({"systemMessage": said}))
     log(data, refused, time.monotonic() - started)
+    if refused and "toolCall" in data:  # Antigravity takes a no only as an answer: an exit code 2 lets the call run
+        print(json.dumps({"decision": "deny", "reason": refused}))
+        return 0
     if refused:
         print(refused, file=sys.stderr)
         return 2
@@ -786,7 +875,7 @@ def log(data: dict, refused: str, seconds: float) -> None:
                 json.dumps(
                     {
                         "at": int(time.time()),
-                        "tool": data.get("tool_name"),
+                        "tool": data.get("tool_name") or (data.get("toolCall") or {}).get("name"),
                         "why": refused[:120],
                         "ms": round(seconds * 1000),
                     }

@@ -414,4 +414,4 @@ def said_later(text: str) -> re.Match[str] | None:
 
 def lay_over(repo: Path, filled: Path) -> None:
     """The files an agent wrote, over the scaffold's, at the same paths."""
-    shutil.copytree(filled, repo, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(filled, repo, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))

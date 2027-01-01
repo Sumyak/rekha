@@ -10,6 +10,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 import re
 import stat
 import unicodedata
@@ -20,7 +21,8 @@ from typing import Any
 from rekha.fsutil import atomic_write_text
 
 KINDS = ("owned", "seeded", "vendored")
-MODES = ("644", "755")
+LINK = "link"  # a symbolic link; the file's content is where it points
+MODES = ("644", "755", LINK)
 META = ("source", "commit", "license", "edited")
 PATH = Path(".rekha/manifest.json")
 AS_WRITTEN = ".rekha/as-written.zip"  # rekha/written.py
@@ -233,12 +235,23 @@ class Manifest:
         return out
 
 
+def content(path: Path, mode: str) -> bytes | None:
+    """What is at the path, as Rekha would have written it: a file's bytes, or where a link points. None where that
+    isn't there. A computer that can't make links holds git's stand-in, a file with the link's target in it."""
+    if mode == LINK and path.is_symlink():
+        return os.readlink(path).encode("utf-8")
+    return path.read_bytes() if path.is_file() and not path.is_symlink() else None
+
+
 def file_drift(path: Path, entry: Entry) -> str | None:
     """`missing`, `changed` or None for one file against its entry."""
-    if path.is_symlink() or not path.is_file():
+    there = content(path, entry.mode)
+    if there is None:
         return "missing"
-    if sha256_bytes(path.read_bytes()) != entry.sha256:
+    if sha256_bytes(there) != entry.sha256:
         return "changed"
+    if entry.mode == LINK:
+        return None
     if _executable(path.stat().st_mode) != _executable(int(entry.mode, 8)):
         return "changed"
     return None

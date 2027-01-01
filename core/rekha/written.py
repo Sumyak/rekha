@@ -90,8 +90,8 @@ def record(repo: Path, bases: Mapping[str, bytes]) -> None:
     manifest, files = Manifest.load(repo), load(repo)
     for rel, data in bases.items():
         entry = manifest.get(rel)
-        if entry is None:
-            continue
+        if entry is None or entry.kind != "seeded" and not entry.edited:
+            continue  # Rekha's own, as the render wrote it
         if not entry.edited:
             manifest.files[rel] = replace(entry, sha256=sha256_bytes(data))
         files[rel] = data

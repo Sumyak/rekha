@@ -35,3 +35,6 @@ says = "One `make verify` names everything the quick steps find, instead of stop
 
 [[change]]
 says = "`make cleanup` lists what nothing uses any more, and the `cleanup` skill takes out a few of them at a time."
+
+[[change]]
+says = "Codex, Cursor, Gemini CLI and Antigravity can work on this app too, with the same skills and the same stops as Claude Code. Each person trusts the folder once in the program they use; `make setup` says how."

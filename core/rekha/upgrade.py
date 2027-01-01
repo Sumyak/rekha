@@ -44,8 +44,8 @@ from rekha.change import (
 )
 from rekha.expr import truth
 from rekha.fsutil import atomic_write_bytes, atomic_write_text
+from rekha.manifest import LINK, Entry, Manifest, content, file_drift, sha256_bytes, version_number
 from rekha.manifest import VERSION as VERSION_TEXT
-from rekha.manifest import Entry, Manifest, file_drift, sha256_bytes, version_number
 from rekha.pack import Pack, load_pack
 from rekha.preflight import has_commit
 from rekha.profile import ProfileError, pack_name_problems, read_json_object, validate_profile
@@ -283,7 +283,7 @@ def _own_version(
     upgrade: Upgrade, repo: Path, dest: str, entry: Entry, base: bytes | None, will: Planned | None
 ) -> None:
     """The team's own version of a file of Rekha's, with what the new Rekha changes carried into it."""
-    now = (repo / dest).read_bytes()
+    now = content(repo / dest, entry.mode) or b""
     if will is None:
         upgrade.by_hand.append(Place(dest, 0, NO_LONGER))
         return
@@ -386,7 +386,7 @@ def apply(
             if will is None and (entry.kind == "seeded" or dest in outlived):
                 manifest.remove(dest)  # Rekha no longer writes it: what is left of it is the team's alone
             elif dest in upgrade.own:
-                sha = sha256_bytes((repo / dest).read_bytes())
+                sha = sha256_bytes(content(repo / dest, entry.mode) or b"")
                 manifest.files[dest] = replace(entry, kind="owned", sha256=sha, edited="yes")
             elif entry.kind == "seeded" and will and will.kind == "owned" and not (repo / dest).exists():
                 manifest.remove(dest)  # Rekha's from now on, so it is written again
@@ -407,8 +407,8 @@ def apply(
 def _record_own(upgrade: Upgrade, repo: Path) -> None:
     manifest = Manifest.load(repo)
     for dest, data in upgrade.own.items():
-        mode = (repo / dest).stat().st_mode & 0o777
-        atomic_write_bytes(repo / dest, data, mode=mode)
+        if manifest.files[dest].mode != LINK:  # a link of theirs is as they left it
+            atomic_write_bytes(repo / dest, data, mode=(repo / dest).stat().st_mode & 0o777)
         edited = None if data == upgrade.new[dest].data else "yes"  # the same as Rekha's again
         manifest.files[dest] = replace(manifest.files[dest], sha256=sha256_bytes(data), edited=edited)
     manifest.save(repo)

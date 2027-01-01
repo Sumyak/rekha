@@ -29,7 +29,7 @@ def grow(tmp_path, rendered):
 
     def make(name: str) -> Path:
         repo = tmp_path / sample_folder_name(name)
-        shutil.copytree(rendered(name), repo, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(rendered(name), repo, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
         return repo
 
     return make

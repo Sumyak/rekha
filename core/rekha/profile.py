@@ -553,6 +553,16 @@ def pack_name_problems(data: dict[str, Any], pack: Pack) -> list[Problem]:
         )
     answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
     assert isinstance(answers, dict)
+    for i, role in enumerate(_strs(answers.get("A2"))):
+        if role in pack.reserved_roles:
+            out.append(
+                Problem(
+                    f"answers.A2[{i}]",
+                    f"`{role}` is an address of the app's own server, so this role's home page (`/{role}/home`) "
+                    "would never open.",
+                    f"Use another name, like `{role}_user` or a word closer to who they are.",
+                )
+            )
     if pack.flags.get("has_ui") and isinstance(feature, str) and feature in _strs(answers.get("A2")):
         out.append(
             Problem(

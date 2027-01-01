@@ -52,7 +52,7 @@ runs_its_own_pytest = pytest.mark.skipif(
 def golden_files(name: str) -> dict[str, Path]:
     root = expected(name)
     assert root.is_dir(), f"{name} has no golden tree: run `make golden`"
-    return {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
+    return {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file() or p.is_symlink()}
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -107,6 +107,8 @@ A_MACHINE = re.compile(
 def test_golden_trees_name_no_machine(name):
     """They are public, and a path from the computer that rendered them would differ on the next one."""
     for rel, path in sorted(golden_files(name).items()):
+        if path.is_dir():
+            continue  # a link to a folder that is in the list itself
         for n, line in enumerate(path.read_bytes().splitlines(), 1):
             assert not A_MACHINE.search(line), f"{rel}:{n} holds a path on someone's computer: {line[:120]!r}"
 

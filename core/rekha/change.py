@@ -30,8 +30,8 @@ from rekha import interview, unpack, written
 from rekha.context import build_context
 from rekha.derive import derive
 from rekha.expr import truth
-from rekha.fsutil import atomic_write_bytes, atomic_write_text
-from rekha.manifest import AS_WRITTEN, Manifest, file_drift, sha256_bytes
+from rekha.fsutil import atomic_write_bytes, atomic_write_text, write_link
+from rekha.manifest import AS_WRITTEN, LINK, Manifest, content, file_drift, sha256_bytes
 from rekha.manifest import PATH as MANIFEST_PATH
 from rekha.pack import Pack, load_pack
 from rekha.preflight import has_commit
@@ -377,7 +377,13 @@ def check_in_the_way(new: dict[str, Planned], manifest: Manifest, repo: Path) ->
             or not (target.exists() or target.is_symlink())
         ):
             continue
-        if target.is_symlink() or not target.is_file() or target.read_bytes() != p.data:
+        if content(target, p.mode) != p.data:
+            if p.mode == LINK and target.is_dir():
+                raise ChangeError(
+                    f"{dest} is a folder of yours, and Rekha makes a link there. Fix: move what is in it to where the "
+                    f"link goes ({(target.parent / p.data.decode()).resolve().relative_to(repo).as_posix()}), then "
+                    "remove the folder, in a pull request of its own."
+                )
             raise ChangeError(f"{dest} is a file of yours, and Rekha would write its own there. Fix: move yours first.")
 
 
@@ -734,19 +740,32 @@ def all_or_nothing(repo: Path, change: Difference) -> Iterator[None]:
         *change.merged,
     }
     touched |= {line.rsplit(" (", 1)[0] for line in change.owned}
-    before = {p: (f.read_bytes(), f.stat().st_mode & 0o777) for p in present() if (f := repo / p).is_file()}
+
+    def there(path: str) -> tuple[bytes, int | None] | None:
+        file = repo / path
+        if file.is_symlink():
+            return content(file, LINK) or b"", None
+        return (file.read_bytes(), file.stat().st_mode & 0o777) if file.is_file() else None
+
+    before = {p: now for p in present() if (now := there(p))}
     listens = threading.current_thread() is threading.main_thread()
     was = signal.signal(signal.SIGTERM, stop) if listens else None  # what ends a command that took too long
     try:
         yield
     except BaseException as e:
         for path in present():
-            file = repo / path
-            if path not in before and file.is_file():
+            file, now, then = repo / path, there(path), before.get(path)
+            if then is None and now:
                 file.unlink()
                 prune_empty_parents(repo, path)
-            elif path in before and (not file.is_file() or file.read_bytes() != before[path][0]):
-                atomic_write_bytes(file, before[path][0], mode=before[path][1])
+            elif then and then != now:
+                data, mode = then
+                if now:
+                    file.unlink()
+                if mode is None:
+                    write_link(file, data.decode("utf-8"))
+                else:
+                    atomic_write_bytes(file, data, mode=mode)
         if (repo / unpack.ARCHIVE).is_file():
             unpack.unpack(repo)
         if isinstance(e, (OSError, ValueError, LookupError, SystemExit)):

@@ -64,7 +64,7 @@ It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.ch
   "schema_version": 1,
   "rekha_version": "0.1.0",
   "pack": "django-react",
-  "adapters": ["claude"],
+  "adapters": ["claude", "codex", "cursor", "gemini"],
   "answers": {
     "A0": "Corner Shop Orders",
     "A1": "An ordering tool for small shops: owners take orders, staff pack them.",
@@ -105,6 +105,7 @@ It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.ch
 {
   "schema_version": 1,
   "files": {
+    ".agents/skills": { "kind": "owned", "mode": "link", "sha256": "…" },
     "Makefile":  { "kind": "owned",  "mode": "644", "sha256": "…" },
     "AGENTS.md": { "kind": "seeded", "mode": "644", "sha256": "…" },
     ".claude/skills/impeccable/SKILL.md":
@@ -115,7 +116,7 @@ It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.ch
 }
 ```
 
-**Owned:** Rekha regenerates it; a team edit needs a decision. **Seeded:** the team's after `init`: a render never touches one, and `rekha change` and `rekha upgrade` only lines still as Rekha wrote them; its hash is of what Rekha wrote last. **Vendored:** an outside skill at a pinned commit (section 09). `profile_sha256` is the profile's hash without the nevers, the activated rows and the module seed; `render-fresh` compares it. `rekha_version` is the Rekha that wrote the files; a manifest without it is from 0.1.0.
+**Owned:** Rekha regenerates it; a team edit needs a decision. **Seeded:** the team's after `init`: a render never touches one, and `rekha change` and `rekha upgrade` only lines still as Rekha wrote them; its hash is of what Rekha wrote last. **Vendored:** an outside skill at a pinned commit (section 09). **Mode `link`** is a symbolic link, and its hash is of where it points; a plain file with that text, which git writes where links are off, counts as the same. `profile_sha256` is the profile's hash without the nevers, the activated rows and the module seed; `render-fresh` compares it. `rekha_version` is the Rekha that wrote the files; a manifest without it is from 0.1.0.
 
 ## `.rekha/tools.pyz`: Rekha's tools
 

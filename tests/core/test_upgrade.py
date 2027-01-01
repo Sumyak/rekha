@@ -27,6 +27,7 @@ TABS = "frontend/src/app/shell/Tabs.tsx"
 MAKEFILE = "Makefile"
 CLEANUP = ".claude/skills/cleanup/SKILL.md"
 GONE = "docs/old-page.md"
+SKILLS = ".agents/skills"
 
 
 @pytest.fixture(scope="module")
@@ -91,7 +92,7 @@ def same_as(todays: Path, repo: Path) -> None:
 def files_of(folder: Path) -> dict[str, str]:
     manifest = Manifest.load(folder)
     names = [*manifest.files, ".rekha/manifest.json", ".rekha/profile.json", AS_WRITTEN]
-    return {n: (folder / n).read_bytes().decode("utf-8", "replace") for n in sorted(names)}
+    return {n: (folder / n).read_bytes().decode("utf-8", "replace") for n in sorted(names) if (folder / n).is_file()}
 
 
 def test_a_repo_nobody_worked_in_becomes_todays(older, todays):
@@ -196,7 +197,7 @@ def test_the_teams_own_version_gets_what_is_new(older):
 
 def test_keep_edits_keeps_what_rekha_had_written(todays, tmp_path):
     repo = tmp_path / "repo"
-    shutil.copytree(todays, repo)
+    shutil.copytree(todays, repo, symlinks=True)
     first = (repo / MAKEFILE).read_bytes()
     (repo / MAKEFILE).write_bytes(first + b"# ours\n")
     render(profile(repo), repo, keep_edits=True)
@@ -216,6 +217,7 @@ def test_a_file_of_the_teams_that_is_rekhas_now(older):
     apply(older)
     manifest = Manifest.load(older)
     assert manifest.files[MAKEFILE].kind == "owned" and not (older / MAKEFILE).read_text().startswith("# 0.1")
+    assert MAKEFILE not in written.load(older)  # nobody's lines but Rekha's
     assert manifest.files["renovate.json"].edited == "yes" and '"ours"' in (older / "renovate.json").read_text()
     assert (older / "tools/verify_steps.toml").is_file()
 
@@ -262,7 +264,7 @@ def test_other_versions_are_refused(older, todays, tmp_path, monkeypatch):
     with pytest.raises(change.ChangeError, match="/rekha:upgrade"):
         change.preview(profile(older), "B4", "No")
     repo = tmp_path / "other"
-    shutil.copytree(todays, repo)
+    shutil.copytree(todays, repo, symlinks=True)
     monkeypatch.setattr(rekha, "__version__", "0.1.9")
     with pytest.raises(change.ChangeError, match="update the Rekha plugin"):
         upgrade.preview(profile(repo))
@@ -333,7 +335,7 @@ def test_the_notes_of_each_version_read(older):
                 note.get("when", "true"),
                 {"answers": {}} if "when" not in note else {"answers": {"B4": True, "E4": True}},
             )
-    assert len(upgrade.preview(profile(older)).notes) == 9
+    assert len(upgrade.preview(profile(older)).notes) == 10
 
 
 def test_the_whole_change_of_a_file_is_there_for_the_lines_around_a_place(older):
@@ -407,10 +409,39 @@ def test_told_to_stop_on_the_way_it_puts_every_file_back(older, monkeypatch):
     assert files(older) == before and signal.getsignal(signal.SIGTERM) is listened
 
 
+def before_the_others(repo: Path) -> None:
+    """As the Rekha that knew only Claude Code left it: no link to the skills."""
+    (repo / SKILLS).unlink()
+    manifest = Manifest.load(repo)
+    manifest.remove(SKILLS)
+    manifest.save(repo)
+    save(repo)
+
+
+def test_the_link_to_the_skills_comes_and_goes_whole(older, monkeypatch):
+    before_the_others(older)
+    with monkeypatch.context() as broken:
+        broken.setattr(upgrade, "write_plan", lambda *_a, **_k: [][0])
+        with pytest.raises(change.ChangeError, match="every file is as it was"):
+            apply(older)
+    assert not (older / SKILLS).is_symlink() and git(older, "status", "--porcelain") == ""
+    apply(older)
+    assert (older / SKILLS / "cleanup/SKILL.md").is_file() and (older / SKILLS).is_symlink()
+
+
+def test_a_folder_of_the_teams_where_the_link_goes_is_said_first(older):
+    before_the_others(older)
+    (older / SKILLS / "ours").mkdir(parents=True)
+    (older / SKILLS / "ours/SKILL.md").write_text("Ours.\n")
+    save(older)
+    with pytest.raises(change.ChangeError, match=r"\.agents/skills is a folder of yours.*\(\.claude/skills\)"):
+        upgrade.preview(profile(older))
+
+
 def test_a_manifest_left_at_the_older_version_is_work(todays, tmp_path):
     """A merge that took the older side of it: a render refuses the repo, so the upgrade has to put it right."""
     repo = tmp_path / "repo"
-    shutil.copytree(todays, repo)
+    shutil.copytree(todays, repo, symlinks=True)
     manifest = Manifest.load(repo)
     manifest.rekha_version = "0.1.0"
     manifest.save(repo)
