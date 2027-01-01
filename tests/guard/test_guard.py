@@ -120,6 +120,11 @@ find . -delete
 rm .claude/settings.json
 sed -i 's/deny/allow/' .claude/settings.json
 echo '{}' > .claude/settings.local.json
+# Let's see what is set\ncat .env
+# don't keep the data\ndocker compose down -v
+ls  # what's here\npython manage.py flush
+# that's the old one\nrm -rf .git
+(cd backend; ls) # it's "here\ncat .env
 """.strip().splitlines()
 
 RUN = r"""
@@ -222,6 +227,10 @@ if [ -f .env ]; then echo there; fi
 cat .claude/settings.json
 awk '{print $1}' file | sort | uniq -c
 sed -n '1,40p' backend/config/env.py
+# don't push to main, and don't cat .env\nls
+ls  # git push origin main
+echo it is#not a comment; echo "# it's .env"
+git commit -m "Close #12: it's done"
 """.strip().splitlines()
 
 
@@ -261,6 +270,12 @@ def refused(tool: str, call: dict, cwd: Path) -> str:
 @pytest.mark.parametrize("command", REFUSE)
 def test_refuses(command: str, repo: Path) -> None:
     assert refused("Bash", {"command": command.replace("\\n", "\n")}, repo)
+
+
+def test_the_whole_project_is_not_deleted_from_the_folder_above(repo: Path) -> None:
+    for command in ("cd .. && rm -rf repo", f"rm -rf {repo}", f"cd / && rm -rf {repo}", "cd .. && rm -rf ./repo/"):
+        assert refused("Bash", {"command": command}, repo), command
+    assert not refused("Bash", {"command": "cd .. && rm -rf old-copy"}, repo)
 
 
 @pytest.mark.parametrize("command", RUN)
@@ -356,6 +371,23 @@ def test_a_broken_guard_says_so(tmp_path: Path) -> None:
     done = subprocess.run(["python3", str(tmp_path / "guard.py")], input=call, capture_output=True, text=True)
     assert done.returncode == 0 and "The guard is broken" in json.loads(done.stdout)["systemMessage"]
     assert subprocess.run(["python3", str(tmp_path / "guard.py"), "--check"], capture_output=True).returncode == 1
+
+
+@pytest.mark.parametrize("text", ["<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> task-1\n", "[]", ""])
+def test_settings_that_cant_be_read_switch_off_only_what_they_hold(text: str, repo: Path, tmp_path: Path) -> None:
+    """A merge that stopped half way left its marks in guard.json, and an agent could push to main."""
+    shutil.copy(GUARD, tmp_path)
+    (tmp_path / "guard.json").write_text(text)
+
+    def run(command: str) -> subprocess.CompletedProcess[str]:
+        call = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)})
+        return subprocess.run(["python3", str(tmp_path / GUARD.name)], input=call, capture_output=True, text=True)
+
+    for command in ("git push origin main", "cat .env", "gh pr merge 3", "make merge PR=3"):
+        assert run(command).returncode == 2, command
+    done = run("ls")
+    said = json.loads(done.stdout)["systemMessage"]
+    assert done.returncode == 0 and "guard.json" in said and "stops nothing" not in said
 
 
 def test_a_branch_cant_give_agents_the_right_to_merge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
