@@ -389,7 +389,7 @@ def _layers(root: Path, pack: Pack, adapters: list[str]) -> dict[str, Layer]:
             raise RenderError(
                 f"There's no adapter `{name}` in {root / 'adapters'}. Fix: use an adapter that exists there."
             )
-        layers[f"adapter {name}"] = _layer(f"adapter {name}", path)
+        layers[f"adapter {name}"] = _layer(f"adapter {name}", path, tuple(folders.items()))
     return layers
 
 

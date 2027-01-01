@@ -1,0 +1,35 @@
+{#- How the skills an adapter writes name this stack's things: `{% import "pack/words.j2" as stack %}`. Every pack with
+the scaffolds has one, with the same names. -#}
+{% set ext = "py" %}
+{% set module = "a Django app with its own tables and one public api.py" %}
+{% set migration = "a Django migration" %}
+{% set migration_tests = "the `before_migration` fixture, `backend/conftest.py`" %}
+{% set seed = "backend/seed.py" %}
+{% set transaction = "`transaction.atomic` block" %}
+{% set search = "`filters: Query[OrderFilters]`" %}
+{% set ai_scripted = "`with ai.scripted(...)`" %}
+{% set gave_up_test = "`monkeypatch` the step it calls so that it fails, then `run_job(\"later:<name>\")` once for each try, with the clock two hours on each time (`time_machine`). A person's retry in a test: `call_command(\"later_actions\", retry=<its id>)`, then `run_job` again" %}
+{% macro scoped_traps() -%}
+- A key from a scoped model to a table every organisation shares (users, the organisation itself) is hidden: `related_name="+"`.
+- An upsert names `organisation` in `unique_fields`.
+- Finish the work inside `scoped(org)` and never `yield` there.
+- Fixtures and `loaddata` need `unscoped("why")`.
+- Deleting a user or an organisation needs a scope.
+{%- endmacro %}
+{% macro later_ai() -%}
+```python
+def sort_gave_up(*, key: str, error: str, message_id: int) -> None:
+    ...  # no more tries come (a dead worker, a bug): a person sorts it, if the message still waits
+
+@later("orders.sort_message.sort", tries=4, outside=True, gave_up=sort_gave_up)
+def sort(*, key: str, message_id: int) -> None:
+    message = Message.objects.get(pk=message_id)
+    result = ai.run("sort_message", message.text, about=message)
+    if isinstance(result, ai.Fallback):
+        if result.reason == ai.Reason.IN_PROGRESS:
+            raise NotSent("in_progress")  # another worker is asking the same: try again later
+        ...  # a person sorts it: save that
+    else:
+        ...  # save the proposal, with result.run_id, only if the message still waits for it
+```
+{%- endmacro %}

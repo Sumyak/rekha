@@ -110,6 +110,7 @@ class Change:
     rules_gone: list[str]
     rules_changed: list[str]
     owned: list[str]
+    has_api: bool  # the stack makes files from its API (`make api`)
     merged: dict[str, bytes] = field(default_factory=dict)  # the team's files whose untouched lines change
     created: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)  # written for the old answer, and never touched since
@@ -320,6 +321,7 @@ def preview(profile_path: Path, qid: str, value: str, rekha_root: Path | None = 
         rules_gone=[f"{r}: {t[0]}" for r, t in rules[0].items() if r not in rules[1]],
         rules_changed=[r for r, t in rules[1].items() if r in rules[0] and t != rules[0][r]],
         owned=[],
+        has_api="api" in pack.commands,
     )
     for dest in sorted(old.keys() | new.keys()):
         was, will = old.get(dest), new.get(dest)
@@ -766,4 +768,5 @@ def next_steps(change: Change) -> str:
     lock = ["uv lock"] if "pyproject.toml" in change.merged else []
     hand = ["the changes by hand"] if change.by_hand else []
     new = ["the new migrations"] if change.kept_migrations else []
-    return ", ".join([*hand, *new, *(f"`{c}`" for c in [*lock, "make api", "make setup"])])
+    api = ["make api"] if change.has_api else []
+    return ", ".join([*hand, *new, *(f"`{c}`" for c in [*lock, *api, "make setup"])])

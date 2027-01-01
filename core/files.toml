@@ -145,6 +145,7 @@ mode = "755"
 src = "templates/tools/db_reset.py"
 dest = "tools/db_reset.py"
 kind = "owned"
+when = "flags.has_db"
 mode = "755"
 
 [[file]]

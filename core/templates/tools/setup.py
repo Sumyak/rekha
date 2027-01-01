@@ -480,7 +480,7 @@ def main(argv: list[str] | None = None) -> int:
     except SetupError as e:
         print(str(e), file=sys.stderr)
         return 1
-    print("setup: done. Next: `make dev`.")
+    print(f"setup: done. Next: `make {"dev" if stack.STACK["run"].get("serve") else "verify"}`.")
     if (ROOT / ".claude" / "settings.json").exists():
         print(CLOUD if worktree_env.in_cloud() else TRUST)
     return 0

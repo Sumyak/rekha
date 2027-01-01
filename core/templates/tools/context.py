@@ -53,10 +53,6 @@ DONE_PLANS = "docs/plans/done"
 HANDOFFS = "docs/handoffs"
 LOGS = ".rekha/logs"
 BIG_CHANGE = 400  # changed lines, generated files left out: past this every check runs
-CI_LINE = (
-    "CI is configured to run `make verify` and `make e2e` in full, whatever this says. Whether it has run: "
-    "`make health`."
-)
 
 
 if str(TOOLS) not in sys.path:
@@ -65,6 +61,10 @@ import stack as where  # noqa: E402
 
 MODULES = where.MODULES
 SHARED = where.STACK["shared"]  # folders end in a slash, files don't
+CI_LINE = (
+    f"CI is configured to run `make verify`{' and `make e2e`' if 'frontend' in where.SIDES else ''} in full, whatever "
+    "this says. Whether it has run: `make health`."
+)
 
 
 def _load(name: str) -> ModuleType:

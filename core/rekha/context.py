@@ -32,6 +32,7 @@ CONTEXT_KEYS = (
     "images",
     "layout",
     "capabilities",
+    "commands",
 )
 # The overview's default: the capability id with `-` written as `_` (banned-api -> banned_api.toml).
 DEFAULT_CHECK_DEST = "tools/checks/{{ capability | replace('-', '_') }}.toml"
@@ -123,5 +124,6 @@ def build_context(profile: Profile, pack: Pack) -> dict[str, Any]:
         "top_nevers": rules_tool().top_nevers(rule_dicts),  # the owner's nevers first (plan 08 T3)
         "images": dict(pack.images),
         "layout": copy.deepcopy(pack.layout),
+        "commands": sorted(pack.commands),  # the `make` targets the pack has
         "capabilities": sorted(pack.capabilities),  # what the pack can check, whatever the profile's rules
     }
