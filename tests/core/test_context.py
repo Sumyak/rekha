@@ -437,7 +437,7 @@ def test_unknown_module_fails_with_the_valid_names(grown):
     assert done.returncode == 2 and "isn't a date" in done.stderr
 
 
-def test_runs_under_5_seconds_on_600_python_files(tmp_path):
+def test_runs_under_5_seconds_on_600_code_files(tmp_path):
     root = trees.grown(tmp_path / "big")
     files = {}
     for n in range(600):

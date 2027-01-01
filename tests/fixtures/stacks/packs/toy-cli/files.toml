@@ -1,0 +1,94 @@
+schema_version = 1
+
+[[file]]
+src = "templates/Makefile.j2"
+dest = "Makefile"
+kind = "owned"
+
+[[file]]
+src = "templates/.gitignore"
+dest = ".gitignore"
+kind = "seeded"
+
+[[file]]
+src = "templates/pyproject.toml.j2"
+dest = "pyproject.toml"
+kind = "seeded"
+
+[[file]]
+src = "templates/package.json.j2"
+dest = "package.json"
+kind = "seeded"
+
+[[file]]
+src = "templates/pnpm-workspace.yaml.j2"
+dest = "pnpm-workspace.yaml"
+kind = "owned"
+
+[[file]]
+src = "templates/eslint.config.js"
+dest = "eslint.config.js"
+kind = "owned"
+
+[[file]]
+src = "templates/renovate.json.j2"
+dest = "renovate.json"
+kind = "owned"
+
+[[file]]
+src = "templates/AGENTS.md.j2"
+dest = "AGENTS.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/docs/product.md.j2"
+dest = "docs/product.md"
+kind = "seeded"
+
+[[file]]
+src = "templates/src/main.js.j2"
+dest = "src/main.js"
+kind = "seeded"
+
+[[file]]
+src = "templates/src/version.js"
+dest = "src/version.js"
+kind = "seeded"
+
+[[file]]
+src = "templates/tests/rules/__init__.py"
+dest = "tests/rules/__init__.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/verify_steps.toml.j2"
+dest = "tools/verify_steps.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/context_stack.py"
+dest = "tools/context_stack.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/context_kinds.toml"
+dest = "tools/context_kinds.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/src/_module/index.js"
+dest = "src/{{ module }}/index.js"
+kind = "seeded"
+for_each = "MODS"
+
+[[file]]
+src = "templates/src/_module/logic.js"
+dest = "src/{{ module }}/logic.js"
+kind = "seeded"
+for_each = "MODS"
+
+[[file]]
+src = "templates/src/_module/logic.test.js"
+dest = "src/{{ module }}/logic.test.js"
+kind = "seeded"
+for_each = "MODS"

@@ -1,0 +1,50 @@
+{#- tools/checks/banned_api.toml: one [[instance]] per banned pattern (section 05). Owned. -#}
+{% macro instance(rule, side, pattern, message, fix, kind=none, only_in=[], allowed=[], example=none, profile=none) %}
+
+[[instance]]
+rule = {{ rule | toml_str }}
+side = "{{ side }}"
+{% if kind %}
+kind = "{{ kind }}"
+{% endif %}
+pattern = {{ pattern | toml_str }}
+{% if only_in %}
+only_in = {{ only_in | tojson }}
+{% endif %}
+{% if allowed %}
+allowed = {{ allowed | tojson }}
+{% endif %}
+{% if example is not none %}
+example = {{ example | toml_str }}
+{% endif %}
+{% if profile is not none %}
+profile = {{ profile | toml_str }}
+{% endif %}
+message = {{ message | toml_str }}
+fix = {{ fix | toml_str }}
+{% endmacro %}
+# The banned-api rules. Written by Rekha from .rekha/profile.json; tools/checks/banned_api.py says what each key means.
+{% for item in instances %}
+{% set id = item.rule.id %}
+{% if id == "R-CLOCK" %}
+{{ instance(id, "src", "Date.now", "`Date.now()` reads the clock in logic.js", "pass the time in as an argument", only_in=["src/**/logic.js"])-}}
+{% elif id == "R-ENV" %}
+{{ instance(id, "src", "process.env", "`process.env` read outside src/main.js", "read it in src/main.js and pass it on", allowed=["src/main.js"])-}}
+{% elif id == "R-TODO" %}
+{{ instance(id, "src", "TODO|FIXME|XXX", "a TODO without a task id or a date", "write it as TODO(ABC-12): ... or do it now", kind="todo")-}}
+{% elif id == "R-STAGE" %}
+{{ instance(id, "src", "Identifier[name=/^FEATURE_/]", "a feature switch (FEATURE_*)", "ship the change switched on", kind="selector", example="export const FEATURE_PLANTED = true;")-}}
+{% elif id == "R-PURE" %}
+{{ instance(id, "src", "process", "`process` used in logic.js, which must stay pure", "pass in what it needs", only_in=["src/**/logic.js"])-}}
+{% elif item.rule.source == "never" %}
+{#- One entry per side (tools/rules.py says which). An address is looked for on both, so the side with no allowed
+    place of its own names the other's. #}
+{% set entries = item.params | banned_entries(layout) %}
+{% set places = entries | map(attribute="allowed") | sum(start=[]) %}
+{% for entry in entries %}
+{% set to = entry.allowed or places %}
+{% set where = " outside " ~ (to | join(", ")) if to else "" %}
+{{ instance(id, entry.side, entry.pattern, "`" ~ entry.pattern ~ "` used" ~ where, "the owner's rule: " ~ (item.rule.text | one_line | sentence) ~ " Move this" ~ (" into " ~ (to | join(" or ")) if to else " out") ~ ", or ask the owner to change the rule", allowed=entry.allowed, profile=item.rule.fingerprint)-}}
+{% endfor %}
+{% endif %}
+{% endfor %}

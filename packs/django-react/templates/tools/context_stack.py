@@ -616,7 +616,7 @@ def public_api(root: Path, module: str) -> list[dict[str, object]]:
     return out
 
 
-def python_files(root: Path) -> list[Path]:
+def code_files(root: Path) -> list[Path]:
     """Every Python file under backend/, migrations and caches aside."""
     folder = Path(root) / BACKEND
     if not folder.is_dir():
@@ -651,7 +651,7 @@ def links_to(root: Path, module: str, files: list[Path] | None = None) -> list[L
     api = f"modules.{module}.api"
     own = (root / MODULES / module).resolve()
     found: set[Link] = set()
-    for path in files if files is not None else python_files(root):
+    for path in files if files is not None else code_files(root):
         if _inside(path, own):
             continue
         tree = _parse(path)
@@ -736,7 +736,7 @@ def importers_of(root: Path, dotted: str, files: list[Path] | None = None) -> li
     root = Path(root)
     found = [
         Link("", path.relative_to(root).as_posix(), line, sure)
-        for path in (files if files is not None else python_files(root))
+        for path in (files if files is not None else code_files(root))
         for line, sure in _named_in(root, path).get(dotted, ())
     ]
     return sorted(found, key=lambda link: (link.path, link.line, not link.sure))

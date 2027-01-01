@@ -142,11 +142,11 @@ class Repo:
         return self._get("decisions", read)
 
     @property
-    def python_files(self) -> list[Path]:
-        return self._get("python_files", lambda: self.stack.python_files(self.root))
+    def code_files(self) -> list[Path]:
+        return self._get("code_files", lambda: self.stack.code_files(self.root))
 
     def links(self, module: str) -> list[Any]:
-        return self._get(f"links:{module}", lambda: self.stack.links_to(self.root, module, self.python_files))
+        return self._get(f"links:{module}", lambda: self.stack.links_to(self.root, module, self.code_files))
 
     def ways(self, module: str) -> list[Any]:
         return self._get(f"ways:{module}", lambda: self.stack.other_ways(self.root, module))
@@ -1019,7 +1019,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             if repo.stack.is_code(path) and not (root / path).exists():
                 users = [
                     u
-                    for u in repo.stack.importers_of(root, repo.stack.dotted(path), repo.python_files)
+                    for u in repo.stack.importers_of(root, repo.stack.dotted(path), repo.code_files)
                     if u.path != c.path
                 ]
                 if users:
@@ -1028,7 +1028,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             continue
         users = [
             u
-            for u in repo.stack.importers_of(root, repo.stack.dotted(c.path), repo.python_files)
+            for u in repo.stack.importers_of(root, repo.stack.dotted(c.path), repo.code_files)
             if u.path != c.path and "/tests/" not in u.path
         ]
         if users:
@@ -1086,7 +1086,7 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
     for c in listed:
         if c.status == "D" or not repo.stack.is_code(c.path) or "/tests/" in c.path:
             continue
-        for user in repo.stack.importers_of(root, repo.stack.dotted(c.path), repo.python_files):
+        for user in repo.stack.importers_of(root, repo.stack.dotted(c.path), repo.code_files):
             if _is_test(user.path):
                 rows.append(f"  {user.path} (imports {c.path})")
     for module in touched:
