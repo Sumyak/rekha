@@ -1,0 +1,8 @@
+# What this version changes for a person whose repo an older Rekha set up (core/upgrades/0.2.0.toml says how it is read).
+schema_version = 1
+
+[[change]]
+says = "`make verify` takes about a third of the time: its steps run side by side."
+
+[[change]]
+says = "`make e2e SCREENS=orders,order` runs the browser tests of only those screens, in a minute instead of all of them."

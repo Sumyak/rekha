@@ -65,7 +65,7 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 | For | Targets |
 |---|---|
 | Running it | `setup`, `dev`, `worker` *(if E4)*, `db-reset` |
-| Checking | `verify-fast`, `verify`, `e2e`, `verify-full`, and their parts `lint`, `typecheck`, `test` (`ONLY=` for the tests of what you touch); `fix`; `api`; `health` |
+| Checking | `verify-fast`, `verify`, `e2e`, `verify-full`, and their parts `lint`, `typecheck`, `test` (`ONLY=` for the tests of what you touch, and `SCREENS=` with `e2e`); `fix`; `api`; `health` |
 | Finding out | `context`, `screens`, `rules`, `cleanup` |
 | Creating | `new-module`, `new-feature`, `new-screen` *(`UNDER=` for the page of one thing, `AT=` for an address of its own)*, `new-adapter`, `new-migration`, `new-workflow`, `new-job` *(if E4; `CRON=` for one at set times, in the product's time zone)*, `new-ai-job` *(if B4; `NEXT=1` for a job's next version)* |
 | Recording | `decision`, `plan`, `plan-clarify`, `plan-resume`, `plan-done`, `rule-activate` |

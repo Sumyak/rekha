@@ -19,6 +19,7 @@
 #   db       the step needs the database running
 #   alone    two runs at once in one folder take turns at this step (it uses the folder's own servers and ports)
 #   long     a quick step that takes longest: it starts before the others
+#   last     a folder of tests that run after the others, also when `make e2e ONLY=` names some of both
 #   shard    in `make verify` and above, split the test files over parallel shards, each with its own database
 #   ok_codes exit codes that count as a pass (pytest exits 5 when nothing was collected)
 
@@ -206,6 +207,7 @@ id = "e2e"
 group = "e2e"
 run = ["pnpm", "exec", "playwright", "test"]
 tests = ["frontend/e2e/"]
+last = "frontend/e2e/rules/"
 runner = "playwright"
 levels = ["full"]
 paths = ["backend/**", "frontend/**"]

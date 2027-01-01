@@ -46,7 +46,7 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 - Cleanup: dead code, unused packages, old TODOs, a weekly cleanup agent (section 10, built in R123).
 - Checks on flows across modules, beyond the scaffold's refusals and the generated tests; a look-up at the provider after an unknown outcome, instead of a person.
 - The production reader (R064): production reads are off in v0 (R057).
-- An app that grows: the same trial after 10, 50 and 100 features.
+- An app that grows: the same trial at 22 and at 100 features (done, R130, `docs/research/growth.md`).
 
 ## v1: open to everyone
 

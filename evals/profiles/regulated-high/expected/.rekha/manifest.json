@@ -632,12 +632,12 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "b24cf33f28c9a7085154c6b77739ed53f62d83af06407a9734bde48218fdb8a6"
+      "sha256": "5891ff2f72c39f58dcb2d51b81d89be75c20a2720cb0a1e55914eb70b76bc036"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "0f43521e4c443f62f0ca8cf9677380ec5b79012888bfed0635b0f6b95f78f2de"
+      "sha256": "4b634bd8dcb303b8434fa91bc3d3a05fd1ec5a9f7df0f44681e3cfc3ee5d1c8f"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -1802,7 +1802,7 @@
     "frontend/e2e/global-setup.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "e85d179c6c114e2bf51fe32840cffd3b19683c5914e0805ed4341349b4a2de1f"
+      "sha256": "b3e5c35f34d8eae4f3f27ef600a8ecf1cd0a87fe4ccb5e9dc65fb302bfb79044"
     },
     "frontend/e2e/rules/__snapshots__/menu.customer.aria.yml": {
       "kind": "seeded",
@@ -2342,10 +2342,10 @@
     "tools/verify_steps.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "46e39c4aca464fa9b91e6c3759f25adcdfe13a7c32a464d20ce31428b5f87fd3"
+      "sha256": "21682f355c779e9d6478a4b40abb64798eb76b13bc75ba9d67ea21a8da92d464"
     }
   },
   "profile_sha256": "febaf3f32f07ca82134fc52a08294629cf25f4719f00d91f5a33ceb8cc1ef183",
-  "rekha_version": "0.3.2",
+  "rekha_version": "0.3.3",
   "schema_version": 1
 }
