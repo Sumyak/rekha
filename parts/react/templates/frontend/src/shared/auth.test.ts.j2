@@ -1,10 +1,10 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import { server } from "../test/msw";
+import { server, SIGN_IN } from "../test/msw";
 import { AuthError, csrfToken, session, signIn, signOut } from "./auth";
 
-const LOGIN = "*{{ layout.sign_in }}/auth/login";
+const LOGIN = `${SIGN_IN}/auth/login`;
 
 function setCookie(value: string) {
   document.cookie = `csrftoken=${value}; path=/`;
@@ -27,7 +27,7 @@ describe("signIn", () => {
   it("gets the first CSRF cookie from the config endpoint when there is none", async () => {
     const order: string[] = [];
     server.use(
-      http.get("*{{ layout.sign_in }}/config", () => {
+      http.get(`${SIGN_IN}/config`, () => {
         order.push("config");
         setCookie("fresh");
         return HttpResponse.json({ status: 200 });
@@ -121,7 +121,7 @@ describe("signOut and session", () => {
   it("signOut counts allauth's 401 as done", async () => {
     setCookie("t");
     server.use(
-      http.delete("*{{ layout.sign_in }}/auth/session", () =>
+      http.delete(`${SIGN_IN}/auth/session`, () =>
         HttpResponse.json({ status: 401 }, { status: 401 }),
       ),
     );
@@ -130,9 +130,7 @@ describe("signOut and session", () => {
 
   it("session says whether anyone is signed in", async () => {
     await expect(session()).resolves.toEqual({ isAuthenticated: false });
-    server.use(
-      http.get("*{{ layout.sign_in }}/auth/session", () => HttpResponse.json({ status: 200 })),
-    );
+    server.use(http.get(`${SIGN_IN}/auth/session`, () => HttpResponse.json({ status: 200 })));
     await expect(session()).resolves.toEqual({ isAuthenticated: true });
   });
 });

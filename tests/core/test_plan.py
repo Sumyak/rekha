@@ -917,6 +917,19 @@ def test_the_evidence_runner_must_agree_with_itself(root):
     assert "Failed: A1 (test_customer_cancels_a_paid_order: failed)" in out
 
 
+def test_resume_believes_a_test_named_by_its_words(git_repo):
+    """A Vitest or Playwright test's name has spaces in it, and its result line is read whole."""
+    r = git_repo
+    a1 = "frontend/src/features/orders/logic.test.ts::an order > stays open until it ships"
+    write(r, {a1.partition("::")[0]: 'test("stays open until it ships", () => {});\n'})
+    write(r, {PLAN: plan_text(rows=[f"| A1 | Cancel | passing | test: {a1} |"])})
+    commit(r, "plan")
+    evidence(r, {a1: "passed"})
+    assert "Verified automatically: A1\n" in ok(tool(r, "resume", "cancel-order"))
+    evidence(r, {a1: "failed"})
+    assert "Failed: A1 (an order > stays open until it ships: failed)" in failed(tool(r, "resume", "cancel-order"))
+
+
 def test_a_purpose_point_is_never_demanded(tmp_path):
     """R070 3d: an unknown purpose is a clarify point only when it blocks choosing the module that owns the task.
     Every render writes `Purpose: unknown`, so demanding one on every first plan of a module would ask the owner

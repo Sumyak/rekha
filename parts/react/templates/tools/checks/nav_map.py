@@ -1000,7 +1000,7 @@ def check_api(instance: dict[str, Any], root: Path, universe: list[str], scoped:
         if not server_roles.is_code(rel) or (scoped is not None and rel not in scoped):
             continue
         text = (root / rel).read_text(encoding="utf-8", errors="replace")
-        hits = server_roles.hits(instance, rel, text, ids, opened)
+        hits = server_roles.hits(instance, rel, text, ids, opened, root)
         for line, what, fix in hits:
             found.append(Violation(instance["rule"], rel, line, f"{instance['message']}: {what}", fix))
     return found

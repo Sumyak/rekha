@@ -496,9 +496,22 @@ MODEL_TARGETS = ("immutable-record", "scoped-data")
 MODULES = stack.MODULES
 
 
+def _context_stack() -> Any:
+    """tools/context_stack.py, what the pack knows of its own stack; None where there is none."""
+    try:
+        return importlib.import_module("context_stack")
+    except ModuleNotFoundError as e:
+        if e.name != "context_stack":
+            raise
+        return None
+
+
 def model_at(label: str, root: Path = ROOT) -> tuple[str, int] | None:
     """Where `module.Model` is defined, (path, line): the first class of that name at the top of a file of its
-    module, tests and migrations aside. None when it isn't written yet."""
+    module, tests and migrations aside, unless the stack has its own way to find one (`model_at` in
+    tools/context_stack.py). None when it isn't written yet."""
+    if (own := getattr(_context_stack(), "model_at", None)) is not None:
+        return own(label, root)
     app, _, name = label.partition(".")
     folder = root / MODULES / app
     if not name or not folder.is_dir():

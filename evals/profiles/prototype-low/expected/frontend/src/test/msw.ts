@@ -5,6 +5,9 @@ import { setupServer } from "msw/node";
 
 import type { Role } from "../shared/roles";
 
+/** Where the server's sign-in is. */
+export const SIGN_IN = "*/_allauth/browser/v1";
+
 export const meResponse = (role: Role, screens: string[] = []) => ({ id: 1, role, screens });
 
 export const handlers = [
@@ -12,15 +15,13 @@ export const handlers = [
   http.get("*/api/accounts/me", () =>
     HttpResponse.json({ detail: "Sign in first." }, { status: 401 }),
   ),
-  http.get("*/_allauth/browser/v1/config", () =>
+  http.get(`${SIGN_IN}/config`, () =>
     HttpResponse.json(
       { status: 200, data: {} },
       { headers: { "Set-Cookie": "csrftoken=first-token; Path=/" } },
     ),
   ),
-  http.get("*/_allauth/browser/v1/auth/session", () =>
-    HttpResponse.json({ status: 401 }, { status: 401 }),
-  ),
+  http.get(`${SIGN_IN}/auth/session`, () => HttpResponse.json({ status: 401 }, { status: 401 })),
 ];
 
 export const server = setupServer(...handlers);

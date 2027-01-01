@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """make new-ai-job NAME=summarise_order [NEXT=1]: a new AI job, or an existing one's next version.
 
-Writes, in backend/modules/ai/: prompts/<name>/v1.md, answers/<name>_v1.py (the shape of the answer) and
-eval_cases/<name>.json. With NEXT=1: the next version's prompt and answer shape, as copies of the last
+Writes, in the AI module: prompts/<name>/v1.md, answers/<name>_v1 (the shape of the answer, in the stack's own
+language) and eval_cases/<name>.json. With NEXT=1: the next version's prompt and answer shape, as copies of the last
 version's, since a version that was evaluated is never edited. Neither is live: `live.toml` says what is.
 
 Written by Rekha; standard library only.
@@ -15,9 +15,10 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from scaffold_common import (  # noqa: E402
+from scaffold_common import (  # noqa: E402  # pyright: ignore[reportMissingImports]
     MODULES,
     ROOT,
+    SHAPES,
     ScaffoldError,
     check_free,
     check_name,
@@ -41,13 +42,18 @@ def create(root: Path, name: str, following: bool = False) -> list[Path]:
     tokens = {"NAME": name, "TITLE": title(name), "V": "1"}
     return [
         write_new(root, prompt, fill(shape_text("ai_job", "prompt.md"), tokens)),
-        write_new(root, answer, fill(shape_text("ai_job", "answer.py"), tokens)),
+        write_new(root, answer, fill(shape_text("ai_job", answer_file()), tokens)),
         write_new(root, cases, fill(shape_text("ai_job", "eval_cases.json"), tokens)),
     ]
 
 
+def answer_file() -> str:
+    """The stack's own shape of an answer: answer.py or answer.ts."""
+    return next(p.stem for p in (SHAPES / "ai_job").glob("answer.*.tmpl"))
+
+
 def _files(ai: Path, name: str, version: int) -> tuple[Path, Path]:
-    return ai / "prompts" / name / f"v{version}.md", ai / "answers" / f"{name}_v{version}.py"
+    return ai / "prompts" / name / f"v{version}.md", ai / "answers" / f"{name}_v{version}{Path(answer_file()).suffix}"
 
 
 def _next_version(root: Path, ai: Path, name: str) -> list[Path]:

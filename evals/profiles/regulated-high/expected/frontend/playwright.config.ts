@@ -52,9 +52,11 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command:
-        "uv run python -m config.browser_database && " +
+      command: [
+        // An empty database of its own, then the API.
+        "uv run python -m config.browser_database",
         `${whileThisRuns} uv run python manage.py runserver 127.0.0.1:${webPort} --noreload`,
+      ].join(" && "),
       cwd: "../backend",
       url: `http://127.0.0.1:${webPort}/api/health`,
       env,

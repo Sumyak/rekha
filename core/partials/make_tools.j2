@@ -81,7 +81,7 @@ new-adapter:
 {% if "new-migration" in commands %}
 new-migration:
 	$(call need,MODULE,make new-migration MODULE=orders)
-	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)$(if $(ANSWER), --answer "$(ANSWER)")
+	@$(TOOL) tools/scaffold/new_migration.py "$(MODULE)"$(if $(DRY), --dry-run)$(if $(ANSWER), --answer "$(ANSWER)"){% if own_migrations is defined %}$(if $(EMPTY), --empty){% endif %}
 
 {% endif %}
 {% if flags.has_jobs and "new-job" in commands %}

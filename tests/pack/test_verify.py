@@ -338,3 +338,19 @@ def test_resume_lists_a_passing_item_whose_test_now_fails_and_exits_1(rendered, 
         assert "Verified automatically: none" in done.stdout
     finally:
         compose_down(repo)
+
+
+def test_a_test_named_by_its_words_is_found_by_them_and_a_table_by_its_title(tmp_path):
+    """Vitest and Node write a name as the title comes out for each row: `late: 10 pm` of `late: %s`."""
+    verify = load_tool("tools/verify.py")
+    junit = tmp_path / "junit.xml"
+    junit.write_text(
+        '<testsuites><testsuite name="a.test.ts"><testcase name="orders &gt; late: 10 pm"/>'
+        '<testcase name="orders &gt; late: 9 pm"><failure/></testcase><testcase name="early: 8 am"/>'
+        '<testcase name="costs (1)"/><testcase name="off: 1"><skipped/></testcase></testsuite></testsuites>'
+    )
+    ids = [
+        f"a.test.ts::{t}" for t in ("late: %s", "orders > late: 10 pm", "early: $hour", "costs (1)", "off: %i", "%s?")
+    ]
+    found = verify._named_results(junit, ids)
+    assert list(found.values()) == ["failed", "passed", "passed", "passed", "not found", "not found"]

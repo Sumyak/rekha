@@ -372,9 +372,10 @@ def _for_eslint(instance: dict[str, Any], homes: list[str]) -> dict[str, Any]:
     return asked
 
 
-def _eslint(side: str, work: list[tuple[dict[str, Any], list[str]]], root: Path) -> list[Violation]:
-    """Every instance of a TypeScript side in one Node run of eslint_banned.mjs, which parses each file once."""
-    if not work:
+def ask_eslint(side: str, checks: list[dict[str, Any]], root: Path) -> list[tuple[int, str, int]]:
+    """(which check, path, line) for each use found in a TypeScript side, in one Node run of eslint_banned.mjs, which
+    parses each file once. A check is {"kind", "pattern", "files", "named"}: `named` is whose it is, for a message."""
+    if not checks:
         return []
     node = shutil.which("node")
     if node is None:
@@ -383,12 +384,11 @@ def _eslint(side: str, work: list[tuple[dict[str, Any], list[str]]], root: Path)
         )
     under = SIDES[side]["folder"] + "/"
     folder = root / under
-    homes = [p.removeprefix(under) for p in SIDES[side]["settings"]]
     request = {
         "folder": str(folder),
         "checks": [
-            {"id": n, **_for_eslint(i, homes), "files": [f.removeprefix(under) for f in files]}
-            for n, (i, files) in enumerate(work)
+            {"id": n, **check, "files": [f.removeprefix(under) for f in check["files"]]}
+            for n, check in enumerate(checks)
         ],
     }
     helper = Path(__file__).resolve().parent / "eslint_banned.mjs"
@@ -403,19 +403,32 @@ def _eslint(side: str, work: list[tuple[dict[str, Any], list[str]]], root: Path)
                 "checked. Fix: run `make setup`."
             )
         raise checklib.DataError(f"ESLint couldn't check the {side}: {done.stderr.strip()[-800:]}")
-    found: list[Violation] = []
+    found: list[tuple[int, str, int]] = []
     for item in json.loads(done.stdout):
         if "error" in item and "file" in item:
             raise checklib.DataError(
                 f"{under}{item['file']} can't be read ({item['error']}). Fix: correct it; `make lint` shows where."
             )
-        instance = work[item["id"]][0]
         if "error" in item:
+            check = checks[item["id"]]
             raise checklib.DataError(
-                f"{checklib.data_path(CAPABILITY)}: {instance['rule']}: the pattern {instance['pattern']!r} "
-                f"doesn't work ({item['error']}). Fix: correct it."
+                f"{check['named']}: the pattern {check['pattern']!r} doesn't work ({item['error']}). Fix: correct it."
             )
-        hit = violation(instance, f"{under}{item['file']}", item["line"])
+        found.append((item["id"], f"{under}{item['file']}", item["line"]))
+    return found
+
+
+def _eslint(side: str, work: list[tuple[dict[str, Any], list[str]]], root: Path) -> list[Violation]:
+    """Every instance of a TypeScript side."""
+    homes = [p.removeprefix(SIDES[side]["folder"] + "/") for p in SIDES[side]["settings"]]
+    checks = [
+        {**_for_eslint(i, homes), "files": files, "named": f"{checklib.data_path(CAPABILITY)}: {i['rule']}"}
+        for i, files in work
+    ]
+    found: list[Violation] = []
+    for n, path, line in ask_eslint(side, checks, root):
+        instance = work[n][0]
+        hit = violation(instance, path, line)
         if kind(instance) != "owner" or hit not in found:  # one line can break a never in two ways
             found.append(hit)
     return found

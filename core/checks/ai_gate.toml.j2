@@ -8,8 +8,8 @@
 
 [[instance]]
 rule = {{ item.rule.id | toml_str }}
-live = ["backend/modules/ai/live.toml", "backend/modules/ai/**/live.toml"]
+live = ["{{ layout.modules }}/ai/live.toml", "{{ layout.modules }}/ai/**/live.toml"]
 min_runs = 3
 message = "an AI prompt is live without a passing eval at its live settings"
-fix = "put the version and settings that should be live in backend/modules/ai/live.toml, then run `make ai-eval NAME=<job>`, which writes the record; an evaluated version is never edited (make new-ai-job NAME=<job> NEXT=1)"
+fix = "put the version and settings that should be live in {{ layout.modules }}/ai/live.toml, then run `make ai-eval NAME=<job>`, which writes the record; an evaluated version is never edited (make new-ai-job NAME=<job> NEXT=1)"
 {% endfor %}

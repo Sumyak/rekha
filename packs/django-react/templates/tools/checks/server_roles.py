@@ -41,7 +41,7 @@ def is_code(rel: str) -> bool:
 
 
 def hits(
-    instance: dict[str, Any], rel: str, text: str, screen_ids: set[str], opened: Container[str]
+    instance: dict[str, Any], rel: str, text: str, screen_ids: set[str], opened: Container[str], root: Path
 ) -> list[tuple[int, str, str]]:
     """(line, what, fix) for each way into the API in this file that the roles don't guard."""
     if rel.endswith("urls.py"):
