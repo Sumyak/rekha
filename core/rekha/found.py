@@ -81,6 +81,7 @@ class Found:
     unread_migrations: list[str]  # those whose language no reader knows: still never edited once on main
     pages: dict[str, int]  # agent instructions -> lines
     agent_settings: bool
+    agents: list[str]  # the programs besides Claude Code that have files here
     hooks: str | None  # husky, pre-commit, lefthook, simple-git-hooks or .githooks
     makefile: str | None
     targets: list[str]
@@ -349,6 +350,13 @@ OWN = (
 )  # fmt: skip
 
 
+PROGRAMS = {
+    "codex": (".codex", ".agents"),
+    "cursor": (".cursor", ".cursorrules"),
+    "gemini": (".gemini", "GEMINI.md"),
+}
+
+
 def _hooks(folder: Folder) -> str | None:
     package = json_of(folder, "package.json")
     keys = package if isinstance(package, dict) else {}
@@ -406,6 +414,7 @@ def look(root: Path) -> Found:
         unread_migrations=unread,
         pages={p: len((folder.text(p) or "").splitlines()) for p in PAGES if folder.has(p)},
         agent_settings=folder.has(".claude/settings.json"),
+        agents=[n for n, at in PROGRAMS.items() if any(folder.has(p) or folder.has_folder(p) for p in at)],
         hooks=_hooks(folder),
         makefile=makefile,
         targets=targets,

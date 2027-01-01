@@ -21,6 +21,8 @@ reserved_features = [
     "tests", "migrations", "api", "models", "adapters", "tasks", "admin", "apps", "views", "urls", "index", "sign_in",
     "route", "lazy", "loader", "component",
 ]
+# A role's home page is `/<role>/home`, and every address under `/api` is the server's (frontend/vite.config.ts).
+reserved_roles = ["api"]
 
 # Each make target -> the stack's own command. `make` runs these through the Makefile; the
 # Makefile is the one place a person, an agent and CI start from (section 04).

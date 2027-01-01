@@ -35,6 +35,7 @@ One level for the repo. Each needs the ones below it: a level is reached when no
 
 ## Listed, and never part of a level
 
+- **Other agent programs on this computer:** for Codex, Cursor, Gemini CLI and Antigravity, what the guard can't do there and how to trust it (section 06). Health can't see whether the person did.
 - **What is at stake has grown:** the code now holds people's data, health data or payments that no answer mentions. It is a proposal: names in code can mislead, and only the owner knows (section 03).
 - **What the owner should read:** decisions merged since they last looked, and what agents picked where the spec didn't say. `make health SEEN=1` in the owner's own terminal takes them off the list; the guard refuses it to agents.
 - **Copied helpers** (R117): a function that is written twice, whatever it and its variables are called, or a private one that two modules have under one name and nearly the same. A change to one doesn't reach the other.

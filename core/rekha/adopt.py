@@ -43,7 +43,14 @@ GUARD = ".claude/guard"
 CLAUDE_SETTINGS = ".claude/settings.json"
 WORKFLOW = ".github/workflows/rekha.yml"
 HERE = rekha.CORE / "adopt"
-GUARD_FROM = rekha.CORE.parent / "adapters/claude/templates/.claude/guard/guard.py"
+ADAPTERS = rekha.CORE.parent / "adapters"
+GUARD_FROM = ADAPTERS / "claude/templates/.claude/guard/guard.py"
+# The other programs the team uses, and the files that make each run the guard.
+OTHER_AGENTS = {
+    "codex": [".codex/hooks.json"],
+    "cursor": [".cursor/hooks.json"],
+    "gemini": [".gemini/settings.json", ".agents/hooks.json"],
+}
 # The checks a new repo has too, used here as they are.
 SHARED_FROM = (
     rekha.CORE / "templates/tools/checks",
@@ -62,7 +69,8 @@ MERGING = {
 STAGING = {
     "prototype": "Not in real use yet. What is built is on: no new switch, nothing off by default.",
     "pilot": "In use by real people. What is built is on when it ships: no new switch, nothing off by default.",
-    "production": "The product is live. New behaviour goes out behind a switch, with a plan for turning it on.",
+    "production": "The product is live. A new feature goes out switched off, the way the app switches things, with a "
+    "plan for turning it on. A repair needs no switch.",
 }
 
 
@@ -258,6 +266,7 @@ def _guard_settings(setup: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+MATCHER = "Bash|Monitor|monitor|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Delete|apply_patch|grep_files"
 CLAUDE_PART = {
     "permissions": {
         "deny": [f"Read({p})" for p in (".env", ".env.local", ".env.production", "~/.ssh/**", "~/.aws/**")]
@@ -265,7 +274,7 @@ CLAUDE_PART = {
     "hooks": {
         "PreToolUse": [
             {
-                "matcher": "Bash|Monitor|Read|Edit|Write|MultiEdit|NotebookEdit|Grep",
+                "matcher": MATCHER,
                 "hooks": [
                     {
                         "type": "command",
@@ -284,8 +293,12 @@ def _instructions(root: Path, setup: dict[str, Any]) -> list[File]:
     is a link to the other is written once. Claude Code reads CLAUDE.md, so that one leads to AGENTS.md."""
     block = _render("agents.md.j2", main=setup["main"], commands=setup["commands"])
     claudes = [p for p in ("CLAUDE.md", ".claude/CLAUDE.md") if (root / p).is_file()]
-    page = "AGENTS.md" if (root / "AGENTS.md").is_file() or not claudes else claudes[0]
+    others = bool(setup.get("agents"))  # they read AGENTS.md, and not what a page brings in with an @
+    page = "AGENTS.md" if (root / "AGENTS.md").is_file() or not claudes or others else claudes[0]
     out = {page: block if page == "AGENTS.md" else block + f"\n@{FACTS}\n".encode()}
+    theirs = _read(root, "AGENTS.md")
+    if claudes and page == "AGENTS.md" and (theirs is None or joined.leave(page, theirs, b"") is None):
+        out[page] = f"The app's own rules are in `{claudes[0]}`. Read it first.\n\n".encode() + block
     if page == "AGENTS.md" and not any((root / p).resolve() == (root / page).resolve() for p in claudes):
         told = b"".join(joined.leave(p, _read(root, p) or b"", b"") or b"" for p in claudes)
         if lines := [
@@ -293,6 +306,22 @@ def _instructions(root: Path, setup: dict[str, Any]) -> list[File]:
         ]:
             out[claudes[0] if claudes else "CLAUDE.md"] = "\n".join(lines).encode()
     return [File(_real(root, rel), joined.join(rel, _read(root, rel), part), "joined") for rel, part in out.items()]
+
+
+def _hooks_of_others(root: Path, setup: dict[str, Any]) -> list[File]:
+    out = []
+    for name in setup.get("agents", []):
+        for rel in OTHER_AGENTS[name]:
+            part = json.loads(
+                (ADAPTERS / name / "templates" / rel).read_text(encoding="utf-8").replace("guard.py", "guard")
+            )
+            if "context" in part:  # Gemini CLI reads only the pages named here; what it read before stays
+                names = ["GEMINI.md"] if (root / "GEMINI.md").is_file() else []
+                only = (root / ".claude/CLAUDE.md").is_file() and not (root / "CLAUDE.md").is_file()
+                main_page = "AGENTS.md" if only else "CLAUDE.md"
+                part["context"]["fileName"] = [*names, main_page]
+            out.append(File(rel, joined.join(rel, _read(root, rel), _json_bytes(part)), "joined"))
+    return out
 
 
 def _real(root: Path, rel: str) -> str:
@@ -337,6 +366,7 @@ def planned(root: Path, setup: dict[str, Any]) -> list[File]:
             joined.join(CLAUDE_SETTINGS, _read(root, CLAUDE_SETTINGS), _json_bytes(settings_part)),
             "joined",
         ),
+        *_hooks_of_others(root, setup),
         *_instructions(root, setup),
         *_decisions(root, setup),
     ]
@@ -371,7 +401,15 @@ def in_the_way(root: Path, files: list[File]) -> list[str]:
             out.append(f"{f.path} is the app's own, and Rekha writes a file there")
         elif entry and entry.sha256 != sha256_bytes(canonical(f.path, _read(root, f.path) or b"")):
             out.append(f"{f.path} is Rekha's, and was changed by hand")
+    for rel in _left_over(manifest, files):
+        there = _read(root, rel)
+        if there is not None and manifest.files[rel].sha256 != sha256_bytes(canonical(rel, there)):
+            out.append(f"{rel} is Rekha's and no longer needed, but was changed by hand")
     return out
+
+
+def _left_over(manifest: Manifest, files: list[File]) -> list[str]:
+    return [r for r, e in manifest.files.items() if e.kind == "owned" and r not in {f.path for f in files}]
 
 
 # --- what the owner sees, and the writing ---
@@ -466,7 +504,7 @@ def write(root: Path, setup: dict[str, Any]) -> list[str]:
             wrote.append(f.path)
         if f.kind != "joined":
             manifest.record(f.path, "owned" if f.kind == "owned" else "seeded", canonical(f.path, f.data), f.mode)
-    for rel in [r for r, e in manifest.files.items() if e.kind == "owned" and r not in {f.path for f in files}]:
+    for rel in _left_over(manifest, files):
         (root / rel).unlink(missing_ok=True)
         wrote.append(f"{rel} (gone: nothing needs it any more)")
         manifest.remove(rel)

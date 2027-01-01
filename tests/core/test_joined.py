@@ -63,6 +63,20 @@ def test_json_gets_what_it_lacks_and_keeps_what_it_has():
     assert json.loads(leave(".claude/settings.json", once, part) or b"")["hooks"]["Stop"] == []
 
 
+def test_an_older_hook_of_rekhas_makes_way_and_the_apps_stays():
+    def hooks(matcher, *commands):
+        return {"hooks": {"PreToolUse": [{"matcher": matcher, "hooks": [{"command": c} for c in commands]}]}}
+
+    guard = 'python3 "x/.claude/guard/guard"'
+    part = json.dumps(hooks("Bash|Read", guard)).encode()
+    old = join("s.json", json.dumps(hooks("Bash", guard, "ours")).encode(), part)
+    assert json.loads(old)["hooks"]["PreToolUse"] == [
+        *hooks("Bash", "ours")["hooks"]["PreToolUse"],
+        *hooks("Bash|Read", guard)["hooks"]["PreToolUse"],
+    ]
+    assert join("s.json", old, part) == old
+
+
 def test_json_that_holds_all_of_it_is_not_touched():
     text = json.dumps(SETTINGS).encode()  # on one line: not written in another shape either
     assert join(".claude/settings.json", text, text) == text

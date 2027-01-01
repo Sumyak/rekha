@@ -73,6 +73,17 @@ def test_a_change_by_hand_to_a_file_of_rekhas_stops_it(app: Repo) -> None:
         write(app, merge="agent")
 
 
+def test_a_file_that_is_no_longer_needed_goes_unless_it_was_changed(app: Repo) -> None:
+    write(app)
+    app.write({".gitlab-ci.yml": "x: 1\n"})
+    workflow = app.root / ".github/workflows/rekha.yml"
+    text = workflow.read_text()
+    workflow.unlink()
+    workflow.parent.rmdir()
+    assert any(w.startswith(".github/workflows/rekha.yml (gone") for w in write(app))
+    assert text and not workflow.exists()
+
+
 def test_it_never_writes_on_the_main_branch(app: Repo) -> None:
     app.git("switch", "-q", "trunk")
     with pytest.raises(adopt.AdoptError, match="git switch -c rekha-setup"):
@@ -95,6 +106,28 @@ def test_the_pages_agents_read(app: Repo) -> None:
     app.write({"CLAUDE.md": "@./AGENTS.md\n"})
     write(app)
     assert (app.root / "CLAUDE.md").read_text().count("AGENTS.md") == 1
+
+
+def test_the_other_programs_run_the_guard_and_read_the_pages(app: Repo) -> None:
+    mine = {"version": 1, "hooks": {"preToolUse": [{"command": "./ours.sh"}]}}
+    (app.root / "AGENTS.md").rename(app.root / "CLAUDE.md")
+    app.write({".cursor/hooks.json": json.dumps(mine), "GEMINI.md": "ours\n"})
+    app.write({".gemini/settings.json": '{"context": {"fileName": "OURS.md"}}'})
+    wrote = write(app, agents=["cursor", "gemini"])
+    assert ".agents/hooks.json" in wrote and ".codex/hooks.json" not in wrote
+    hooks = json.loads((app.root / ".cursor/hooks.json").read_text())["hooks"]["preToolUse"]
+    assert hooks[0] == {"command": "./ours.sh"} and hooks[1]["command"].endswith('/.claude/guard/guard"')
+    gemini = json.loads((app.root / ".gemini/settings.json").read_text())
+    assert gemini["context"]["fileName"] == ["OURS.md", "GEMINI.md", "CLAUDE.md"]
+    page = (app.root / "AGENTS.md").read_text()  # Cursor and Codex read this one only
+    assert "rules are in `CLAUDE.md`. Read it first" in page and "## Who decides" in page
+    assert "@AGENTS.md" in (app.root / "CLAUDE.md").read_text()
+    assert write(app, agents=["cursor", "gemini"]) == []
+
+
+def test_claude_runs_the_guard_for_the_same_tools_as_in_a_new_repo() -> None:
+    new = (adopt.ADAPTERS / "claude/templates/.claude/settings.json.j2").read_text()
+    assert f'"matcher": "{adopt.MATCHER}"' in new
 
 
 def test_its_decisions_go_on_from_the_apps_own(app: Repo) -> None:

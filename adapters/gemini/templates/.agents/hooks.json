@@ -1,0 +1,16 @@
+{
+  "guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.claude/guard/guard.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

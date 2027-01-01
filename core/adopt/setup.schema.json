@@ -27,6 +27,7 @@
     "migrations": {"$ref": "#/$defs/globs"},
     "tests": {"$ref": "#/$defs/globs"},
     "env_files": {"$ref": "#/$defs/globs"},
+    "agents": {"type": "array", "items": {"enum": ["codex", "cursor", "gemini"]}},
     "merge": {"enum": ["person", "agent-low-risk", "agent"]},
     "gaps": {"enum": ["ask", "decide"]},
     "data": {"type": "array", "items": {"enum": ["personal", "health-children", "payments"]}},

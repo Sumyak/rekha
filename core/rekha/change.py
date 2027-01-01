@@ -29,7 +29,7 @@ from rekha.derive import derive
 from rekha.expr import truth
 from rekha.fsutil import atomic_write_bytes, atomic_write_text
 from rekha.manifest import PATH as MANIFEST_PATH
-from rekha.manifest import Manifest, file_drift, sha256_bytes
+from rekha.manifest import Manifest, content, file_drift, sha256_bytes
 from rekha.pack import Pack, load_pack
 from rekha.preflight import has_commit
 from rekha.profile import (
@@ -272,7 +272,7 @@ def _check_ours(old: dict[str, Planned], new: dict[str, Planned], manifest: Mani
             or not (target.exists() or target.is_symlink())
         ):
             continue
-        if target.is_symlink() or not target.is_file() or target.read_bytes() != p.data:
+        if content(target, p.mode) != p.data:
             raise ChangeError(f"{dest} is a file of yours, and Rekha would write its own there. Fix: move yours first.")
 
 

@@ -25,3 +25,16 @@ def atomic_write_bytes(path: Path, data: bytes, mode: int = 0o644) -> None:
 
 def atomic_write_text(path: Path, text: str, mode: int = 0o644) -> None:
     atomic_write_bytes(path, text.encode("utf-8"), mode)
+
+
+def write_link(path: Path, target: str) -> None:
+    """A link to `target`; where the computer refuses links, the file git itself writes there instead."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.link.tmp"
+    tmp.unlink(missing_ok=True)
+    try:
+        tmp.symlink_to(target)
+    except OSError:
+        atomic_write_text(path, target)
+        return
+    os.replace(tmp, path)

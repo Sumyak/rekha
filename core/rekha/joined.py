@@ -17,6 +17,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 START, END = "rekha:start", "rekha:end"
+GUARD = ".claude/guard/guard"  # a hook that runs it is Rekha's, in every program's settings
 NOTE = "written by Rekha; `/rekha:adopt` updates it"
 
 
@@ -111,16 +112,35 @@ def _dumped(data: dict[str, Any], like: str) -> bytes:
     return (json.dumps(data, indent=indent, ensure_ascii=False) + end).encode("utf-8")
 
 
+def _without_old_hooks(theirs: Any, mine: Any) -> Any:
+    """An older Rekha's hook goes, so that the guard runs once for a call; one that is as it should be stays put."""
+    if isinstance(theirs, dict):
+        return {k: _without_old_hooks(v, mine.get(k) if isinstance(mine, dict) else None) for k, v in theirs.items()}
+    if not isinstance(theirs, list):
+        return theirs
+    kept: list[Any] = []
+    for item in theirs:
+        if not isinstance(item, dict) or (isinstance(mine, list) and item in mine):
+            kept.append(item)
+        elif GUARD not in str(item.get("command", "")):
+            left = _without_old_hooks(item, None)
+            if left == item or left.get("hooks") != []:
+                kept.append(left)
+    return kept
+
+
 def _with(rel: str, where: str, mine: Any, theirs: Any) -> Any:
     if isinstance(mine, dict) and isinstance(theirs, dict):
         out = dict(theirs)
         for key, value in mine.items():
             out[key] = _with(rel, f"{where}.{key}".lstrip("."), value, theirs[key]) if key in theirs else value
         return out
+    if where == "context.fileName" and isinstance(theirs, str):  # Gemini CLI takes one name or a list
+        theirs = [theirs]
     if isinstance(mine, list) and isinstance(theirs, list):
         return [*theirs, *(item for item in mine if item not in theirs)]
     if isinstance(mine, (dict, list)) or isinstance(theirs, (dict, list)):
-        raise JoinError(f"{rel}: `{where}` isn't what Claude Code expects there. Fix: correct it.")
+        raise JoinError(f"{rel}: `{where}` isn't of the kind that belongs there. Fix: correct it.")
     return theirs
 
 
@@ -129,7 +149,7 @@ def _join_json(rel: str, current: bytes | None, part: bytes) -> bytes:
     if current is None or not current.strip():
         return _dumped(mine, "")
     theirs = _json(rel, current)
-    out = _with(rel, "", mine, theirs)
+    out = _with(rel, "", mine, _without_old_hooks(theirs, mine))
     return current if out == theirs else _dumped(out, _decoded(rel, current))
 
 

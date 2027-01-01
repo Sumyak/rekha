@@ -20,7 +20,7 @@ Rules:
 
 The folder must be the top of the app's git repo, with nothing uncommitted. If it has `.rekha/profile.json`, Rekha made this app: stop, `/rekha:change` is the one to run. Start a branch from the newest main branch: `git switch -c rekha-setup`.
 
-Run `rekha health --repo "$PWD" --json` and `rekha adopt look`. The first scores the app, the second lists the facts: its main branch, commands, migrations, tests, pages for agents, files it holds that look like settings (`env_files`). Both only read.
+Run `rekha health --repo "$PWD" --json` and `rekha adopt look`. The first scores the app, the second lists the facts: its main branch, commands, migrations, tests, pages for agents, other agents' programs with files here (`agents`), files it holds that look like settings (`env_files`). Both only read.
 
 Tell the owner the level and the three findings that matter most, in at most eight lines. A key that is written down in the repo comes first, by its place and never its value: it has to be replaced, and that is theirs to do.
 
@@ -42,6 +42,8 @@ Use the question tool: one round, the recommended option first. Leave out what t
 3. **When a request leaves something open, should agents ask or decide?** Ask me first (recommended) / decide, and say so.
 4. **What stage is it at?** In use by real people / live, with many users / not in real use yet.
 
+If step 1 listed other agents' programs, ask with them: "Does the team use Codex, Cursor or Gemini here too?" Only those it uses get the guard.
+
 Then, in plain chat, show your drafted rules, numbered: "These look like things that must never happen here. Which are right, what would you change, and what is missing?" And: "Is there anything else an agent should ask you about first?"
 
 ### 4. Write the answers, and show what follows
@@ -59,6 +61,7 @@ Write `.rekha/setup.json`:
   "migrations": ["apps/api/shop/migrations/[0-9]*.py"],
   "tests": ["**/*.test.*", "**/test_*.py"],
   "env_files": [".env.test"],
+  "agents": ["cursor"],
   "merge": "person",
   "gaps": "ask",
   "data": ["personal"],
@@ -70,7 +73,7 @@ Write `.rekha/setup.json`:
 }
 ```
 
-`merge` is `person`, `agent-low-risk` or `agent`; `gaps` is `ask` or `decide`; `data` holds any of `personal`, `health-children`, `payments`; `stage` is `prototype`, `pilot` or `production`. Take `migrations`, `tests` and `env_files` from step 1. Each never has the checks that keep it, one or more:
+`merge` is `person`, `agent-low-risk` or `agent`; `gaps` is `ask` or `decide`; `data` holds any of `personal`, `health-children`, `payments`; `stage` is `prototype`, `pilot` or `production`; `agents` holds the programs besides Claude Code that the team uses: `codex`, `cursor`, `gemini`. Take `migrations`, `tests` and `env_files` from step 1. Each never has the checks that keep it, one or more:
 
 | Check | It keeps |
 |---|---|
@@ -94,4 +97,4 @@ Run `rekha adopt plan`. Tell the owner in plain words what will be added, what s
 
 ### 6. Report
 
-At most ten lines: what agents do differently from now on, which rules nothing checks, what to fix first, and what the owner does: merge the pull request, and on the host make the check `rekha` required for the main branch. Say that the guard runs in Claude Code on a computer, and not in every cloud session: there, the page and the required check hold.
+At most ten lines: what agents do differently from now on, which rules nothing checks, what to fix first, and what the owner does: merge the pull request, and on the host make the check `rekha` required for the main branch. Say that the guard runs in Claude Code on a computer, and not in every cloud session: there, the page and the required check hold. Codex, Cursor and Gemini run it only after each person trusted the folder there, and in Codex the hook too (`/hooks`).
