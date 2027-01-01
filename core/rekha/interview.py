@@ -950,7 +950,7 @@ SWITCH = {
 
 # The answers with a line of their own on the page. Every other answer the owner gave is listed by its header: one that
 # isn't read back can't be corrected.
-ON_THE_PAGE = ("A0", "A1", "A2", "A3", "B3", "B5", "B6", "C2", "C3", "G1", "H1", "S1")
+ON_THE_PAGE = ("A0", "A1", "A2", "A3", "B3", "B6", "C2", "C3", "G1", "H1", "S1")
 
 
 def _said(value: Any, empty: str = "not said yet") -> str:
@@ -1048,24 +1048,24 @@ def playback_page(data: dict[str, Any]) -> list[str]:
 # What keeps a never, in words for an owner who reads no code, and how far it reaches: one test in one module was
 # taken for the whole app, and "never delete" for a record that can still be corrected.
 KEPT_BY = {
-    "boundary": "a check of which part of the code uses which",
+    "boundary": "a check that the code of {from} never uses {to}",
     "banned-api": "a search of the code",
-    "generated-path": "a check that nobody edits these files: {glob}",
-    "immutable-path": "a check that nobody edits these files: {glob}",
+    "generated-path": "a check that stops an edit of {glob}, unless a decision of yours names the file",
+    "immutable-path": "a check that stops an edit of {glob}",
     "immutable-record": "the database refuses to change or delete {table}, so a mistake in one is put right with a "
     "new one",
     "scoped-data": "every list and page of {models} is kept to one organisation, and tests try to get at another's",
-    "pii-guard": "a search of the code for personal details in logs and messages",
-    "ask-gate": "an agent stops and asks you first",
+    "pii-guard": "a search for {patterns}, in {places} and nowhere else",
+    "ask-gate": "an agent stops and asks you first, for these commands and files only: {commands} {paths}",
     "rule-test": "tests in the module `{module}`, and in no other",
 }
 
 
 def _kept_by(check: Any) -> str:
     said = KEPT_BY.get(str(check.capability), str(check.capability))
-    for name, value in check.params.items():
-        said = said.replace(f"{{{name}}}", _said(value))
-    return said
+    for name in re.findall(r"{(\w+)}", said):
+        said = said.replace(f"{{{name}}}", _said(check.params.get(name), ""))
+    return " ".join(said.split())
 
 
 def _never_lines(rule: dict[str, Any]) -> list[str]:

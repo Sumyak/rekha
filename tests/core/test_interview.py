@@ -794,6 +794,25 @@ def test_the_page_says_how_far_a_never_reaches(tmp_path, pack):
     assert "refuses to change or delete payments.Payment, so a mistake in one is put right with a new one" in page
 
 
+def test_the_page_promises_no_more_than_the_check_does(tmp_path, pack):
+    """A search of the logs was played back as "logs and messages", and two commands as "asks you first"."""
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    for qid, value in data["answers"].items():
+        record_answer(draft, qid, value)
+    record_answer(draft, "modules", data["modules"])
+    nevers = [
+        {"text": "A", "capability": "pii-guard", "params": {"patterns": ["phone"], "places": ["logs"]}},
+        {"text": "B", "capability": "ask-gate", "params": {"commands": ["fly deploy"]}},
+        {"text": "C", "capability": "boundary", "params": {"from": "orders", "to": "payments"}},
+    ]
+    record_answer(draft, "B3", nevers)
+    page = "\n".join(playback(read_draft(draft), pack)["page"])
+    assert "A (a search for phone, in logs and nowhere else" in page
+    assert "for these commands and files only: fly deploy" in page and "{" not in page
+    assert "a check that the code of orders never uses payments" in page
+
+
 def test_the_one_who_answers_is_no_role(tmp_path):
     with pytest.raises(InterviewError, match="`me` says who is answering"):
         record_answer(draft_of(tmp_path), "A2", "parents, teachers and me")
