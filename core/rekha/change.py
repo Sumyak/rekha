@@ -132,6 +132,10 @@ class Difference:
     kept_migrations: list[str] = field(default_factory=list)
     work: list[str] = field(default_factory=list)
 
+    def touched(self) -> set[str]:
+        """Every file that is another one afterwards, whoever writes it: Rekha, the merge, or the team by hand."""
+        return {f.rsplit(" (", 1)[0] for f in self.owned} | set(self.merged) | {p.path for p in self.by_hand}
+
 
 @dataclass(kw_only=True)
 class Change(Difference):
@@ -968,12 +972,13 @@ def next_steps(change: Difference, last: tuple[str, ...] = ("make api", "make se
     """What brings the repo up to date, in an order that works: `make setup` runs the app, which can't start while
     code still imports what is gone, and needs the files `make api` makes."""
     semgrep = "tools/checks/scanners/semgrep"
-    locks = (
-        ("uv lock", "pyproject.toml" in change.merged),
-        (f"uv lock --project {semgrep}", any(f.startswith(f"{semgrep}/pyproject.toml ") for f in change.owned)),
-        ("pnpm install --lockfile-only", "frontend/package.json" in change.merged),
-    )
-    lock = [command for command, needed in locks if needed]
+    locks = {
+        "uv lock": {"pyproject.toml"},
+        f"uv lock --project {semgrep}": {f"{semgrep}/pyproject.toml"},
+        "pnpm install --lockfile-only": {"frontend/package.json", "pnpm-workspace.yaml"},
+    }
+    touched = change.touched()
+    lock = [command for command, files in locks.items() if files & touched]
     hand = ["the changes by hand"] if change.by_hand else []
     new = ["the new migrations"] if change.kept_migrations else []
     return ", ".join([*hand, *new, *(f"`{c}`" for c in [*lock, *last] if c != "make api" or change.has_api)])

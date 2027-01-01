@@ -897,7 +897,9 @@ def test_the_database_guards_in_a_repo(tmp_path, rendered):
             "no:cacheprovider",
         )
         assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
-        assert " SKIPPED" not in done.stdout
+        # An app with no AI feature yet has no eval case to run: pytest shows that one test as skipped, by this name.
+        skipped = [line for line in done.stdout.splitlines() if " SKIPPED" in line and "[NOTSET]" not in line]
+        assert not skipped
         for planted in ("r_append.py", "r_never_2.py", "r_tenant.py", "r_ai_gate.py"):
             assert f"planted/{planted}::" in done.stdout, planted
         assert "test_each_named_table_has_its_append_only_triggers[R-NEVER-2-orders.PackedOrder] PASSED" in done.stdout

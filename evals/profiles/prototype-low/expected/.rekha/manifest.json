@@ -622,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "b80aa1a9e64667bcf105ff067530f189c3862d8552ca298a97c4b85f5d140cdf"
+      "sha256": "ab14b390fd48b82501f67cca9be5608fb4a7e3b2c4293bf19dc667447da225ac"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1727,7 +1727,7 @@
     "pnpm-workspace.yaml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "50e7ce54aa75c1b23c9c93e7695ae286a3a8b68e8c606705696cd7a7518a7b32"
+      "sha256": "6ad3b36b6fddc3a0ee6def28b8414f8e2e2b158a2c78c1826744e3d4c01f4120"
     },
     "pyproject.toml": {
       "kind": "seeded",
@@ -1866,6 +1866,6 @@
     }
   },
   "profile_sha256": "3dcad1c7a4a563c934f2ef828961c58e79eac5e54aaa259a839d6c556b89f153",
-  "rekha_version": "0.3.4",
+  "rekha_version": "0.3.5",
   "schema_version": 1
 }

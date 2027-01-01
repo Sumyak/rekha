@@ -73,18 +73,20 @@ def _overrides(repo) -> dict[str, str]:
     text = (repo / "pnpm-workspace.yaml").read_text()
     block = re.search(r"^overrides:\n((?:  .*\n?)+)", text, re.M)
     assert block, text
-    return dict(re.findall(r'^  "?([^":]+)"?: "?([\d.]+)"?$', block[1], re.M))
+    return dict(re.findall(r'^  "([^"]+)": "?([\d.]+)"?$', block[1], re.M))
 
 
 @pytest.mark.parametrize("profile", ["min-low", "full-high"])
-def test_what_the_api_generator_pins_is_moved_to_the_release_that_fixes_it(rendered, profile):
-    """Its newest release pins versions with known holes, so a fresh repo failed its own audit. An override names
-    the one bad version and stays in its major: it falls silent by itself when the generator moves on."""
+def test_a_version_with_a_known_hole_is_moved_to_the_release_that_fixes_it(rendered, profile):
+    """A package that others bring in has one, so a fresh repo failed its own audit. An override names the bad
+    versions and stays in their major: it falls silent by itself when nothing asks for them any more."""
     moved = _overrides(rendered(profile))
-    assert set(moved) == {"cross-spawn@7.0.6", "js-yaml@4.2.0", "semver@7.8.4"}
+    assert set(moved) == {"cross-spawn@7.0.6", "js-yaml@4.2.0", "semver@7.8.4", "minimatch@>=11.0.0 <11.0.25"}
     for name, to in moved.items():
-        old, new = ([int(n) for n in v.split(".")] for v in (name.rsplit("@", 1)[1], to))
+        bad = re.findall(r"[\d.]+", name.rsplit("@", 1)[1])
+        old, new = ([int(n) for n in v.split(".")] for v in (bad[0], to))
         assert old[0] == new[0] and old < new, name
+        assert len(bad) == 1 or bad[1] == to, name  # a range ends where the fix begins
 
 
 def test_renovate_leaves_the_overrides_alone(repo):
