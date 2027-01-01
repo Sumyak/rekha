@@ -204,7 +204,9 @@ def test_ways_in_that_were_looked_at_are_not_asked_about_again(grown):
     asked = "not in Entry points (?): endpoint POST /api/orders/cancel_order/{id}/cancel"
     out = ok(context(grown, "--module", "orders", TODAY))
     assert asked in out
-    ways = ", ".join(re.search(r"not in Entry points \(\?\): (endpoint .*)", out)[1].split(", "))
+    named = re.search(r"not in Entry points \(\?\): (endpoint .*)", out)
+    assert named
+    ways = ", ".join(named[1].split(", "))
     page = (grown / "docs/rules.md").read_text()
     write(
         grown,

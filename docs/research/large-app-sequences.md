@@ -1,6 +1,6 @@
 # Several changes in a row behind the screens of a large app, with Opus 5.6
 
-Measured 31 Dec 2026 and 1 Jan 2027, all in the cloud (R121). The question is the owner's: in their larger app a change didn't reach everything connected to it, which "was not true" of the trials that said all is well, so "that means we are missing something", and "did we miss the same thing in backend as well?" The earlier trial ([large-app.md](large-app.md)) gave single jobs. This one gives changes one after another, each to a new agent that knows only what the repo says, and then counts the places. Only counts and neutral descriptions are here.
+Measured 31 Dec 2026 and 1 Jan 2027, all in the cloud (R122). The question is the owner's: in their larger app a change didn't reach everything connected to it, which "was not true" of the trials that said all is well, so "that means we are missing something", and "did we miss the same thing in backend as well?" The earlier trial ([large-app.md](large-app.md)) gave single jobs. This one gives changes one after another, each to a new agent that knows only what the repo says, and then counts the places. Only counts and neutral descriptions are here.
 
 ## Result
 
@@ -24,7 +24,7 @@ After each change the places of the earlier ones were counted again: all still r
 
 **What was left over** after change 4: two definitions nothing uses (the app already had 177) and two sentences of a document that name a function that is gone. No job still scheduled, no event without a listener, no template nobody opens.
 
-**The app's own older tests** on the result of all five: SUITE
+**The app's own older tests** on the result of all five: 7,997 pass and 22 fail. Of those, 21 only look for the instruction files that were taken out. The last is a search in which two entries score the same, in code none of the changes touched, and passes when run alone.
 
 ## Why it was true for the owner all the same
 
@@ -34,7 +34,7 @@ The code in which the owner saw the trouble was written by Opus 5.5: since Novem
 
 - **No removed part comes back.** One would if it had caught a miss, and there was none to catch. So the slimmer Rekha is justified on what was measured here.
 - **What a big app needs is held by checks already there,** not by the parts that went: a rule names its ways in and fails when a new one has no test, and modules meet only through their `api.py`.
-- **What was added** came from probes in Rekha's own shop and from what agents said stood in their way (R120): a feature hears when a later action gives up; a table whose own `objects` hides rows is refused; one `make verify` names everything its quick steps find.
+- **What was added** came from probes in Rekha's own shop and from what agents said stood in their way (R121): a feature hears when a later action gives up; a table whose own `objects` hides rows is refused; one `make verify` names everything its quick steps find.
 
 ## What it can't show
 

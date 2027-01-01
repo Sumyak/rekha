@@ -23,7 +23,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 |---|---|---|
 | 1 | Cloud support | Done (R108) |
 | 2 | `/rekha:init` from the cloud | Built; three things to try on a real repo (below) |
-| 3 | Back end | Done (R112), then on a large app (R120, R121, `docs/research/large-app-sequences.md`) |
+| 3 | Back end | Done (R112), then on a large app (R121, R122, `docs/research/large-app-sequences.md`) |
 | 4 | Front end | Done: the small shop (R110, R111, R113), then two large apps (R118, R119, `docs/research/large-app-screens.md`) |
 | 5 | `rekha change` | |
 | 6 | Weekly cleanup | |
@@ -62,7 +62,7 @@ The plan had the jobs run without Rekha as well. That was left out: earlier tria
 
 **Still waiting here,** taken up only when a job shows the need: checks on flows across modules, beyond the scaffold's refusals and the generated tests, and a look-up at the provider after an unknown outcome, instead of a person.
 
-**Done on a large app** ([the outcome](../../research/large-app-sequences.md), R121). Five connected changes in a row, without Rekha: Opus 5.6 reached all 184 places. So no removed part comes back. Small things that agents named are fixed (R120), `make verify` stopping at the first failure among them.
+**Done on a large app** ([the outcome](../../research/large-app-sequences.md), R122). Five connected changes in a row, without Rekha: Opus 5.6 reached all 184 places. So no removed part comes back. Small things that agents named are fixed (R121), `make verify` stopping at the first failure among them.
 
 ## 4. Front end
 

@@ -18,7 +18,7 @@ Step 3 of [the plan](../../../docs/plans/v0.1/next-steps.md) (R109). Earlier tri
 
 The table's jobs came first. A sixth, `messages`, was added for the AI features (R114, below).
 
-Two more came from gaps of a live product, `edit` and `double` (R120, below).
+Two more came from gaps of a live product, `edit` and `double` (R121, below).
 
 **Nothing went wrong in the product.** What did was in the repo Rekha writes: time lost, and one job that could not end green.
 
@@ -74,7 +74,7 @@ One run each, so time and tokens are a direction and not a rate; the author of t
 
 A fresh reviewer then attacked the changed code for real and found 11 faults, now fixed with a test each. The three worst: an answer with a character Postgres can't keep raised instead of falling back; a tool that queued a job got it run, since the worker queues over a connection of its own; and ten large files at once passed the day's limit six times over, because each file counted as 3,000 tokens. The two runs above are from before these fixes.
 
-## `edit` and `double`: two hands on one record, 2027-01-01 (R120)
+## `edit` and `double`: two hands on one record, 2027-01-01 (R121)
 
 `edit`: staff correct an order, and a second person saves a form opened before the first one's change. `double`: cash written down by hand, and the same press of the button arrives twice, while two equal parts are both real. Neither request names its trap. One run each:
 
