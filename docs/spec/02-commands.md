@@ -118,7 +118,7 @@ The owner says "we will take payments after all". `rekha change B2 '["personal",
 
 `/rekha:change` finds the question from the owner's sentence, shows the result in plain words, and does the work left.
 
-## `/rekha:upgrade`: a newer Rekha (R124)
+## `/rekha:upgrade`: a newer Rekha (R126)
 
 The owner has updated the plugin and wants its setup in a repo an older one wrote. `rekha upgrade` prints "Rekha 0.1.0 -> 0.2.0", what changes for a person (`core/upgrades/`, section 13), which rules are checked from now on, the files, and every place to change by hand, and writes nothing. `--apply` writes it on a branch. Asking for the upgrade is the yes: no answer and no rule of the owner's changes with it.
 

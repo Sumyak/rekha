@@ -622,7 +622,7 @@ def test_change_names_every_answer_a_change_can_touch():
 
 
 def test_upgrade_shows_first_and_keeps_the_teams_work():
-    """R124: the preview writes nothing; the owner decides about an edit in a file of Rekha's, and about stored data."""
+    """R126: the preview writes nothing; the owner decides about an edit in a file of Rekha's, and about stored data."""
     shown, written = UPGRADE.index("### 1. Show what it changes"), UPGRADE.index("### 2. Write it")
     assert "It writes nothing" in UPGRADE[shown:written] and "--apply" not in UPGRADE[:written]
     assert "Ask whether the change stays" in UPGRADE[shown:written] and "deletes stored data" in UPGRADE[shown:written]

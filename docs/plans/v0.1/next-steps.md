@@ -30,7 +30,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 7 | Growth trials: 10, 50, 100 features | |
 | 8 | The Node pack | |
 | 9 | `/rekha:adopt` | Needs 8 for the second user |
-| 10 | `/rekha:upgrade` | Done (R124) |
+| 10 | `/rekha:upgrade` | Done (R126) |
 | 11 | Codex, Cursor and Gemini | |
 | 12 | Public release | Needs the owner |
 
