@@ -159,7 +159,7 @@ def test_the_playback_says_what_the_check_looks_for(tmp_path):
     [rule] = [r for r in data["rules"] if r["source"] == "never"]
     want = "looks in the backend and the frontend for the web address `graph.example.com`"
     assert rule["looks_for"] == f"{want}, allowed in backend/modules/messaging/**"
-    assert any(line.endswith(f"(banned-api: {rule['looks_for']})") for line in data["page"]), data["page"]
+    assert any(line.endswith(f"(a search of the code: {rule['looks_for']})") for line in data["page"]), data["page"]
 
 
 def test_a_pattern_that_can_be_two_things_is_played_back_as_both():

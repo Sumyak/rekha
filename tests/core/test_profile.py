@@ -7,6 +7,7 @@ from rekha.profile import (
     Problem,
     Profile,
     ProfileError,
+    first_roles,
     format_problem,
     load_profile,
     validate_profile,
@@ -504,3 +505,10 @@ def test_the_confirmed_first_flow_names_modules_of_the_map():
     assert [p.path for p in problems] == ["modules.first_flow[1]"]
     data["modules"]["first_flow"] = ["payments"]
     assert validate_profile(data) == []
+
+
+def test_one_or_several_of_a_role_is_the_same_role():
+    """ "A parent signs in" named no `parents`, so the first screen went on everybody's menu."""
+    flow = {"A2": ["parents", "teachers", "boss"], "A3": "A parent books a lesson, and the boss sees it"}
+    assert first_roles(flow, {}) == ["parents", "boss"]
+    assert first_roles({"A2": ["parent", "teacher"], "A3": "Parents book a lesson"}, {}) == ["parent"]

@@ -386,6 +386,7 @@ def test_playback_has_every_part(tmp_path, pack):
     shown = playback(read_draft(draft), pack)
     assert set(shown) == {
         "product",
+        "others",
         "stage",
         "rules",
         "dropped",
@@ -756,10 +757,54 @@ def test_c3_asks_by_default_and_decides_when_an_agent_merges():
     assert iv.default_value(q("C3"), {"C2": "agent"}) == "decide"
 
 
-def test_b3_says_who_proposes_the_nevers_and_takes_in_the_records_that_never_change():
+def test_b3_takes_in_the_records_that_never_change():
     text = q("B3").text
-    assert "init skill proposes" in text and "`rekha interview` command alone proposes none" in text
+    assert "rekha" not in text.lower() and "skill" not in text  # the owner reads it: they know no command
     assert "never change or be deleted" in text  # B5 folds into the nevers (R069)
+
+
+def test_the_page_reads_back_every_answer_the_owner_gave(tmp_path, pack):
+    """The look, the device and a "No" to AI were saved and never shown, so a wrong one couldn't be seen."""
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    for qid, value in {**data["answers"], "F1": "like a train timetable", "B4": False}.items():
+        record_answer(draft, qid, value)
+    record_answer(draft, "B3", data["nevers"])
+    record_answer(draft, "modules", data["modules"])
+    shown = playback(read_draft(draft), pack)
+    assert "Look: like a train timetable" in shown["page"] and "AI: No (Nothing for AI is added)" in shown["page"]
+    told = {row["header"] for row in shown["others"]} | {row["header"] for row in shown["defaulted"].values()}
+    told |= {row["header"] for row in shown["fixed"].values()} | {q(i).header for i in iv.ON_THE_PAGE}
+    assert {q(i).header for i in read_draft(draft)["answers"]} <= told
+
+
+def test_the_page_says_how_far_a_never_reaches(tmp_path, pack):
+    draft = draft_of(tmp_path)
+    data = json.loads(answers("high.json").read_text())
+    for qid, value in data["answers"].items():
+        record_answer(draft, qid, value)
+    record_answer(draft, "modules", data["modules"])
+    nevers = [
+        {"text": "Never A", "capability": "rule-test", "params": {"module": "orders"}},
+        {"text": "Never B", "capability": "immutable-record", "params": {"table": "payments.Payment"}},
+    ]
+    record_answer(draft, "B3", nevers)
+    page = "\n".join(playback(read_draft(draft), pack)["page"])
+    assert "Never A (tests in the module `orders`, and in no other; pending" in page
+    assert "refuses to change or delete payments.Payment, so a mistake in one is put right with a new one" in page
+
+
+def test_the_one_who_answers_is_no_role(tmp_path):
+    with pytest.raises(InterviewError, match="`me` says who is answering"):
+        record_answer(draft_of(tmp_path), "A2", "parents, teachers and me")
+
+
+def test_a_module_in_use_says_how_to_rename_it(tmp_path):
+    draft = draft_of(tmp_path)
+    record_answer(draft, "modules", {"layers": [["orders"]], "first": "orders", "first_feature": "take_order"})
+    record_answer(draft, "B3", [{"text": "Never A", "capability": "rule-test", "params": {"module": "orders"}}])
+    with pytest.raises(InterviewError, match="To rename a module: save the map with both names"):
+        record_answer(draft, "modules", {"layers": [["sales"]], "first": "sales", "first_feature": "take_order"})
 
 
 def test_skipping_the_six_more_proposes_the_critical_modules_from_the_nevers(tmp_path, pack):
@@ -1084,7 +1129,7 @@ def test_the_playback_after_confirm_reads_the_profile(confirmed, capsys):
     assert run(capsys, "interview", "never", "4", "--capability", "banned-api", "--params", params)[0] == 0
     code, out, _ = run(capsys, "interview", "playback", "--text", "--pack", "pack-mini")
     assert code == 0 and out.startswith("Name: Corner Shop Orders\n")
-    assert "- R-NEVER-4: Never promise a delivery date the shop hasn't confirmed (banned-api)" in out
+    assert "- R-NEVER-4: Never promise a delivery date the shop hasn't confirmed (a search of the code)" in out
     code, _, err = run(capsys, "interview", "confirm", "--pack", "pack-mini")
     assert code == 1 and "already confirmed" in err and "rekha render" in err
 

@@ -9,6 +9,7 @@ disable-model-invocation: true
 The owner asks for the newer Rekha's setup in a repo an older one wrote. You show what changes, write it on a branch, finish by hand what the command couldn't place, and open one pull request.
 
 Rules:
+- `rekha` in this skill, and in what its commands print, is `"${CLAUDE_PLUGIN_ROOT}/scripts/rekha"`: call it by that path, in quotes.
 - Work in the repo Rekha set up, as its own `AGENTS.md` says. The command decides what changes: never copy Rekha's files over by hand, and never pass `--overwrite-owned` to anything.
 - The team's changes win. Where the newer Rekha and the team want different things in one place, keep what the team's does and carry in what is new.
 - Nothing else goes in this pull request: no feature, no clean-up of the team's code.

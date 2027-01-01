@@ -1,0 +1,8 @@
+{
+  "description": "Puts the `rekha` command on the PATH of the commands Claude runs",
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/on_path.sh\"", "timeout": 10 }] }
+    ]
+  }
+}
