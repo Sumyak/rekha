@@ -82,7 +82,21 @@ def load_config() -> dict:
         config.update(json.loads((HERE / "guard.json").read_text()))
     except FileNotFoundError:
         pass
+    if not config["owner_merges"] and owner_merges_on_main():
+        config["owner_merges"] = True
+        config["owner_commands"] = [*config["owner_commands"], "make merge"]
     return config
+
+
+def owner_merges_on_main() -> bool:
+    """That agents may merge counts once the owner has merged it: a branch can't give itself the right."""
+    for main in ("origin/main", "main"):
+        run = subprocess.run(
+            ["git", "-C", str(HERE), "show", f"{main}:./guard.json"], capture_output=True, text=True, timeout=10
+        )
+        if run.returncode == 0:
+            return json.loads(run.stdout).get("owner_merges", True) is True
+    return False
 
 
 # ---- secrets files --------------------------------------------------------------------------------------------

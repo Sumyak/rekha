@@ -3,6 +3,8 @@ agent worked is refused here, on the finished change, whoever made it and with w
 
 from __future__ import annotations
 
+import hashlib
+import json
 import subprocess
 from pathlib import Path
 
@@ -59,6 +61,42 @@ def test_a_deleted_test_file_is_named_and_does_not_fail(repo):
     done = run_checks(repo, "test-integrity")
     assert done.returncode == 0 and "Worth fixing, and not a failure" in done.stdout, done.stdout + done.stderr
     assert "R-TESTS broken in backend/tests/test_kept.py: a test file is deleted" in done.stdout
+
+
+def listed(repo: Path, path: str, entry: dict[str, str] | None) -> None:
+    """Writes what the manifest says of a file: as a render would leave it, or nothing."""
+    manifest = repo / ".rekha/manifest.json"
+    data = json.loads(manifest.read_text())
+    data["files"].pop(path, None)
+    if entry:
+        data["files"][path] = entry
+    manifest.write_text(json.dumps(data))
+
+
+def test_a_rule_test_rekha_writes_with_a_changed_answer_may_wait_with_a_skip(repo):
+    text = "import pytest\n\n\n@pytest.mark.skip\ndef test_later():\n    assert True\n"
+    entry = {"kind": "owned", "sha256": hashlib.sha256(text.encode()).hexdigest()}
+    rule, other = "backend/tests/rules/test_waits.py", "backend/modules/orders/tests/test_waits.py"
+
+    def passes() -> bool:
+        return run_checks(repo, "test-integrity").returncode == 0
+
+    (repo / rule).write_text(text)
+    assert not passes()
+    listed(repo, rule, entry)
+    assert not passes()  # the manifest alone says nothing: anybody can write in it
+    profile = repo / ".rekha/profile.json"
+    data = json.loads(profile.read_text())
+    data["answers"]["A1"] = "Something else."
+    profile.write_text(json.dumps(data))
+    assert passes()
+    (repo / rule).write_text(text + "\n\ndef test_more():\n    assert True\n")
+    assert not passes()
+    (repo / rule).unlink()
+    (repo / other).parent.mkdir(parents=True, exist_ok=True)
+    (repo / other).write_text(text)
+    listed(repo, other, entry)
+    assert not passes()
 
 
 def test_a_migration_on_main_never_changes(repo):

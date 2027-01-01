@@ -1081,7 +1081,7 @@ def test_after_confirm_answer_and_next_refuse_and_start_no_draft(confirmed, caps
     code, out, err = run(capsys, "interview", "answer", "A0", "Another name")
     assert code == 1 and "Saved" not in out, out
     assert "already confirmed" in err and "rekha render --profile .rekha/profile.json" in err
-    assert "rekha interview never" in err and ".rekha folder themselves" in err.split("starting again")[1]
+    assert "rekha interview never" in err and "changes once the repo is rendered, with `rekha change`" in err
     code, out, err = run(capsys, "interview", "next", "--pack", "pack-mini")
     assert code == 1 and out == "" and "already confirmed" in err and "rekha render" in err
     with pytest.raises(InterviewError, match="already confirmed"):

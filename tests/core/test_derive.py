@@ -13,6 +13,7 @@ ALWAYS = [
     "no question)",
     "new spending, or a new outside service that gets people's data",
     "messages to real people, and their wording",
+    "a change to a setup answer, like one on this page",
 ]
 
 

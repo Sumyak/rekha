@@ -41,7 +41,7 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 - Building in the cloud (R108): a repo Rekha wrote sets itself up, checks itself and keeps `main` safe in a cloud session, and `/rekha:init` starts one there.
 - The back end, then the front end: trials on jobs that go wrong in real use, and the worst fixed first.
 - Fixes from the first user's first week, each with a test.
-- `rekha change`: an answer changed after `init` (R033).
+- `rekha change`: an answer changed after `init` (R033, built in R120).
 - The other two sample profiles and the toy second pack (section 11).
 - Cleanup: dead code, unused packages, old TODOs, a weekly cleanup agent (section 10).
 - Checks on flows across modules, beyond the scaffold's refusals and the generated tests; a look-up at the provider after an unknown outcome, instead of a person.

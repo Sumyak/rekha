@@ -38,7 +38,7 @@ def _shared(p: argparse.ArgumentParser, *, suppress: bool) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rekha", description="Rekha: set up an agent-native repo.")
     parser.add_argument("--version", action="version", version=f"rekha {__version__}")
-    sub = parser.add_subparsers(dest="command", metavar="{interview,render,check,identities,health}")
+    sub = parser.add_subparsers(dest="command", metavar="{interview,render,change,check,identities,health}")
 
     iv = sub.add_parser("interview", help="the interview, as data (reads and writes .rekha/profile.draft.json)")
     iv.add_argument("--answers", type=Path, help="replay an answers file without the question tool")
@@ -72,6 +72,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="keep owned files that were edited, as the team's own version from now on",
     )
+
+    ch = sub.add_parser("change", help="change one answer after the setup: says what it does, writes only with --apply")
+    ch.add_argument("qid", help="the question's id, like B2")
+    ch.add_argument("value", help="the new answer, as `rekha interview answer` takes it (a list is given whole)")
+    ch.add_argument("--profile", type=Path, default=Path(".rekha/profile.json"), help="default: this folder's")
+    ch.add_argument("--apply", action="store_true", help="write it, on a branch")
+    ch.add_argument("--words", help="with --apply: the owner's own words for the change, kept as a decision")
+    ch.add_argument("--date", type=date.fromisoformat, default=None, help=argparse.SUPPRESS)
 
     ids = sub.add_parser("identities", help="write which repository the project lives in, and nothing else")
     ids.add_argument("--profile", type=Path, required=True, help="the profile (.rekha/profile.json)")
@@ -121,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_usage(sys.stderr)
         return USAGE
+    from rekha.change import ChangeError
     from rekha.identities import IdentitiesError
     from rekha.interview import InterviewError
     from rekha.manifest import ManifestError
@@ -134,6 +143,8 @@ def main(argv: list[str] | None = None) -> int:
             return _interview(args)
         if args.command == "render":
             return _render(args)
+        if args.command == "change":
+            return _change(args)
         if args.command == "identities":
             return _identities(args)
         if args.command == "health":
@@ -149,7 +160,16 @@ def main(argv: list[str] | None = None) -> int:
     except OwnedDrift as e:
         print(f"rekha: {e}", file=sys.stderr)
         return DRIFT
-    except (InterviewError, PackError, RenderError, ManifestError, RulesDataError, IdentitiesError, OSError) as e:
+    except (
+        ChangeError,
+        InterviewError,
+        PackError,
+        RenderError,
+        ManifestError,
+        RulesDataError,
+        IdentitiesError,
+        OSError,
+    ) as e:
         print(f"rekha: {e}", file=sys.stderr)  # each says what to do; never a traceback
         return PROBLEMS
 
@@ -331,6 +351,23 @@ def _render(args: argparse.Namespace) -> int:
             print(f"docs/rules.md is the team's file, so it was kept as it is. {say}")
             for note in notes:
                 print(f"\n{note.entry}")
+    return OK
+
+
+def _change(args: argparse.Namespace) -> int:
+    from rekha import change
+
+    if not args.apply:
+        print("\n".join(change.page(change.preview(args.profile, args.qid, args.value))))
+        print('\nNothing was written. On the owner\'s yes: the same line with --apply --words "<what they said>".')
+        return OK
+    done = change.apply(args.profile, args.qid, args.value, words=args.words, today=args.date or date.today())
+    print("\n".join(change.page(done.change)))
+    print("")
+    for what, path in (("The decision", done.decision), ("The plan for the work left", done.plan)):
+        if path:
+            print(f"{what}: {path}")
+    print(f"Written. Next: {change.next_steps(done.change)}, then `make verify`: it says what is still missing.")
     return OK
 
 

@@ -28,7 +28,10 @@ HEADINGS = [
     "Never",
 ]
 PROFILES = ["min-low", "mid-medium", "full-high", "worst-case"]
-FIRST_LINE = "Written from `.rekha/profile.json`: change the answer there and render again, never this file."
+FIRST_LINE = (
+    "Written from `.rekha/profile.json`, never by hand. To change an answer, the owner runs `/rekha:change`, or you "
+    "run `rekha change` on their words (both come with Rekha's plugin)."
+)
 
 
 def facts(name: str = "full-high", **answers) -> str:

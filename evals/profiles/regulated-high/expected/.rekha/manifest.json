@@ -8,7 +8,7 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "8d2a0e602e7d8d1b487747681c5a5bd912bfcdf1cc2f398e9b04d8fef56c9348"
+      "sha256": "e599bb5deff7a3bab8ea9523cf00c69e693610a5eb8b2d4c4415cf8d9788e7fa"
     },
     ".claude/settings.json": {
       "kind": "owned",
@@ -602,7 +602,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "4e728fdb3348ac0e61cd8bb3d8852bd2cfae1bc04a3e95e07f4bf634b0cf5e3c"
+      "sha256": "45ae862b892794ddf95f046bf874a7cdf0371d8532f009705d88974375db08f0"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -742,7 +742,7 @@
     "backend/conftest.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1e3629da8e2336e21efee5d7ce779a35c0f4351a134eb8c37a2b812410c8fca8"
+      "sha256": "5baf47f94456a91b6be1a607870ec33e147ef0bb5326404f3a12210191e27eb7"
     },
     "backend/manage.py": {
       "kind": "seeded",
@@ -1637,7 +1637,7 @@
     "backend/tests/test_seen.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "0b3b2f7e3cd99df0d7ac14f5cc06c39b66017174904e8ce0b696cdf9e4160900"
+      "sha256": "92bef2d08c86b3eba34ab0b3d5a3d79f93f26d1b96a8bd3b8c33ce6b8d0d620b"
     },
     "docker-compose.yml": {
       "kind": "seeded",
@@ -1677,7 +1677,7 @@
     "docs/facts.md": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "80efa6f56d13cdb5b0e63b2537537fda032aec51597a586847fe80a366dd1488"
+      "sha256": "23ea2caf18b3654ee7ed2326a2d642b055b1961b5b1142300b2b5ad7e40300c8"
     },
     "docs/glossary.md": {
       "kind": "seeded",

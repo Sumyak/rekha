@@ -26,10 +26,11 @@ from tests.skills.render_helpers import (
 )
 
 SKILLS_DIR = ROOT / "skills"
-NAMES = ["init", "health"]
+NAMES = ("init", "health", "change")
 INIT = (SKILLS_DIR / "init" / "SKILL.md").read_text() if (SKILLS_DIR / "init/SKILL.md").exists() else ""
 HEALTH = (SKILLS_DIR / "health" / "SKILL.md").read_text() if (SKILLS_DIR / "health/SKILL.md").exists() else ""
-TEXT = {"init": INIT, "health": HEALTH}
+CHANGE = (SKILLS_DIR / "change" / "SKILL.md").read_text()
+TEXT = {"init": INIT, "health": HEALTH, "change": CHANGE}
 
 
 def parts(text):
@@ -502,7 +503,7 @@ def test_init_says_the_answers_are_fixed_after_confirm():
     s = step(4)
     after = s.split("Once `confirm` has succeeded")[1]
     assert "`rekha interview answer`, `next` and `confirm` refuse" in after
-    assert "starting again" in after and "delete the `.rekha` folder themselves" in after
+    assert "finish the render (step 5) and run `rekha change <id>" in after and "`/rekha:change`" in after
     assert "step 6" in after and "by hand" in after
 
 
@@ -527,7 +528,7 @@ def test_init_asks_for_one_yes_not_two():
     """Review of try 3: the page ended in "What's wrong or missing?", whose natural good answer is "nothing", which
     then counted as unclear: every content owner was asked twice. The one question now holds both."""
     s = INIT
-    assert "If nothing is, say yes and I set it up. After that the answers can't be changed here." in s
+    assert "If nothing is, say yes and I set it up. After that an answer can still change, with more work." in s
     assert '"nothing" in answer to that question' in s and "do not ask for a second one" in s
 
 
@@ -602,3 +603,25 @@ def test_init_says_what_differs_in_a_cloud_session():
 
 def test_health_says_what_make_merge_stands_for():
     assert "make merge" in HEALTH and "GitHub's checks don't run" in HEALTH
+
+
+def test_change_shows_first_and_writes_after_a_yes():
+    """R120: the command says what follows; the skill puts it to the owner, what is no longer checked included."""
+    shown, written = CHANGE.index("### 2. Show what it changes"), CHANGE.index("### 3. Write it")
+    assert "It writes nothing" in CHANGE[shown:written] and "what is no longer checked" in CHANGE[shown:written]
+    assert "--apply" not in CHANGE[:written] and '--apply --words "' in CHANGE[written:]
+    assert "Never edit `.rekha/profile.json`" in CHANGE and "never pass `--overwrite-owned`" in CHANGE
+
+
+def test_change_names_every_answer_a_change_can_touch():
+    from rekha import change, interview
+
+    table = CHANGE[CHANGE.index("| Id |") : CHANGE.index("A rule the owner wants")]
+    built = {q.id for q in interview.load_questions()} - change.ELSEWHERE.keys() - set(only_one_answer_yet())
+    assert {q for q in re.findall(r"\b[A-Z]\d\b", table)} == built
+
+
+def only_one_answer_yet():
+    from rekha.profile import v0_defaults
+
+    return v0_defaults()

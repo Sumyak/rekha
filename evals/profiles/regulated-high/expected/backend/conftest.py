@@ -62,6 +62,7 @@ def before_migration(transactional_db: None) -> Iterator[Callable[[str, str], An
         old.migrate()                                         # the later migrations run over it
 
     The row's organisation: take the fixture `organisation` too, and give `organisation_id=organisation.pk`.
+    A test that needs another module's old rows too goes in backend/tests/, where no module's border is crossed.
     After the test every migration is on again."""
     from django.db import connection
     from django.db.migrations.executor import MigrationExecutor

@@ -13,6 +13,7 @@ The name comes from *Lakshman Rekha*, the line you don't cross.
 - **Writes the repo:** a Django + React setup, one page of facts and rules for agents, a small guard for what can't be undone, CI workflows, and commands that check the work. Every finished change is read by one fresh reviewer.
 - **Works in the cloud too:** in Claude Code's cloud sessions the repo sets itself up with one command, and an agent's push to `main` is refused there as well.
 - **Keeps agents contained:** a change that skips a test, edits Rekha's own files or breaks one of your rules doesn't pass the checks. Changing or deleting stored data, new spending and messages to real people wait for your yes.
+- **Lets you change your mind:** `/rekha:change` shows what a changed answer does ("we will take payments after all"), then writes it on a branch after your yes and lists the work that is left.
 - **Scores a repo it didn't set up:** `/rekha:health` in an existing repo gives a read-only readiness level (1 to 3), what is missing worst first with one fix each, and what it couldn't check there (for a stack with no Rekha pack, such as Node: its lint, types and tests). It changes nothing and runs nothing of the repo. Setting such a repo up (`/rekha:adopt`) is not built yet.
 
 Rekha is a Claude Code plugin. It's free and MIT-licensed; the agents use your own Claude plan.

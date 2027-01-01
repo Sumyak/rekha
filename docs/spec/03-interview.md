@@ -69,7 +69,7 @@ With nothing on the list, a repo has every rule, the guard, `make verify`, the o
 - Each maps to a kind of check with parameters, from a fixed menu (section 05), or is saved as "prose only" with a reason in words.
 - **Each check is tried before it is saved** (R080), on examples that break it. When it catches none, or the pattern can't be what code holds (a brand, a file path, a name code uses everywhere, a folder without `/**`), nothing is saved and the refusal says which, why, and what to give instead.
 - A rule about an outside service is two nevers with one sentence: its web address and its package.
-- After confirm and before the first commit, `rekha interview never` changes one never's kind of check on the owner's word. Later it takes a decision.
+- After confirm and before the first commit, `rekha interview never` changes one never's kind of check on the owner's word. Later it takes a decision. Any other answer changes with `rekha change` (section 02).
 
 ## Who merges (C2, R086)
 
@@ -92,7 +92,7 @@ Always asked, and never answered for the owner. The recommendation is that chang
 One short page (`rekha interview playback --text`): the product, its modules, the first flow, the stage, what is at stake and what that adds, how the data is protected, each never with its check, what it looks for and what it can't see, who merges and what is asked first, the stack, then **Defaulted** and **Fixed in this version**. Rekha's standard rules are one line.
 
 - What the agent proposed on the skip path (nevers, module map) shows as proposed, "say if wrong", never as the owner's (R073).
-- Only a clear yes to "What's wrong or missing? If nothing is, say yes and I set it up. After that the answers can't be changed here" confirms.
+- Only a clear yes to "What's wrong or missing? If nothing is, say yes and I set it up. After that an answer can still change, with more work" confirms.
 
 ## Saving answers
 
