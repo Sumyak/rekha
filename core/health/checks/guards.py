@@ -569,7 +569,8 @@ def hooks_run(repo: Repo) -> list[Finding]:
 
 
 # The other programs that run the guard: the file that makes them, the commands they are started with and the folder
-# they keep in the home folder (a desktop app has no command), and what the guard can't do there. Rekha's adapters/<tool>/README.md says where each comes from.
+# they keep in the home folder (a desktop app has no command), and what the guard can't do there. Rekha's
+# adapters/<tool>/README.md says where each comes from.
 OTHER_AGENTS = (
     (
         ".codex/hooks.json",

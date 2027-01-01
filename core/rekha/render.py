@@ -386,6 +386,8 @@ def _layers(root: Path, pack: Pack, adapters: list[str]) -> list[tuple[Layer, Pa
                 f"There's no adapter `{name}` in {root / 'adapters'}. Fix: use an adapter that exists there."
             )
         layers.append((_layer(f"adapter {name}", path), None))
+    if "claude" not in adapters:
+        raise RenderError("The other adapters run the guard that `claude` brings. Fix: add `claude` to `adapters`.")
     return layers
 
 
@@ -435,6 +437,11 @@ def _check_target(out: Path, rel: str, mode: str = "644") -> None:
         return
     if path.is_symlink():
         raise RenderError(f"{rel}: {path} is a symlink. Fix: remove the link; Rekha writes plain files only.")
+    if path.is_dir() and mode == LINK:
+        raise RenderError(
+            f"{rel}: {path} is a folder, and Rekha makes a link there. Fix: move what is in it to where the link goes "
+            "(for .agents/skills that is .claude/skills), then remove the folder."
+        )
     if path.is_dir():
         raise RenderError(f"{rel}: {path} is a folder where a file should be. Fix: move it away.")
 

@@ -54,7 +54,9 @@ Four are built, and every new repo gets all four, with no question: nobody knows
 | Skills | `.claude/skills/` | `.agents/skills`, a link to it | Either one, each skill once | `.agents/skills` |
 | Before it works | Trust the folder | Trust the folder, and the guard in `/hooks` | Trust the folder | Trust the folder |
 
-**One guard.** `.claude/guard/guard.py` takes a call in any of these programs' words, turns it into Claude Code's (`calls_in`), and judges that. So a rule is written once. It refuses with exit code 2, and for Antigravity with the answer it asks for. None of the files that run it may be changed by an agent.
+**One guard.** `.claude/guard/guard.py` takes a call in any of these programs' words, turns it into Claude Code's (`calls_in`), and judges that. So a rule is written once. It refuses with exit code 2, and for Antigravity with the answer it asks for. It refuses an agent's changes to the files that run it; a script that an agent writes and runs gets past that, as it does in Claude Code (section 05). A tool it doesn't know is judged by what it carries: a command, a patch or a path. **It sees only the tools its settings name:** a tool that a program adds later isn't seen until Rekha names it.
+
+The other adapters run the guard that `claude` brings, so a profile always has that one.
 
 **What was tried** (`docs/research/other-agents.md`): Codex, Gemini CLI and Cursor's terminal program ran for real, with scripted answers in place of a model. Of Cursor's app only the code that runs hooks did, and Antigravity was built from its documentation.
 

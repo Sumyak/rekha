@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -83,6 +84,8 @@ SWITCHES = (
     ".cursor/hooks.json",
     ".gemini/settings.json",
     ".agents/hooks.json",
+    ".grok/config.toml",
+    ".Codex/hooks.json",  # the same file on a Mac
 )
 
 
@@ -126,7 +129,47 @@ def test_searches_and_deletions_of_a_secrets_file_are_refused(repo: Path) -> Non
     ):
         assert refused({"tool_name": name, "tool_input": call, "cwd": str(repo)}), name
     assert not refused({"tool_name": "grep_search", "tool_input": {"pattern": "x"}, "cwd": str(repo)})
-    assert not refused({"tool_name": "mcp__x__y", "tool_input": {"path": ".env"}, "cwd": str(repo)})
+
+
+def test_every_field_that_names_a_file_or_a_folder_counts(repo: Path) -> None:
+    """Grok Build's other sets of tools, and a tool no table knows yet."""
+    (repo / "keys").mkdir()
+    for name, call in (
+        ("StrReplace", {"path": ".claude/settings.json", "old_string": "a", "new_string": "b"}),
+        ("EditNotebook", {"target_notebook": ".env"}),
+        ("Delete", {"path": ".cursor/hooks.json"}),
+        ("apply_patch", {"patch": "*** Begin Patch\n*** Delete File: .codex/hooks.json\n*** End Patch"}),
+        ("grep_files", {"pattern": "x", "include": ".env"}),
+        ("hashline_read", {"path": ".env"}),
+        ("read_file", {"file_path": "AGENTS.md", "target_file": ".env"}),
+        ("search_file_content", {"pattern": "x", "include_pattern": ".env"}),
+        ("Shell", {"command": "cat id_rsa", "working_directory": os.path.expanduser("~/.ssh")}),
+        ("view_file", {"AbsolutePath": str(repo / ".env")}),
+        ("a_new_shell", {"command": "git push origin main"}),
+        ("a_new_shell", {"command": ["bash", "-c", "git push origin main"]}),
+        ("a_new_edit", {"path": ".gemini/settings.json"}),
+    ):
+        assert refused({"tool_name": name, "tool_input": call, "cwd": str(repo)}), (name, call)
+    for name, call in (
+        ("StrReplace", {"path": "a.py"}),
+        ("grep_files", {"pattern": "x", "include": "*.py", "path": "backend"}),
+        ("a_new_shell", {"command": "make verify"}),
+        ("list_dir", {"target_directory": "."}),
+    ):
+        assert not refused({"tool_name": name, "tool_input": call, "cwd": str(repo)}), (name, call)
+
+
+def test_the_link_to_the_skills_is_no_way_round_to_the_guard(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(table.guard, "HERE", repo / ".claude/guard")
+    (repo / ".claude/skills").mkdir(parents=True)
+    (repo / ".claude/guard").mkdir(parents=True, exist_ok=True)
+    (repo / ".agents").mkdir()
+    (repo / ".agents/skills").symlink_to("../.claude/skills")
+    for path in (".agents/skills/../settings.json", ".agents/skills/../guard/guard.py"):
+        assert refused(grok("Edit", {"path": path}, str(repo))), path
+    for command in ("rm ../guard/guard.py", "echo x >> ../guard/guard.json", "rm ../settings.json"):
+        assert refused(codex("Bash", {"command": f"cd .agents/skills && {command}"}, str(repo))), command
+    assert not refused(grok("Edit", {"path": ".agents/skills/add-check/SKILL.md"}, str(repo)))
 
 
 # --- as the programs run it ------------------------------------------------------------------------------------------
@@ -203,3 +246,17 @@ def test_the_skills_are_one_folder_under_two_names(whole):
     link = whole / ".agents/skills"
     assert link.is_symlink() and os.readlink(link) == "../.claude/skills"
     assert (link / "add-module/SKILL.md").is_file()
+
+
+def test_a_patch_of_hundreds_of_files_is_read_in_time(whole, tmp_path):
+    """Each program waits 10 seconds for the guard and then lets the call run."""
+    config = json.loads((whole / ".claude/guard/guard.json").read_text())
+    config["owner_merges"] = False  # then the guard asks git what `main` says
+    shutil.copytree(whole, tmp_path / "r", symlinks=True)
+    (tmp_path / "r/.claude/guard/guard.json").write_text(json.dumps(config))
+    files = "\n".join(f"*** Add File: f{i}.txt\n+x" for i in range(400))
+    patch = f"*** Begin Patch\n{files}\n*** Delete File: .claude/settings.json\n*** End Patch"
+    call = {"tool_name": "apply_patch", "tool_input": {"command": patch}, "cwd": str(tmp_path / "r")}
+    started = time.monotonic()
+    done = run(f"python3 {GUARD}", call, tmp_path / "r")
+    assert done.returncode == 2 and time.monotonic() - started < 3

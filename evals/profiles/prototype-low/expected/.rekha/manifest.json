@@ -18,12 +18,12 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "125d4b134d50d4dc80c30987f70483d797a5033741673de14fa887e91e055b82"
+      "sha256": "c9f661e45fbf8a986396e473c8972c47e79411c733ee95d5f253c2ef279b0aeb"
     },
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "36b317f669f0419eef44de7d84601b9f567805707146d784ad6ffc295d2809f3"
+      "sha256": "bcaa89eed8c072de45a59f39f3de4f8a59947a3622923ff5770123045928ab06"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",
@@ -582,7 +582,7 @@
     ".gemini/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "1106d81c52748abd67eeea5876f01d8d4d259a98dbbaf13faed3ebad9c962f17"
+      "sha256": "ca4e29e5ae0586f2fd9f6042b731e1a87d7b2255aa5e62776506c229e012b142"
     },
     ".github/ISSUE_TEMPLATE/task.yml": {
       "kind": "seeded",
@@ -622,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "5e2bfbca71eb243b041829c01f6ab7d8704f77a4f9c49c4e5dfb62878a2937d7"
+      "sha256": "6b96fd5ab28952174176ec0df85c54efec4665c1cb7f4315b705c6d508cf3924"
     },
     "AGENTS.md": {
       "kind": "seeded",

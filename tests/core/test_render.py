@@ -502,7 +502,7 @@ def test_a_folder_of_the_teams_where_a_link_goes_stops_the_render(tmp_path):
     root, profile, _ = linked(tmp_path)
     (tmp_path / "theirs/a/link").mkdir(parents=True)
     (tmp_path / "theirs/a/link/own.md").write_text("theirs")
-    with pytest.raises(RenderError):
+    with pytest.raises(RenderError, match="move what is in it"):
         render_to(tmp_path / "theirs", profile, root)
     assert (tmp_path / "theirs/a/link/own.md").read_text() == "theirs"
 
@@ -611,6 +611,9 @@ def test_unknown_adapter_or_pack(tmp_path):
     data = load("full-high.json") | {"pack": "pack-mini", "adapters": ["nope"]}
     with pytest.raises(RenderError, match="adapter `nope`"):
         render(write_json(tmp_path / "p.json", data), tmp_path / "out", rekha_root=FIXTURES)
+    data["adapters"] = ["codex"]  # hooks with no guard to run would refuse every call
+    with pytest.raises(RenderError, match="add `claude`"):
+        render(write_json(tmp_path / "r.json", data), tmp_path / "out", rekha_root=FIXTURES)
     with pytest.raises(PackError, match="no pack `django-vue`"):
         render(write_json(tmp_path / "q.json", data | {"pack": "django-vue"}), tmp_path / "out", rekha_root=FIXTURES)
 

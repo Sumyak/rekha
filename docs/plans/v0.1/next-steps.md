@@ -160,13 +160,15 @@ A back end in Node and TypeScript with React, for the second user, and the proof
 
 **Done when,** for each tool, the guard's test table passes through its translation, one real session refuses a push to `main`, and what the tool can't do is written in the adapter's page and said by `make health`.
 
-**Done (1 Jan 2027, RNEXT)** ([the outcome](../../research/other-agents.md)). Before it, each program could push to `main`, and Gemini CLI read no page of ours. Now the guard's table gives the same answers in every program's words. Codex, Gemini CLI and Cursor's terminal program, which ran for real, each refused the push.
+**Done (1 Jan 2027, RNEXT)** ([the outcome](../../research/other-agents.md)). Before it, each program could push to `main`, and Gemini CLI read no page of ours. Now the guard's table gives the same answers in the words of each program's usual tools. Codex, Gemini CLI and Cursor's terminal program, which ran for real, each refused the push.
 
 **What came out differently from the plan**
 
 - **No real model answered.** The cloud has no sign-in to any of them, so scripted answers stood in for the model. Cursor's app was tried only through its own hook code.
 - **Cursor is now Grok Build, and Google has a second program,** Antigravity, for personal accounts. It is built from its documentation and was never run.
 - **Each needs a person to trust the folder first.** Until then the guard is silent there. `make setup` and `make health` say so.
+
+A fresh reviewer then got past the guard in five ways, in the real programs: Cursor's other sets of tools, the link to the skills, a patch of 400 files that outlasted the 10 seconds, a switch in `~/.grok/config.toml`, and a folder given in another field. All five are closed and were tried again.
 
 **The owner's:** one try of each program they use, signed in: trust the folder, then ask it to run `python3 .claude/guard/guard.py --here`. It must be refused.
 

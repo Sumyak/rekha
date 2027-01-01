@@ -29,9 +29,19 @@ The call in each row was made by the real program. "Went through" means it happe
 | **After:** push a task branch, write a file | Went through | Went through | Went through | Let through |
 | **After:** the pages | `AGENTS.md` | `AGENTS.md`, `docs/facts.md`, a module's own | Both | Not seen |
 
-The guard's whole table (`tests/guard/test_guard.py`, 101 commands to refuse and 99 to let run) gives the same answers in each program's words, Antigravity's included (`tests/adapter/test_other_agents.py`). Cursor's hook code was given the table for real: no harmless command was refused, and the two it let through name a live server that only the test's own settings know.
+The guard's whole table (`tests/guard/test_guard.py`, 101 commands to refuse and 99 to let run) gives the same answers in the words of each program's usual tools, Antigravity's included (`tests/adapter/test_other_agents.py`). Cursor's hook code was given the table for real: no harmless command was refused, and the two it let through name a live server that only the test's own settings know.
 
 **Found on the way:** Grok Build turns Claude Code's tool names into its own, except `Monitor`, so a push to `main` through its `monitor` tool went through. The matcher in `.claude/settings.json` now has both.
+
+**Found by a fresh reviewer, in the real programs, and closed:**
+
+| The way round | Why it worked |
+|---|---|
+| Grok Build's other sets of tools, which a person picks in `~/.grok/config.toml` (`agent_type = "cursor"` or `"codex"`, `file_toolset = "hashline"`) | They have other names (`StrReplace`, `Delete`, `apply_patch`, `grep_files`, `hashline_read`) and other fields |
+| `.agents/skills/../guard/guard.py` | `.agents/skills` is a link, so `..` leads to `.claude`, and the guard read the path as it is written |
+| A patch of 400 files with one forbidden change in it | The guard read its settings once for each file, took over 20 seconds, and the program stops waiting after 10 and goes on |
+| `[compat.claude] hooks = false` in `~/.grok/config.toml` | It switches the guard off, and an agent could write it |
+| A second field: `working_directory` for a command, or `target_file` beside `file_path` | The guard read only the first one it knew |
 
 ## What a call looks like
 

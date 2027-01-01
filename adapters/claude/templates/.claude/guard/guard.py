@@ -500,12 +500,16 @@ def check_owner_commands(words: list[str], config: dict) -> None:
 SWITCHES = re.compile(
     r"/\.claude/(settings(\.local)?\.json|hooks(/|$))"
     r"|/\.codex/(hooks\.json|config\.toml)$|/\.(cursor|agents)/hooks\.json$|/\.gemini/settings\.json$"
+    r"|/\.grok/config\.toml$",
+    re.I,  # one file on a Mac, whatever the case
 )
 
 
 def guards_own(path: str, cwd: Path) -> bool:
-    full = os.path.normpath(cwd / os.path.expanduser(path))
-    return full.startswith(str(HERE)) or bool(SWITCHES.search(full))
+    named = cwd / os.path.expanduser(path)
+    # As it is written, and where it ends up: `.agents/skills` is a link, so `.agents/skills/../guard` is the guard.
+    full = {os.path.normpath(named), os.path.realpath(named)}
+    return any(f.startswith((str(HERE), os.path.realpath(HERE))) or SWITCHES.search(f) for f in full)
 
 
 def check_guard_files(words: list[str], cwd: Path) -> None:
@@ -645,16 +649,23 @@ def check_unreadable(text: str, config: dict) -> None:
 # ---- what the programs call their tools -----------------------------------------------------------------------
 
 # Seen in each program itself on 1 January 2027, except Antigravity's: those are from its documentation. A name that is
-# missing here is a tool the guard lets run unseen.
+# missing here is judged by what it carries: a command, a patch or a path.
 NAMES = {
-    # Cursor's app (its Read, Write and Grep have Claude Code's names) and its terminal program, Grok Build
+    # Cursor's app (its Read, Write and Grep have Claude Code's names) and its terminal program, Grok Build, which has
+    # three more sets of tools that the person can choose
     "Shell": "Bash",
     "Delete": "Write",
+    "StrReplace": "Edit",
+    "EditNotebook": "Edit",
     "run_terminal_command": "Bash",
     "monitor": "Monitor",
     "search_replace": "Edit",
     "write": "Write",
     "grep": "Grep",
+    "grep_files": "Grep",
+    "hashline_read": "Read",
+    "hashline_edit": "Edit",
+    "hashline_grep": "Grep",
     # Codex (its shell is Bash already, and its edits are `apply_patch`)
     "view_image": "Read",
     # Gemini CLI
@@ -662,6 +673,7 @@ NAMES = {
     "read_many_files": "Read",
     "replace": "Edit",
     "grep_search": "Grep",
+    "search_file_content": "Grep",
     # Gemini CLI, Antigravity and Grok Build
     "read_file": "Read",
     "write_file": "Write",
@@ -669,28 +681,37 @@ NAMES = {
     "run_command": "Bash",
     "edit_file": "Edit",
 }
+OURS = ("Bash", "Monitor", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Grep")
+COMMANDS = ("command", "CommandLine")
+FOLDERS = ("cwd", "dir_path", "working_directory", "Cwd")
+PATHS = ("file_path", "path", "notebook_path", "target_file", "target_notebook", "dir_path", "Path")
+PATHS += ("AbsolutePath", "TargetFile", "include")  # two of Antigravity's older names; a list of files to read
+GLOBS = ("glob", "include_pattern", "include")
 PATCHED = re.compile(r"^\s*\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+?)\s*$", re.M)
 
 
 def calls_in(data: dict) -> list[tuple[str, dict, Path]]:
-    """The call a program is about to make, as Claude Code would name it: (tool, input, folder). A patch is an edit of
-    each file it names."""
+    """The call a program is about to make, as Claude Code would name it: (tool, input, folder). One for each file or
+    folder it names, in whatever field, since each program reads its own. A patch is an edit of each file in it."""
     asked = data.get("toolCall") or {}  # Antigravity
-    tool = str(data.get("tool_name") or asked.get("name") or "")
+    name = str(data.get("tool_name") or asked.get("name") or "")
     call = data.get("tool_input") or asked.get("args") or {}
     cwd = Path(data.get("cwd") or next(iter(data.get("workspacePaths") or []), None) or os.getcwd())
-    if tool == "apply_patch":
-        return [("Edit", {"file_path": path}, cwd) for path in PATCHED.findall(str(call.get("command") or ""))]
-    if tool not in NAMES:
-        return [(tool, call, cwd)]
-    tool = NAMES[tool]
+
+    def given(keys: tuple[str, ...]) -> list[str]:
+        values = [call[key] for key in keys if call.get(key)]
+        return [str(one) for value in values for one in (value if isinstance(value, list) else [value])]
+
+    patch = given(("patch", "command", "input") if name == "apply_patch" else ("patch",))
+    if patch and name not in (*OURS, *NAMES):
+        return [("Edit", {"file_path": path}, cwd) for text in patch for path in PATCHED.findall(text)]
+    tool = name if name in OURS else NAMES.get(name) or ("Bash" if given(COMMANDS) else "Edit")
     if tool in ("Bash", "Monitor"):
-        folder = call.get("cwd") or call.get("dir_path") or "."
-        return [(tool, {"command": call.get("command") or call.get("CommandLine")}, cwd / str(folder))]
-    given = [call.get(key) for key in ("file_path", "path", "Path", "target_file", "dir_path") if call.get(key)]
-    paths = given[:1] or call.get("include") or [""]
-    glob = call.get("glob") or call.get("include_pattern")
-    return [(tool, {"path": path, "glob": glob}, cwd) for path in ([paths] if isinstance(paths, str) else paths)]
+        said = [call[key] for key in COMMANDS if call.get(key)]
+        commands = [shlex.join(map(str, c)) if isinstance(c, list) else str(c) for c in said]
+        return [(tool, {"command": c}, cwd / folder) for c in commands for folder in given(FOLDERS) or ["."]]
+    globs = given(GLOBS) or [""]
+    return [(tool, {"path": path, "glob": glob}, cwd) for path in given(PATHS) or [""] for glob in globs]
 
 
 def check_call(tool: str, call: dict, cwd: Path, config: dict) -> None:
@@ -739,8 +760,10 @@ def main() -> int:
     data: dict = {}
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))  # Cursor on Windows puts a mark in front
-        for tool, call, cwd in calls_in(data):
-            check_call(tool, call, cwd, load_config())
+        calls = calls_in(data)
+        config = load_config()  # once: a patch can name hundreds of files, and the program waits 10 seconds
+        for tool, call, cwd in calls:
+            check_call(tool, call, cwd, config)
     except Refuse as stop:
         refused = str(stop)
     except Exception as error:  # the guard's own fault must not stop the work: say so on the screen, let the call run

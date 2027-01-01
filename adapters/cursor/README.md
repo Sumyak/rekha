@@ -17,4 +17,5 @@ Cursor has been called Grok Build since 30 November 2026: the desktop app and it
 - In a folder that isn't trusted there is no guard.
 - A cloud agent's first look around, before it may change anything, runs no hooks.
 - What it types into a program that already runs isn't seen: the app passes on only how long the text is.
+- `grok` has other sets of tools, chosen in `~/.grok/config.toml`. The guard knows those of 1 January 2027 (the `cursor` and `codex` sets, and `hashline`); a new one may go unseen.
 - In the app the guard runs twice for most calls, since the app reads `.claude/settings.json` as well. Both give the same answer.

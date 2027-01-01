@@ -38,7 +38,7 @@ AGENT_ENV = (
     "CODEX_SANDBOX",
     "CODEX_THREAD_ID",
     "CURSOR_AGENT",
-    "GROK_AGENT",
+    "GROK_SESSION_ID",
     "GEMINI_CLI",
 )
 

@@ -1,7 +1,7 @@
 {#- .claude/settings.json: the secrets files no tool reads, and the guard before each tool call. Nothing else: what the
     guard refuses, the owner does. Auto memory is off (R045): it is kept on one machine, and what an agent learns
     belongs in the repo. Grok Build (Cursor's terminal program) runs this hook too and turns Claude Code's names into
-    its own, all but `monitor`, so that one is named. -#}
+    its own, all but `monitor`, `Delete`, `apply_patch` and `grep_files`, so those are named. -#}
 {
   "autoMemoryEnabled": false,
   "permissions": {
@@ -10,7 +10,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Monitor|monitor|Read|Edit|Write|MultiEdit|NotebookEdit|Grep",
+        "matcher": "Bash|Monitor|monitor|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Delete|apply_patch|grep_files",
         "hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/guard/guard.py\"", "timeout": 10}]
       }
     ]
