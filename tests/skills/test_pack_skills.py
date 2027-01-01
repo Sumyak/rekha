@@ -33,9 +33,9 @@ SCAFFOLDS = {
     "add-module": ("'new-module' in commands", "new-module"),
     "add-screen": ("flags.has_ui", "new-screen"),
     "add-adapter": ("'new-adapter' in commands", "new-adapter"),
-    "add-migration": ("flags.has_db", "new-migration"),
-    "add-job": ("flags.has_jobs", "new-job"),
-    "add-ai-job": ("flags.has_ai", "new-ai-job"),
+    "add-migration": ("flags.has_db and 'new-migration' in commands", "new-migration"),
+    "add-job": ("flags.has_jobs and 'new-job' in commands", "new-job"),
+    "add-ai-job": ("flags.has_ai and 'new-ai-job' in commands", "new-ai-job"),
     "add-workflow": ("'new-workflow' in commands", "new-workflow"),
     "cleanup": ("true", "cleanup"),
 }

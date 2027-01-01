@@ -42,25 +42,27 @@ def _stack(layout: dict[str, Any]) -> ModuleType:
 
 
 @functools.cache
-def _load(path: Path, beside: tuple[str, ...], layout: str) -> ModuleType:
-    """The pack's check, loaded from its file with the files that will be beside it, whatever layer has
-    them. What it imports there is taken out of
-    `sys.modules` again, so no name of the pack's shadows another module's. There is no repo yet, so the check's
-    `stack` (tools/stack.py) gets the pack's own layout (JSON, as the cache's key)."""
+def _load(path: Path, beside: tuple[str, ...] = (), layout: str = "") -> ModuleType:
+    """A check, loaded from its file with the files that will be beside it, whatever layer has them (its own folder
+    when none is given). What it imports there is taken out of `sys.modules` again, so none of its names shadows
+    another module's. There is no repo yet, so a pack's check gets the pack's own layout (JSON, as the cache's key) as
+    its `stack` (tools/stack.py)."""
+    beside = beside or (str(path.parent),)
     before = set(sys.modules)
     spec = importlib.util.spec_from_file_location(f"rekha_pack_{path.stem}", path)
     if spec is None or spec.loader is None:  # pragma: no cover - load_pack checked the file is there
         raise ImportError(f"can't load {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # dataclasses look their module up there
-    sys.modules["stack"] = _stack(json.loads(layout))
+    if layout:
+        sys.modules["stack"] = _stack(json.loads(layout))
     sys.path[:0] = beside
     try:
         spec.loader.exec_module(module)
     finally:
         for folder in beside:
             sys.path.remove(folder)
-        del sys.modules["stack"]
+        sys.modules.pop("stack", None)
         for name in set(sys.modules) - before - {spec.name}:
             if str(getattr(sys.modules[name], "__file__", None) or "").startswith(beside):
                 del sys.modules[name]
