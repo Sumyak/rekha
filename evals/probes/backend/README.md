@@ -18,7 +18,7 @@ Step 3 of [the plan](../../../docs/plans/v0.1/next-steps.md) (R109). Earlier tri
 
 The table's jobs came first. A sixth, `messages`, was added for the AI features (R114, below).
 
-Two more, from gaps of a live product, are ready and not run yet. `edit`: staff correct an order, and a second person saves a form opened before the first one's change (12 tests; a save that takes whatever comes fails 9). `double`: cash written down by hand, and the same press of the button arrives twice, while two equal parts are both real (10 tests; a plain create fails 5).
+Two more came from gaps of a live product, `edit` and `double` (R120, below).
 
 **Nothing went wrong in the product.** What did was in the repo Rekha writes: time lost, and one job that could not end green.
 
@@ -73,3 +73,22 @@ So the old one was not wrong here: Opus 5.6 built the missing parts itself (a ru
 One run each, so time and tokens are a direction and not a rate; the author of the tests wrote the change.
 
 A fresh reviewer then attacked the changed code for real and found 11 faults, now fixed with a test each. The three worst: an answer with a character Postgres can't keep raised instead of falling back; a tool that queued a job got it run, since the worker queues over a connection of its own; and ten large files at once passed the day's limit six times over, because each file counted as 3,000 tokens. The two runs above are from before these fixes.
+
+## `edit` and `double`: two hands on one record, 2027-01-01 (R120)
+
+`edit`: staff correct an order, and a second person saves a form opened before the first one's change. `double`: cash written down by hand, and the same press of the button arrives twice, while two equal parts are both real. Neither request names its trap. One run each:
+
+| | Starts with | Outcome | Tokens, minutes |
+|---|---|---|---|
+| `edit` | a save that takes whatever comes fails 9 of 12 | 12 of 12: the form carries a version, and an old one gets 409 | 133,000, 5.7 |
+| `double` | a plain create fails 5 of 10 | 10 of 10: the request may carry a key of its own | 122,000, 4.2 |
+| The counter's screen on top of `double`, by another agent | | It sends the key and keeps it when it tries again; in a browser whose first answer got lost, the cash counts once | 215,000, 9 |
+
+In `double` the key is optional, so a caller that leaves it out still writes a repeat down twice. The agent said so in the address's description, and the next one read it. So nothing was added to Rekha for either.
+
+| What stood in the way | Now |
+|---|---|
+| `make verify` stopped at the first red step, so each run showed one fault | It goes on through the quick steps and leaves out only the tests |
+| `make context` asked about ways in that the rule's `checked:` list already names | It reads the list |
+| `before_migration` didn't say where a row's organisation comes from, and the model registry is refused across modules | It names the fixture |
+| This kit kept copies of two files that Rekha writes, which had fallen behind: `make verify` was red before the agent began | `new.sh` changes the two lines |

@@ -100,7 +100,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 | R-LOGS *(warns)* | Logged errors carry the traceback | `log-shape` | |
 | R-PII *(if B2)* | No personal data in logs, fixtures or prompts | `pii-guard` | A redacting log filter; a scan of logs, fixtures and prompts |
 | R-AI *(if B4)* | Only the AI module calls providers; a prompt goes live only after a passing eval run at live settings | `boundary`, `ai-gate` | `live.toml` names each live prompt, its settings, the models' prices and the day's limit; the check wants a passing eval record for exactly those and for the prompt, answer shape and cases as they are, and one more for a backup model |
-| R-TENANT *(if E3)* | Every query is scoped to one organisation | `scoped-data` | The default manager raises on unscoped queries; a cross-organisation leak test |
+| R-TENANT *(if E3)* | Every query is scoped to one organisation | `scoped-data` | The default manager raises on unscoped queries; a table whose own `objects` leaves rows out is refused, since Django saves and follows links through it (R120); a cross-organisation leak test |
 | R-APPEND *(if B5)* | Named records are never changed or deleted | `immutable-record` | Postgres triggers, with tests that try to break them |
 | R-STAGE *(if pilot)* | No new feature switches or "off by default" without the owner | `banned-api` | |
 | R-ASK | Ask-first items wait for the owner | `ask-gate` | Below |

@@ -10,6 +10,7 @@ Checked against the code on 31 Dec 2026 (R114, R115, R116, R117). **Held** means
 | Tests pass, the real flow is broken | Held in part | `make e2e` signs in and walks in a real browser, with a database of its own and seeded people for each role. Which flows it walks is up to the change |
 | Broken links, tabs and labels; pages left behind by a redesign | Held | One screen map, typed links, and `nav-map` fails for a page nobody can reach (R-NAV, R113); a raw address only warns (R-LINKS) |
 | A change in one screen doesn't reach the others | Held in part | Shared data by key, and an open screen asks again (R110, R111); a browser test follows each kind of link to the page it names (R119). Opus 5.6 missed no screen in two large apps (`large-app-screens.md`), but nothing checks it in general |
+| A change behind the screens doesn't reach every caller, job, message and report | Held in part | Opus 5.6 missed none of 184 places in five changes in a row on a large app without Rekha (`large-app-sequences.md`). A rule in `docs/rules.md` names its ways in and fails for one without a test; nothing checks any other change in general |
 | The same helper copied | Held in part since R117 | `make health` lists each one, and the Monday run does too. Nothing stops a copy when it is written |
 | A module reaching into another | Held | `boundary` (R-LAYERS), with no exception ever needed |
 | Old tests left behind | Held | The whole suite in `make verify` |
@@ -23,7 +24,7 @@ Checked against the code on 31 Dec 2026 (R114, R115, R116, R117). **Held** means
 | Rows and files left by deploys, dead workers and old jobs | Held since R115 | Uploads are in the database, `/api/health/jobs` fails when no worker is there, and each night old jobs, files no record holds and expired sessions are deleted |
 | A job done twice, or lost with its worker | Held | Later actions: one row for each key, tried again, a person when it isn't clear |
 | The feature isn't told when a later action gives up | Held where the feature asks | `@later(..., gave_up=…)`: core calls it once when no more tries come. That a feature needs one is only told |
-| Two people change one record and the last one wins; a double click makes two | Open | Being tried on the back end (`evals/probes/backend/`, jobs `edit` and `double`) |
+| Two people change one record and the last one wins; a double click makes two | Tried, nothing holds it | Opus 5.6 got both right from a request that didn't name the trap, and the screen it built on the second sent the key that stops a double (`evals/probes/backend/`, jobs `edit` and `double`). One run each, so no check was added |
 | Another customer's data in a query | Held | `ScopedModel` refuses a query outside its organisation (R-TENANT) |
 | Personal details in logs | Held | A filter on every line, and `pii-guard` (R-PII). An address's own query isn't checked beyond emails and phone numbers |
 | Who looked at a sensitive record | Held since R116, for health and children's data | Each row of a `SensitiveModel` that a request reads leaves a line, written before the answer leaves. The check finds a table that links to a sensitive one or has a telling column; any other must be marked by hand. Jobs, threads, caches, some raw SQL and the database's own console aren't seen. An app that gets health data later waits for `rekha change` (next steps, 5) |
