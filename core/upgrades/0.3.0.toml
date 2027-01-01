@@ -1,0 +1,8 @@
+# What a person notices in 0.3.0. Section 13 says how this file is read.
+schema_version = 1
+
+[[change]]
+says = "The guard also knows your own commands (the ones only you run) when an agent starts them another way, such as through Docker or another package runner."
+
+[[change]]
+says = "A database change that adds steps outside its own list now needs your yes, because the check can't tell what those steps do."

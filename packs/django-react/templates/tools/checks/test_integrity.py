@@ -76,7 +76,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
             found += [Violation(i["rule"], p, None, i["message"], i["fix"], warn=True) for p in gone]
             continue
         for path in change.touched(globs, "AM"):
-            now, before = change.now(path), change.before(path)
+            now, before = change.now(path), change.was(path)
             more = count(now) - count(before)
             if more > 0 and not (before is None and rendered(change, path)):
                 found.append(Violation(i["rule"], path, None, f"{i['message']} ({more} more than on main)", i["fix"]))
