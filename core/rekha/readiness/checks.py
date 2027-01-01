@@ -191,7 +191,7 @@ class Ignored:
 AGENTS, CLAUDE, CLAUDE_DIR, SETTINGS = "AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", ".claude/settings.json"
 CLAUDE_FILES = (CLAUDE, CLAUDE_DIR)  # the project's instructions, as Claude Code reads them
 INSTRUCTIONS = (AGENTS, *CLAUDE_FILES)
-ADOPT = "(`/rekha:adopt` will write this; it is not built yet)"
+ADOPT = "(`/rekha:adopt` writes this)"
 IMPORT = re.compile(r"(?<![\w`])@([^\s`]+)")
 MAX_IMPORT_DEPTH = 5  # Claude Code follows imports five deep
 MAX_IMPORTED = 200  # files brought in by imports, all together
@@ -1175,6 +1175,12 @@ def named_paths(text: str) -> list[str]:
     return out
 
 
+def _deeper(folder: Folder, path: str) -> bool:
+    """Whether the path is there from some folder of the repo: in a repo of several apps, a page often names
+    `shop/models.py` or `models.py` and means `apps/api/shop/models.py`."""
+    return any(f"/{path}/" in f"/{p}/" for p in folder.paths)
+
+
 @check("rulebook.paths", "rulebook", 3)
 def paths(folder: Folder) -> list[Finding]:
     names = [n for n in INSTRUCTIONS if folder.has(n)]
@@ -1193,7 +1199,7 @@ def paths(folder: Folder) -> list[Finding]:
             parts = path.split("/")
             if GENERATED & set(parts) or ignored(parts[0], folder=True) or ignored(parts[-1]):
                 continue
-            if not folder.has(path) and not folder.has_folder(path):
+            if not folder.has(path) and not folder.has_folder(path) and not _deeper(folder, path):
                 missing.append((name, token))
     out = [
         finding(

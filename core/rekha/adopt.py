@@ -18,6 +18,7 @@ import functools
 import io
 import json
 import re
+import subprocess
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -404,10 +405,21 @@ def page(root: Path, setup: dict[str, Any]) -> str:
             lines += ["", f"{title}:", *(f"- {p}" for p in paths)]
     lines += ["", "What must never happen, and how each is kept:"]
     lines += [f"- {n['id']} {n['text']} ({n['how']})" for n in nevers(setup)] or ["- nothing was named"]
+    if hidden := ignored(root, files):
+        lines += ["", "git ignores these here, so nobody else would get them. Fix: take them out of .gitignore:"]
+        lines += [f"- {p}" for p in hidden]
     counts = today(root, setup)
     if counts:
         lines += ["", "Already in the app today, and never reported (only new ones are):", *(f"- {c}" for c in counts)]
     return "\n".join(lines) + "\n"
+
+
+def ignored(root: Path, files: list[File]) -> list[str]:
+    asked = "\0".join(f.path for f in files).encode()
+    done = subprocess.run(
+        ["git", "check-ignore", "-z", "--stdin"], cwd=root, input=asked, capture_output=True, check=False
+    )
+    return [p for p in done.stdout.decode().split("\0") if p]
 
 
 def today(root: Path, setup: dict[str, Any]) -> list[str]:

@@ -131,6 +131,11 @@ def test_a_setup_that_is_wrong_says_where(app: Repo, change: dict[str, object], 
         adopt.read_setup(app.root)
 
 
+def test_what_git_ignores_is_said(app: Repo) -> None:
+    app.write({".gitignore": ".claude/\n"})
+    assert "Fix: take them out of .gitignore:\n- .claude/guard/" in adopt.page(app.root, SETUP)
+
+
 def test_the_commands(app: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     at = ["--repo", str(app.root)]
     assert cli.main(["adopt", "look", *at]) == 0
@@ -164,3 +169,15 @@ def test_the_guard_reads_what_git_holds_and_knows_the_main_branch(app: Repo) -> 
     app.merge()
     write(app, merge="agent")
     assert not runs("gh pr merge 3")  # a branch can't give itself the right: on trunk the owner merges
+
+
+def test_the_skills_example_is_a_setup_rekha_takes(app: Repo) -> None:
+    text = (Path(__file__).resolve().parents[2] / "skills/adopt/SKILL.md").read_text()
+    example = text.split("```json\n")[1].split("```")[0]
+    app.write({".rekha/setup.json": example})
+    setup = adopt.read_setup(app.root)
+    for line in text.splitlines():
+        if line.startswith('| `{"'):
+            check = json.loads(line.split("`")[1])
+            app.write({".rekha/setup.json": json.dumps({**setup, "nevers": [{"text": "x", "checks": [check]}]})})
+            assert adopt.nevers(adopt.read_setup(app.root))[0]["how"]

@@ -26,7 +26,7 @@ LEVEL_NAMES = {0: "not guarded yet", 1: "Guarded", 2: "Verified", 3: "Current"}
 TOP_LEVEL = 3
 HEADINGS = {"fail": "Failing", "unknown": "Couldn't be checked", "info": "For your information"}
 SCHEMA_VERSION = 1
-NEXT = "Next: `/rekha:adopt` will set this repo up from this score; it is not built yet."
+NEXT = "Next: `/rekha:adopt` sets this repo up beside what it has, and keeps today's gaps from growing."
 
 # Always said at the top: a read-only score can't see these.
 NOT_COVERED = (
