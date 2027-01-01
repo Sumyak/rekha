@@ -147,6 +147,16 @@ def test_screens_command_lists_screens_and_links(rendered, name):
     assert "points to it from:" in done.stdout and "frontend/src/app/routes/count-item.tsx" in done.stdout
 
 
+def test_screens_command_leaves_out_a_word_that_is_no_screen(copy, rendered):
+    """`make screens NAME=orders` listed every cache key and sentence with "orders" in it (the growth trials)."""
+    repo = copy(rendered("min-low"))
+    data = repo / "frontend/src/features/counting/data.ts"
+    data.parent.mkdir(parents=True, exist_ok=True)
+    data.write_text('const key = ["count-item", 1];\nconst at = screenById("count-item");\n')
+    said = tool(repo, "screens.py", "count-item").stdout
+    assert "data.ts:2" in said and "data.ts:1" not in said and "routes/count-item.tsx" in said
+
+
 def test_screens_command_names_the_screens_it_knows_when_asked_for_a_missing_one(rendered):
     done = tool(rendered("min-low"), "screens.py", "nope")
     assert done.returncode == 2 and "staff-home" in done.stderr and "Fix:" in done.stderr

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-__version__ = "0.3.3"
+__version__ = "0.3.4"
 
 # The plugin root: core/rekha/__init__.py -> core/rekha -> core -> root.
 ROOT = Path(__file__).resolve().parents[2]

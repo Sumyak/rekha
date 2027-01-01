@@ -32,7 +32,22 @@ MIGRATION_PATH = re.compile(r"\S*migrations/[0-9]{4}_\w+\.py")
 # A dry run at verbosity 3 prints each file's name, what it does, then its text under this heading.
 FULL_TEXT = re.compile(r"^Full migrations file '([^'\n]+)':\n", re.MULTILINE)
 NEXT_FILE = re.compile(r"^(?:Migrations for '[^'\n]+':|  \S*migrations/[0-9]{4}_\w+\.py)$", re.MULTILINE)
+QUIT = 3  # Django's exit code for the answer "Quit and manually define a default value in models.py"
 CHECKS = "tools/checks"
+# `manage.py` whose dry run asks what the real run asks. Django's own leaves its questions out of a dry run, and then
+# prints a file without the answer: a preview that isn't the file, and that said "needs no yes" too easily.
+ASKING = """
+import runpy, sys
+from django.db.migrations.questioner import InteractiveMigrationQuestioner as Asks
+begin = Asks.__init__
+def ask(self, *args, **kwargs):
+    begin(self, *args, **kwargs)
+    self.dry_run = False
+Asks.__init__ = ask
+sys.path.insert(0, "backend")
+sys.argv[0] = "backend/manage.py"
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
 
 
 def migration_files(root: Path) -> set[Path]:
@@ -54,7 +69,14 @@ def answered(answers: str) -> str:
 def nobody_answered(module: str, dry: str = "") -> ScaffoldError:
     return ScaffoldError(
         "Django asks the question above, and nobody is at the keyboard. Fix: choose, and run it again with the "
-        f'answer, like `make new-migration MODULE={module}{dry} ANSWER=2` (more questions: ANSWER="2 y").'
+        f"answer, like `make new-migration MODULE={module}{dry} ANSWER=2`"
+        ' (a choice that asks on: ANSWER="1 0"; more questions: ANSWER="2 y").'
+    )
+
+
+def told_to_stop() -> ScaffoldError:
+    return ScaffoldError(
+        "Django stopped, as that answer says. Fix: give the field a default in the model, and run it again."
     )
 
 
@@ -68,7 +90,7 @@ def previews(root: Path, module: str, answers: str = "") -> list[tuple[str, str 
     check_module(root, module)
     env = {**os.environ, **worktree_env.current(), "PYTHONDONTWRITEBYTECODE": "1"}  # no __pycache__ either
     done = subprocess.run(
-        ["uv", "run", "python", "backend/manage.py", "makemigrations", module]
+        ["uv", "run", "python", "-c", ASKING, "makemigrations", module]
         + ["--dry-run", "--no-color", "--verbosity", "3"],
         cwd=root,
         env=env,
@@ -80,6 +102,8 @@ def previews(root: Path, module: str, answers: str = "") -> list[tuple[str, str 
     if "EOFError" in done.stderr:
         print(done.stdout, flush=True)
         raise nobody_answered(module, " DRY=1")
+    if done.returncode == QUIT:
+        raise told_to_stop()
     if done.returncode != 0:
         sys.stderr.write(done.stdout + done.stderr)
         raise ScaffoldError("makemigrations failed (see above). Fix that, then run the preview again.")
@@ -142,6 +166,8 @@ def create(root: Path, module: str, answers: str = "") -> list[Path]:
         sys.stderr.write(done.stderr)
     else:
         done = subprocess.run(command, cwd=root, env=env, check=False)
+    if done.returncode == QUIT:
+        raise told_to_stop()
     if done.returncode != 0:
         raise ScaffoldError("makemigrations failed (see above). Fix that, then run `make new-migration` again.")
     new = sorted(migration_files(root) - before)

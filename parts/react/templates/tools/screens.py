@@ -270,8 +270,8 @@ def browser_tests(names: list[str], root: Path = ROOT) -> tuple[str, str]:
     return RULE_SPECS, rf"(^| )({ids}) as [^:]+: loads |: ({ids})(,| opens )|: the links on ({ids}) lead "
 
 
-def uses(root: Path, needles: list[str]) -> list[str]:
-    """`path:line  text` for each source line holding a needle (generated code and nav.ts are skipped)."""
+def uses(root: Path, screen: str, needles: list[str]) -> list[str]:
+    """`path:line  text` for each source line that names the screen or holds a needle (not generated code or nav.ts)."""
     found: list[str] = []
     skip = {NAV.as_posix()}
     for path in sorted((root / SOURCES).rglob("*.ts*")):
@@ -279,7 +279,11 @@ def uses(root: Path, needles: list[str]) -> list[str]:
         if "/shared/api/" in rel or rel in skip or rel.endswith("routeTree.gen.ts"):
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if any(n in line for n in needles):
+            # `"orders"` is also a list's cache key or a word in a sentence: only src/app, or a line about screens,
+            # means the screen by it.
+            if any(n in line for n in needles) or (
+                f'"{screen}"' in line and ("/src/app/" in rel or "screen" in line.lower())
+            ):
                 found.append(f"{rel}:{number}  {line.strip()}")
     return found
 
@@ -318,10 +322,10 @@ def describe(name: str, root: Path = ROOT) -> str:
         for child in screens:
             if child["under"] == s["id"]:
                 out.append(f'  page under it: {child["id"]} ("{child["label"]}") at {child["to"]}')
-        needles = [f'"{s["id"]}"', f'"{s["to"]}"']
+        needles = [f'"{s["to"]}"']
         if s["canonicalFor"] or not in_menu(s):
             needles.append(f"{helper}(")
-        pointing = uses(root, needles)
+        pointing = uses(root, str(s["id"]), needles)
         out.append("  points to it from:" if pointing else "  nothing outside the map points to it")
         out.extend(f"    {line}" for line in pointing)
     return "\n".join(out)

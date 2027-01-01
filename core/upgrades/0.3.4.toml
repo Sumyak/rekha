@@ -1,0 +1,5 @@
+# What this version changes for a person whose repo an older Rekha set up (core/upgrades/0.2.0.toml says how it is read).
+schema_version = 1
+
+[[change]]
+says = "The preview of a database change asks the same questions as the change itself, so what it says about your stored data is about the real file."

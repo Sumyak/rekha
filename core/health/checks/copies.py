@@ -27,7 +27,12 @@ OWN_MODULES = ("accounts", "core", "ai")  # Rekha's
 WORTH_SHARING = 25  # parts of a Python function (its syntax tree's nodes): fewer is a line or two
 LINES = 4  # of a function of the screens
 ALIKE = 0.8  # of two private functions of one name: in a real large app, most below this only shared the name
-SHOWN = 5
+SHOWN = 5  # with every place; the rest by name and one place
+NAMED = 20
+FIX = (
+    "ask your agent to keep one, in the module that owns the subject or in `core` (`src/shared` for a "
+    "screen's), and to use it from the others"
+)
 
 
 @check(ID, "rules", None)
@@ -66,17 +71,16 @@ def copied(repo: Repo) -> list[Finding]:
     groups.sort(key=lambda g: (-len(g[1]), g[1]))
     out = [_finding(*group) for group in groups[:SHOWN]]
     if len(groups) > SHOWN:
-        out.append(_finding("and others", [f"{len(groups) - SHOWN} more"], ""))
+        rest = groups[SHOWN:]
+        named = ", ".join(f"`{name}` ({places[0]})" for name, places, _ in rest[:NAMED])
+        more = f", and {len(rest) - NAMED} others" if len(rest) > NAMED else ""
+        what = f"{len(rest)} more helpers are copied" if len(rest) > 1 else "one more helper is copied"
+        out.append(Finding(ID, "rules", None, "info", what, named + more, FIX))
     return out
 
 
 def _finding(name: str, places: list[str], how: str) -> Finding:
-    what = f"the helper `{name}` {how} {len(places)} times" if how else f"{places[0]} helpers are copied"
-    fix = (
-        "ask your agent to keep one, in the module that owns the subject or in `core` (`src/shared` for a "
-        "screen's), and to use it from the others"
-    )
-    return Finding(ID, "rules", None, "info", what, ", ".join(places) if how else "the same kinds of place", fix)
+    return Finding(ID, "rules", None, "info", f"the helper `{name}` {how} {len(places)} times", ", ".join(places), FIX)
 
 
 def _alike(found: list[tuple[str, str, str]]) -> list[str]:
