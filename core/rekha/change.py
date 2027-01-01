@@ -12,9 +12,12 @@ import ast
 import copy
 import functools
 import re
+import signal
 import subprocess
+import threading
 import tomllib
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
@@ -23,13 +26,13 @@ from pathlib import Path
 from typing import Any
 
 import rekha
-from rekha import interview, unpack
+from rekha import interview, unpack, written
 from rekha.context import build_context
 from rekha.derive import derive
 from rekha.expr import truth
-from rekha.fsutil import atomic_write_bytes, atomic_write_text
+from rekha.fsutil import atomic_write_bytes, atomic_write_text, write_link
+from rekha.manifest import AS_WRITTEN, LINK, Manifest, content, file_drift, sha256_bytes
 from rekha.manifest import PATH as MANIFEST_PATH
-from rekha.manifest import Manifest, file_drift, sha256_bytes
 from rekha.pack import Pack, load_pack
 from rekha.preflight import has_commit
 from rekha.profile import (
@@ -47,6 +50,7 @@ from rekha.render import (
     Planned,
     RenderResult,
     is_migration,
+    other_version,
     pack_tools,
     plan,
     prune_empty_parents,
@@ -56,13 +60,17 @@ from rekha.render import (
 from rekha.shared import repo_tool
 
 SHOWN = 40  # places listed for one kind of finding; the rest are counted
-DECISIONS = "docs/decisions/"  # a merged decision never changes
+DECISIONS = "docs/decisions/"
+DECISION = re.compile(rf"{DECISIONS}\d")  # a merged decision never changes
 HISTORY = (DECISIONS, "docs/plans/", "docs/handoffs/", ".rekha/")  # what was said then, and Rekha's own files
 GENERATED = re.compile(r"\.gen\.\w+$")  # the repo's own commands write these again (`make api`)
 YOUR_VERSION = "your own version of a file of Rekha's: make the change in it yourself"
 UNORDERED = ("B2", "B5", "H1")  # lists whose order says nothing
 GONE = "moved or taken out since; where it is now"
 OUTLIVED = "written for the old answer and changed since: take out what no longer applies"
+# Lines whose order says nothing: a whole import on one line, and a name in `__all__`.
+IMPORT = re.compile(r"(?!from __future__)(?:from [\w.]+ import [\w, ]+|import [\w., ]+|import [^()]* from \"[^\"]+\";)")
+OFFERED = re.compile(r"""\s+["']\w+["'],""")
 ELSEWHERE = {
     "B3": "a never is added or changed with the repo's add-check skill, which also writes its check",
     "G1": "it only chose how many questions the interview asked. Change the answer itself",
@@ -81,6 +89,8 @@ class Place:
     path: str
     line: int  # 1-based, in the file as it is now; 0 for the whole file
     says: str
+    was: tuple[str, ...] = ()  # the lines the merge couldn't place, whole: `says` cuts long ones
+    will: tuple[str, ...] = ()
 
     def __str__(self) -> str:
         return f"{self.path}:{self.line}: {self.says}" if self.line else f"{self.path}: {self.says}"
@@ -97,27 +107,39 @@ def together(places: list[Place]) -> list[str]:
     ]
 
 
-@dataclass
-class Change:
-    qid: str
-    header: str
-    before: str
-    after: str
-    also: list[str]  # answers that came or went with it, in words
-    data: dict[str, Any]  # the profile with the answer changed
-    stakes: tuple[list[str], list[str]]
-    rules_added: list[str]
-    rules_gone: list[str]
-    rules_changed: list[str]
-    owned: list[str]
+@dataclass(kw_only=True)
+class Difference:
+    """What one render writes and another doesn't, as it lands on a repo a team works in. `rekha change` compares two
+    answers, `rekha upgrade` two versions of Rekha."""
+
+    data: dict[str, Any]  # the profile as it will be
+    new: dict[str, Planned]  # the render as it will be
+    bases: dict[str, bytes] = field(default_factory=dict)  # from now on, what Rekha last wrote for these files
+    outlived: str = OUTLIVED
+    goes: str = "written for the old answer, never touched"
+    fits: str = "the new answer"
+    rules_added: list[str] = field(default_factory=list)
+    rules_gone: list[str] = field(default_factory=list)
+    rules_changed: list[str] = field(default_factory=list)
+    owned: list[str] = field(default_factory=list)
     merged: dict[str, bytes] = field(default_factory=dict)  # the team's files whose untouched lines change
     created: list[str] = field(default_factory=list)
-    deleted: list[str] = field(default_factory=list)  # written for the old answer, and never touched since
+    deleted: list[str] = field(default_factory=list)  # nobody ever touched them
     by_hand: list[Place] = field(default_factory=list)
     tables: list[str] = field(default_factory=list)  # their app goes: left in the database, with what they hold
     dropped: list[str] = field(default_factory=list)  # their app stays: its next migration deletes them
     kept_migrations: list[str] = field(default_factory=list)
     work: list[str] = field(default_factory=list)
+
+
+@dataclass(kw_only=True)
+class Change(Difference):
+    qid: str
+    header: str
+    before: str
+    after: str
+    also: list[str]  # answers that came or went with it, in words
+    stakes: tuple[list[str], list[str]]
 
 
 @dataclass
@@ -144,31 +166,102 @@ def merge(path: str, base: str, new: str, current: str) -> tuple[str, list[Place
     for block in SequenceMatcher(None, was, now, autojunk=False).get_matching_blocks():
         at |= {block.a + i: block.b + i for i in range(block.size)}
     at[-1], at[len(was)] = -1, len(now)  # the file's two ends
+    once = {line for line, n in Counter(was).items() if n == 1} & {line for line, n in Counter(now).items() if n == 1}
+
+    def sure(i: int) -> bool:
+        """Whether the lines that match around this one are the same lines, not a copy elsewhere (`return None`)."""
+        for step in (-1, 1):
+            k = i
+            while k in at and at[k] - at[i] == k - i:
+                if k in (-1, len(was)) or was[k] in once:
+                    return True
+                k += step
+        return False
+
     edits: list[tuple[int, int, list[str]]] = []
     places: list[Place] = []
     for tag, i1, i2, j1, j2 in SequenceMatcher(None, was, will, autojunk=False).get_opcodes():
         if tag == "equal":
             continue
-        # The lines themselves, and the one on each side when nothing but an insertion ties them to a place.
-        first, last = (i1, i2 - 1) if i2 > i1 else (i1 - 1, i1)
-        spot = [at.get(i) for i in range(first, last + 1)]
-        start = spot[0]
-        if start is not None and all(s == start + k for k, s in enumerate(spot)):
-            begin = start if i2 > i1 else start + 1
-            edits.append((begin, begin + i2 - i1, will[j1:j2]))
-            continue
+        gone, wanted = was[i1:i2], will[j1:j2]
         before = max((at[i] for i in range(-1, i1) if i in at), default=-1)
         after = min((at[i] for i in range(i2, len(was) + 1) if i in at), default=len(now))
-        if will[j1:j2] and "".join(will[j1:j2]) in "".join(now[before + 1 : after]):
-            continue  # the team already wrote it
-        places.append(Place(path, max(before + 2, 1), _wanted(was[i1:i2], will[j1:j2])))
+        page = path.endswith(".md")
+        theirs = page and any(x.startswith("#") and x in now and x not in was for x in wanted)
+        if theirs and _holds(now, wanted):
+            continue  # the same section already
+        if page and not theirs and not gone and (found := _own_section(was, wanted, i1, at, now)):
+            edits.append((found[0], found[0], found[1]))
+            continue
+        # The lines themselves, and the one on each side when nothing but an insertion ties them to a place.
+        first, last = (i1, i2 - 1) if gone else (i1 - 1, i1)
+        spot = [at.get(i) for i in range(first, last + 1)]
+        start = spot[0]
+        if start is not None and all(s == start + k for k, s in enumerate(spot)) and sure(first) and not theirs:
+            begin = start if gone else start + 1
+            edits.append((begin, begin + len(gone), wanted))
+            continue
+        between = now[before + 1 : after]
+        if _holds(between, wanted) if wanted else not "".join(between).strip():
+            continue  # the team already wrote it, or took it out
+        if not gone and (found := _anywhere(wanted, now, before, after)):
+            edits.append((found[0], found[0], found[1]))
+            continue
+        lines = tuple(gone), tuple(wanted)
+        places.append(Place(path, max(before + 2, 1), _wanted(*lines), *lines))
     for begin, end, lines in reversed(edits):
         now[begin:end] = lines
     return "".join(now), places
 
 
-def _wanted(was: list[str], will: list[str]) -> str:
-    def said(lines: list[str]) -> str:
+def _holds(text: list[str], lines: list[str]) -> bool:
+    """Whether `lines` stand in `text`, one after the other; empty lines don't count."""
+    here, want = ([x.rstrip() for x in some if x.strip()] for some in (text, lines))
+    return any(here[i : i + len(want)] == want for i in range(len(here) - len(want) + 1))
+
+
+def _own_section(
+    was: list[str], lines: list[str], i: int, at: dict[int, int], now: list[str]
+) -> tuple[int, list[str]] | None:
+    """Where a new section of a page goes when the team wrote more under the heading above it, and its lines: below
+    theirs, which would otherwise stand under the new heading. None where nothing of theirs is there."""
+    text = "".join(lines).strip("\n").splitlines(keepends=True)
+    k = next((k for k in range(i, len(was)) if was[k].strip()), len(was))  # the heading that follows, or the end
+    if not (text and text[0].startswith("#") and k in at) or k < len(was) and not was[k].startswith("#"):
+        return None
+    last = max((at[j] for j in range(-1, i) if j in at and (j < 0 or was[j].strip())), default=-1)
+    theirs = [line for line in now[last + 1 : at[k]] if line.strip()]
+    deep = len(text[0]) - len(text[0].lstrip("#"))
+    if not theirs or not now[at[k] - 1].endswith("\n"):
+        return None
+    if any(0 < len(x) - len(x.lstrip("#")) < deep for x in theirs):
+        return None
+    text[-1] = text[-1].rstrip("\n") + "\n"
+    above = [] if not now[at[k] - 1].strip() else ["\n"]
+    return at[k], [*above, *text, *(["\n"] if k < len(was) else [])]
+
+
+def _anywhere(lines: list[str], now: list[str], before: int, after: int) -> tuple[int, list[str]] | None:
+    """Where new lines go whose order says nothing, next to a line of their kind, though the team wrote some there
+    too; and which of them, without those that stand there already. None for any other line."""
+    for kind in (IMPORT, OFFERED):
+        if not all(kind.fullmatch(line.rstrip()) for line in lines):
+            continue
+        for near, spot in ((before, before + 1), (after, after)):
+            if not (0 <= near < len(now) and kind.fullmatch(now[near].rstrip())):
+                continue
+            if kind is IMPORT:
+                return spot, [line for line in lines if line not in now]
+            outer = [i for i, x in enumerate(now) if x.strip() and not x[0].isspace()]
+            top = max((i for i in outer if i < near), default=0)
+            if now[top].startswith("__all__"):
+                names = now[top : min((i for i in outer if i > near), default=len(now))]
+                return spot, [line for line in lines if line not in names]
+    return None
+
+
+def _wanted(was: tuple[str, ...], will: tuple[str, ...]) -> str:
+    def said(lines: tuple[str, ...]) -> str:
         text = " / ".join(line.strip() for line in lines if line.strip())
         return text if len(text) <= 160 else text[:157] + "..."
 
@@ -180,7 +273,7 @@ def _wanted(was: list[str], will: list[str]) -> str:
 # --- what the answer changes -------------------------------------------------------------------
 
 
-def _planned(data: dict[str, Any], pack: Pack, root: Path) -> dict[str, Planned]:
+def planned_for(data: dict[str, Any], pack: Pack, root: Path) -> dict[str, Planned]:
     profile = Profile.from_dict(data)
     return {p.dest: p for p in pack_tools(plan(build_context(profile, pack), pack, profile.adapters, root))[0]}
 
@@ -207,12 +300,12 @@ def _with_answer(data: dict[str, Any], qid: str, value: Any, pack: Pack) -> dict
     return new
 
 
-def _tracked(repo: Path) -> list[str]:
-    found = _git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+def tracked(repo: Path) -> list[str]:
+    found = git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     return [] if found is None else [f for f in found.split("\0") if f]
 
 
-def _git(repo: Path, *args: str) -> str | None:
+def git(repo: Path, *args: str) -> str | None:
     try:
         done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
@@ -220,7 +313,7 @@ def _git(repo: Path, *args: str) -> str | None:
     return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
 
 
-def _text(path: Path) -> str | None:
+def read_text(path: Path) -> str | None:
     if path.is_symlink() or not path.is_file():
         return None
     try:
@@ -243,26 +336,38 @@ def _check_rendered(old: dict[str, Planned], manifest: Manifest, repo: Path) -> 
     if other:
         raise ChangeError(
             f"The files here aren't the ones this Rekha writes for the profile as it is ({len(other)} differ, "
-            f"{other[0]} first): another version of Rekha wrote them, or the profile was edited and never rendered. "
-            f"Fix: run `{interview.RENDER_NEXT}` and `make verify`, in a pull request of its own, then "
-            "change the answer."
+            f"{other[0]} first): another copy of this version wrote them, or the profile was edited and never "
+            "rendered. Fix: run `rekha upgrade`, which shows the difference, or, for an edited profile, "
+            f"`{interview.RENDER_NEXT}`, in a pull request of its own, then change the answer."
         )
 
 
-def _check_ours(old: dict[str, Planned], new: dict[str, Planned], manifest: Manifest, repo: Path) -> None:
+def check_ours(old: Collection[str], new: dict[str, Planned], manifest: Manifest, repo: Path) -> None:
     """Each file of Rekha's is as it was written, or the change would pass over what somebody did to it, and no file
     of the team's is where a new one of Rekha's goes."""
-    drifted = [
+    if drifted := changed_by_hand(old, manifest, repo):
+        raise ChangeError(
+            f"{first_of(drifted)} was changed by hand, and Rekha writes it. Fix: take the edit back "
+            f"(`git log -- {drifted[0]}`). Or keep it as your own version: `{interview.RENDER_NEXT} --keep-edits`, in "
+            "a pull request of its own, then change the answer."
+        )
+    check_in_the_way(new, manifest, repo)
+
+
+def changed_by_hand(old: Collection[str], manifest: Manifest, repo: Path) -> list[str]:
+    """Rekha's own files that aren't as it wrote them, and aren't recorded as the team's own version."""
+    return [
         dest
         for dest, entry in sorted(manifest.files.items())
         if entry.kind == "owned" and dest in old and not GENERATED.search(dest) and file_drift(repo / dest, entry)
     ]
-    if drifted:
-        raise ChangeError(
-            f"{drifted[0]} was changed by hand{f' (and {len(drifted) - 1} more)' if len(drifted) > 1 else ''}, and "
-            f"Rekha writes it. Fix: take the edit back (`git log -- {drifted[0]}`). Or keep it as your own version: "
-            f"`{interview.RENDER_NEXT} --keep-edits`, in a pull request of its own, then change the answer."
-        )
+
+
+def first_of(paths: list[str]) -> str:
+    return f"{paths[0]} (and {len(paths) - 1} more)" if len(paths) > 1 else paths[0]
+
+
+def check_in_the_way(new: dict[str, Planned], manifest: Manifest, repo: Path) -> None:
     for dest, p in new.items():
         target = repo / dest
         if (
@@ -272,8 +377,22 @@ def _check_ours(old: dict[str, Planned], new: dict[str, Planned], manifest: Mani
             or not (target.exists() or target.is_symlink())
         ):
             continue
-        if target.is_symlink() or not target.is_file() or target.read_bytes() != p.data:
+        if content(target, p.mode) != p.data:
+            if p.mode == LINK and target.is_dir():
+                raise ChangeError(
+                    f"{dest} is a folder of yours, and Rekha makes a link there. Fix: move what is in it to where the "
+                    f"link goes ({(target.parent / p.data.decode()).resolve().relative_to(repo).as_posix()}), then "
+                    "remove the folder, in a pull request of its own."
+                )
             raise ChangeError(f"{dest} is a file of yours, and Rekha would write its own there. Fix: move yours first.")
+
+
+def check_own_repo(repo: Path) -> None:
+    top = git(repo, "rev-parse", "--show-toplevel")
+    if top and Path(top.strip()).resolve() != repo and git(repo, "ls-files", ".rekha"):
+        raise ChangeError(
+            f"{repo} is a folder inside the git repo {top.strip()}. Rekha's repo has to be one of its own."
+        )
 
 
 def preview(profile_path: Path, qid: str, value: str, rekha_root: Path | None = None) -> Change:
@@ -295,16 +414,14 @@ def preview(profile_path: Path, qid: str, value: str, rekha_root: Path | None = 
     if after == before or same_set:
         raise ChangeError(f"{qid} already is {interview.label_of(question, before)}, so there is nothing to change.")
     new_data = _with_answer(data, qid, after, pack)
-    old, new = _planned(data, pack, root), _planned(new_data, pack, root)
+    old, new = planned_for(data, pack, root), planned_for(new_data, pack, root)
     manifest = Manifest.load(repo)
+    if why := other_version(manifest, data["rekha_version"]):
+        raise ChangeError(why)
     _check_rendered(old, manifest, repo)
-    _check_ours(old, new, manifest, repo)
+    check_ours(old, new, manifest, repo)
 
-    top = _git(repo, "rev-parse", "--show-toplevel")
-    if top and Path(top.strip()).resolve() != repo and _git(repo, "ls-files", ".rekha"):
-        raise ChangeError(
-            f"{repo} is a folder inside the git repo {top.strip()}. Rekha's repo has to be one of its own."
-        )
+    check_own_repo(repo)
     committed = has_commit(repo)
     said = [derive(Profile.from_dict(d)).stakes_said for d in (data, new_data)]
     rules = [rules_md_rules(p[RULES_MD].data.decode("utf-8")) if RULES_MD in p else {} for p in (old, new)]
@@ -315,25 +432,29 @@ def preview(profile_path: Path, qid: str, value: str, rekha_root: Path | None = 
         after=_label(question, after),
         also=_also(data, new_data, qid),
         data=new_data,
+        new=new,
         stakes=(said[0], said[1]),
         rules_added=[f"{r}: {t[0]}" for r, t in rules[1].items() if r not in rules[0]],
         rules_gone=[f"{r}: {t[0]}" for r, t in rules[0].items() if r not in rules[1]],
-        rules_changed=[r for r, t in rules[1].items() if r in rules[0] and t != rules[0][r]],
-        owned=[],
+        rules_changed=[f"{r}: {t[0]}" for r, t in rules[1].items() if r in rules[0] and t != rules[0][r]],
     )
+    turned: list[str] = []
     for dest in sorted(old.keys() | new.keys()):
         was, will = old.get(dest), new.get(dest)
         if GENERATED.search(dest):
             continue
         if was and will and was.data == will.data:
             continue
-        folder = dest.split("migrations/")[0]  # its app, for a migration
-        stays = any(d.startswith(folder) and d.endswith("/models.py") or d == f"{folder}apps.py" for d in new)
-        _one_file(change, repo, manifest, dest, was, will, committed=committed, app_stays=stays)
+        one_file(change, repo, manifest, dest, was, will, committed=committed)
+        if was and will and was.kind == will.kind == "seeded":
+            turned.append(dest)
+    for dest, base in written.originals(repo, manifest, turned).items():  # written by an older Rekha, perhaps
+        lines = (d.decode("utf-8") for d in (old[dest].data, new[dest].data, base))
+        change.bases[dest] = merge(dest, *lines)[0].encode("utf-8")
     word = "organisation" if qid == "E3" and not after else None
-    _still_there(change, repo, manifest, old, new, _name_gone(qid, before, after), word)
+    still_there(change, repo, manifest, old, new, _name_gone(qid, before, after), word)
     if qid == "E3":  # the column is on every table of the team's that holds an organisation's rows
-        ours = [p for p in _tracked(repo) if is_migration(p) and p not in old]
+        ours = [p for p in tracked(repo) if is_migration(p) and p not in old]
         change.kept_migrations = sorted({*change.kept_migrations, *ours})
     lists = answer_is_list(qid)
     was_list, now_list = (list(before or []), list(after)) if lists else ([], [])
@@ -380,8 +501,8 @@ def _also(data: dict[str, Any], new: dict[str, Any], qid: str) -> list[str]:
     return out
 
 
-def _one_file(
-    change: Change,
+def one_file(
+    change: Difference,
     repo: Path,
     manifest: Manifest,
     dest: str,
@@ -389,8 +510,8 @@ def _one_file(
     will: Planned | None,
     *,
     committed: bool,
-    app_stays: bool,
 ) -> None:
+    """One file the two renders don't write alike: into the part of `change` it belongs to."""
     some = will or was
     assert some is not None
     target = repo / dest
@@ -399,7 +520,11 @@ def _one_file(
         if was or there:  # one that isn't there any more was renamed or squashed into another
             change.kept_migrations.append(dest)
             if was and will is None:
-                app = dest.split("/migrations/")[0].rsplit("/", 1)[-1]
+                folder = dest.split("migrations/")[0]
+                app = folder.rstrip("/").rsplit("/", 1)[-1]
+                app_stays = any(
+                    d.startswith(folder) and d.endswith("/models.py") or d == f"{folder}apps.py" for d in change.new
+                )
                 models = re.findall(r'CreateModel\(\s*name="(\w+)"', was.data.decode("utf-8", "replace"))
                 (change.dropped if app_stays else change.tables).extend(f"{app}.{m}" for m in models)
         else:
@@ -408,29 +533,30 @@ def _one_file(
     if some.kind != "seeded":
         entry = manifest.get(dest)
         if entry is not None and entry.edited:
-            change.by_hand.append(Place(dest, 0, YOUR_VERSION if will else OUTLIVED))
+            change.by_hand.append(Place(dest, 0, YOUR_VERSION if will else change.outlived))
         else:
             verb = "new" if was is None else "goes" if will is None else "changes"
             change.owned.append(f"{dest} ({verb})")
         return
-    if dest.startswith(DECISIONS) and committed:
+    if DECISION.match(dest) and committed:
         return
     if was is None:
-        if there:
+        if there and read_text(target) != some.data.decode("utf-8"):
             change.by_hand.append(Place(dest, 0, "Rekha would write this file now, and there is one already"))
-        else:
+        elif not there:
             change.created.append(dest)
         return
     if not there:
         if will:
-            _, places = merge(dest, was.data.decode("utf-8"), will.data.decode("utf-8"), "")
-            wanted = list(dict.fromkeys(p.says for p in places))
-            change.by_hand += [Place(dest, 0, f"{GONE}: {says}") for says in wanted]
+            lines = [p.data.decode("utf-8").splitlines(keepends=True) for p in (was, will)]
+            parts = SequenceMatcher(None, *lines, autojunk=False).get_opcodes()
+            wanted = [(tuple(lines[0][a:b]), tuple(lines[1][c:d])) for tag, a, b, c, d in parts if tag != "equal"]
+            change.by_hand += [Place(dest, 0, f"{GONE}: {_wanted(*w)}", *w) for w in dict.fromkeys(wanted)]
         return
-    current = _text(target)
+    current = read_text(target)
     if will is None:
         if target.is_symlink() or target.read_bytes() != was.data:
-            change.by_hand.append(Place(dest, 0, OUTLIVED))
+            change.by_hand.append(Place(dest, 0, change.outlived))
         else:
             change.deleted.append(dest)
         return
@@ -466,8 +592,8 @@ def _exports(files: dict[str, Planned]) -> dict[str, set[str]]:
     return out
 
 
-def _still_there(
-    change: Change,
+def still_there(
+    change: Difference,
     repo: Path,
     manifest: Manifest,
     old: dict[str, Planned],
@@ -480,16 +606,17 @@ def _still_there(
     was, will = _exports(old), _exports(new)
     offers = {m: was[m] - will[m] if m in will else None for m in was if was[m] - will.get(m, set()) or m not in will}
     known = {(p.path, p.line) for p in change.by_hand}
-    for path in _tracked(repo):
+    for path in tracked(repo):
         entry = manifest.get(path)
         if path.startswith(HISTORY) or is_migration(path) or GENERATED.search(path) or path in change.deleted:
             continue
-        if entry is not None and entry.kind != "seeded":
+        ours = change.new.get(path)
+        if entry is not None and entry.kind != "seeded" or ours is not None and ours.kind != "seeded":
             continue
         code = path.endswith(".py") and bool(offers or word)
         if not name and not code:
             continue
-        text = (change.merged[path].decode("utf-8") if path in change.merged else _text(repo / path)) or ""
+        text = (change.merged[path].decode("utf-8") if path in change.merged else read_text(repo / path)) or ""
         places = _imports(text, offers) if code else []
         if code and word:
             places += [(n, f"uses {used}") for n, used in _uses(text, word) if n not in {line for line, _ in places}]
@@ -539,17 +666,17 @@ def _uses(text: str, word: str) -> list[tuple[int, str]]:
 # --- writing it --------------------------------------------------------------------------------
 
 
-def _check_branch(repo: Path) -> None:
-    branch = (_git(repo, "symbolic-ref", "--short", "-q", "HEAD") or "").strip()
-    default = (_git(repo, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD") or "").strip()
+def check_branch(repo: Path, what: str = "A changed answer", branch_name: str = "change-setup") -> None:
+    branch = (git(repo, "symbolic-ref", "--short", "-q", "HEAD") or "").strip()
+    default = (git(repo, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD") or "").strip()
     if branch in ("", "main", "master", default.removeprefix("origin/")):
         raise ChangeError(
-            f"A changed answer goes through a pull request, and this is {branch or 'no branch'}. "
-            "Fix: git switch -c change-setup, then run it again."
+            f"{what} goes through a pull request, and this is {branch or 'no branch'}. "
+            f"Fix: git switch -c {branch_name}, then run it again."
         )
-    if _git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
+    if git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
         raise ChangeError("A merge is under way here. Fix: finish it first (`git merge --continue`).")
-    if _git(repo, "status", "--porcelain", "--untracked-files=all") != "":
+    if git(repo, "status", "--porcelain", "--untracked-files=all") != "":
         raise ChangeError("There is work here that isn't committed. Fix: commit it first, so this change stands alone.")
 
 
@@ -564,31 +691,42 @@ def apply(
     if committed:
         if not (words and words.strip()):
             raise ChangeError('The owner\'s own words are the yes. Fix: add --words "<what they said>".')
-        _check_branch(repo)
+        check_branch(repo)
     change = preview(profile_path, qid, value, rekha_root)
-    with _all_or_nothing(repo, change):
-        manifest = Manifest.load(repo)
-        for dest in [*change.created, *change.deleted]:
-            manifest.remove(dest)  # so that the render writes it, now or when the answer is changed back
-        atomic_write_text(profile_path, dump_profile(change.data))
-        manifest.save(repo)
-        result = render(profile_path, repo, rekha_root=rekha_root)
-        for dest, data in change.merged.items():
-            mode = (repo / dest).stat().st_mode & 0o777
-            atomic_write_bytes(repo / dest, data, mode=mode)
-        for dest in change.deleted:
-            (repo / dest).unlink(missing_ok=True)
+    with all_or_nothing(repo, change):
+        result = write(profile_path, repo, change, rekha_root)
         if not committed:
             return Applied(change, result, None, None)
         decision = _write_decision(repo, change, words or "", today)
         return Applied(change, result, decision, _write_plan(repo, change))
 
 
-@contextmanager
-def _all_or_nothing(repo: Path, change: Change) -> Iterator[None]:
-    """A change that fails on the way leaves every file as it was."""
+def write(profile_path: Path, repo: Path, change: Difference, rekha_root: Path | None) -> RenderResult:
+    """The profile, the render, and the team's files. Inside `all_or_nothing`."""
+    manifest = Manifest.load(repo)
+    for dest in [*change.created, *change.deleted]:
+        manifest.remove(dest)  # so that the render writes it, now or when the answer is changed back
+    manifest.rekha_version = rekha.__version__
+    atomic_write_text(profile_path, dump_profile(change.data))
+    manifest.save(repo)
+    result = render(profile_path, repo, rekha_root=rekha_root)
+    for dest, data in change.merged.items():
+        mode = (repo / dest).stat().st_mode & 0o777
+        atomic_write_bytes(repo / dest, data, mode=mode)
+    for dest in change.deleted:
+        (repo / dest).unlink(missing_ok=True)
+    written.record(repo, change.bases)
+    return result
 
-    def written() -> set[str]:
+
+@contextmanager
+def all_or_nothing(repo: Path, change: Difference) -> Iterator[None]:
+    """A change that fails on the way, or is told to stop, leaves every file as it was."""
+
+    def stop(number: int, _frame: object) -> None:
+        raise SystemExit(f"it was told to stop (signal {number})")
+
+    def present() -> set[str]:
         folders = [repo / DECISIONS, repo / "docs/plans/active"]
         found = {f.relative_to(repo).as_posix() for folder in folders if folder.is_dir() for f in folder.iterdir()}
         return found | touched
@@ -597,26 +735,45 @@ def _all_or_nothing(repo: Path, change: Change) -> Iterator[None]:
         *Manifest.load(repo).files,
         MANIFEST_PATH.as_posix(),
         interview.PROFILE.as_posix(),
+        AS_WRITTEN,
         *change.created,
         *change.merged,
     }
     touched |= {line.rsplit(" (", 1)[0] for line in change.owned}
-    before = {p: (f.read_bytes(), f.stat().st_mode & 0o777) for p in written() if (f := repo / p).is_file()}
+
+    def there(path: str) -> tuple[bytes, int | None] | None:
+        file = repo / path
+        if file.is_symlink():
+            return content(file, LINK) or b"", None
+        return (file.read_bytes(), file.stat().st_mode & 0o777) if file.is_file() else None
+
+    before = {p: now for p in present() if (now := there(p))}
+    listens = threading.current_thread() is threading.main_thread()
+    was = signal.signal(signal.SIGTERM, stop) if listens else None  # what ends a command that took too long
     try:
         yield
     except BaseException as e:
-        for path in written():
-            file = repo / path
-            if path not in before and file.is_file():
+        for path in present():
+            file, now, then = repo / path, there(path), before.get(path)
+            if then is None and now:
                 file.unlink()
                 prune_empty_parents(repo, path)
-            elif path in before and (not file.is_file() or file.read_bytes() != before[path][0]):
-                atomic_write_bytes(file, before[path][0], mode=before[path][1])
+            elif then and then != now:
+                data, mode = then
+                if now:
+                    file.unlink()
+                if mode is None:
+                    write_link(file, data.decode("utf-8"))
+                else:
+                    atomic_write_bytes(file, data, mode=mode)
         if (repo / unpack.ARCHIVE).is_file():
             unpack.unpack(repo)
         if isinstance(e, (OSError, ValueError, LookupError, SystemExit)):
             raise ChangeError(f"It stopped on the way, and every file is as it was before. What stopped it: {e}") from e
         raise
+    finally:
+        if listens:
+            signal.signal(signal.SIGTERM, was)
 
 
 def _write_decision(repo: Path, change: Change, words: str, today: date) -> str:
@@ -626,7 +783,7 @@ def _write_decision(repo: Path, change: Change, words: str, today: date) -> str:
         f"change-{change.qid.lower()}",
         f"The setup's answer on {change.header} changed",
         today,
-        modules=_modules(repo, change) or ["repo"],
+        modules=modules_touched(repo, change) or ["repo"],
     )
     changed = _in_short(change)
     if change.rules_added:
@@ -640,13 +797,13 @@ def _write_decision(repo: Path, change: Change, words: str, today: date) -> str:
     return path.relative_to(repo).as_posix()
 
 
-def left(change: Change) -> list[str]:
+def left(change: Difference) -> list[str]:
     """The work left, one line each, for the plan and the report."""
     out = list(change.work)
     if change.by_hand:
         files = len({p.path for p in change.by_hand})
-        places = f"{_count(len(change.by_hand), 'place')} in {_count(files, 'file')}"
-        out.append(f"{places} changed by hand to fit the new answer.")
+        places = f"{count(len(change.by_hand), 'place')} in {count(files, 'file')}"
+        out.append(f"{places} changed by hand to fit {change.fits}.")
     if change.tables:
         out.append(
             f"{', '.join(change.tables)}: the code goes and the database keeps the table with what it holds. "
@@ -667,38 +824,51 @@ def _in_short(change: Change) -> str:
     return f"{change.qid} ({change.header}) was {was} and is now {will}."
 
 
-def _count(n: int, what: str) -> str:
+def count(n: int, what: str) -> str:
     return f"{n} {what}{'' if n == 1 else 's'}"
 
 
-def _module_names(repo: Path) -> list[str]:
+def module_names(repo: Path) -> list[str]:
     found = repo_tool("decision").layer_names(repo)
     return list(found[0]) if found else []
 
 
-def _modules(repo: Path, change: Change) -> list[str]:
+def modules_touched(repo: Path, change: Difference) -> list[str]:
     """The modules with a file the change touches or leaves to do."""
     paths = [*change.merged, *change.kept_migrations, *(p.path for p in change.by_hand)]
-    return [n for n in _module_names(repo) if any(f"modules/{n}/" in p for p in paths)]
+    return [n for n in module_names(repo) if any(f"modules/{n}/" in p for p in paths)]
 
 
 def _write_plan(repo: Path, change: Change) -> str | None:
+    return write_plan(
+        repo,
+        change,
+        name=f"change-{change.qid.lower()}",
+        title=f"{change.header}, changed to {' '.join(change.after.split())}",
+        task="the owner's words, in the decision of the same name",
+        goal=f"The app goes by the new answer everywhere. {_in_short(change)}",
+    )
+
+
+def write_plan(repo: Path, change: Difference, *, name: str, title: str, task: str, goal: str) -> str | None:
+    """A plan for the work left, in docs/plans/active/; None when there is none."""
     work = left(change)
     if not work:
         return None
     tool = repo_tool("plan")
-    names = _module_names(repo)
-    modules = _modules(repo, change) or [n for n in names if n == change.data["modules"]["first"]] or names[:1]
-    name, n = f"change-{change.qid.lower()}", 2
+    names = module_names(repo)
+    modules = modules_touched(repo, change) or [n for n in names if n == change.data["modules"]["first"]] or names[:1]
+    first, n = name, 2
     while any((repo / folder / f"{name}.md").exists() for folder in ("docs/plans/active", "docs/plans/done")):
-        name, n = f"change-{change.qid.lower()}-{n}", n + 1
+        name, n = f"{first}-{n}", n + 1
     by_hand = together(change.by_hand)
     notes = [f"- {p}" for p in by_hand[: tool.MAX_NOTES - 1]]
     if len(by_hand) > len(notes):
         notes.append(f"- and {len(by_hand) - len(notes)} more: `git grep` the old words.")
+    covers = ", ".join(f"A{i}" for i in range(1, len(work) + 1))
     lines = [
-        f"# Plan: {change.header}, changed to {' '.join(change.after.split())}",
-        "- Task: the owner's words, in the decision of the same name",
+        f"# Plan: {title}",
+        f"- Task: {task}",
         "- Status: active",
         f"- Modules: {', '.join(modules)}",
         "- Features: none",
@@ -706,7 +876,7 @@ def _write_plan(repo: Path, change: Change) -> str | None:
         "- Next step: the first item below that isn't done; `make verify` says what is still open.",
         "",
         "## Goal",
-        f"The app goes by the new answer everywhere. {_in_short(change)}",
+        goal,
         "",
         "## Acceptance",
         "| Id | Item | Status | Evidence |",
@@ -716,7 +886,7 @@ def _write_plan(repo: Path, change: Change) -> str | None:
         "## Slices",
         "| # | Slice | Covers | Status | PR |",
         "|---|---|---|---|---|",
-        f"| 1 | The new answer and what it leaves | {', '.join(f'A{i}' for i in range(1, len(work) + 1))} | open | |",
+        f"| 1 | {change.fits[0].upper()}{change.fits[1:]} and what it leaves | {covers} | open | |",
         "",
         "## Open questions",
         "| Id | Kind | Module | Point | Pick | Files | Status |",
@@ -735,35 +905,46 @@ def _write_plan(repo: Path, change: Change) -> str | None:
 
 def page(change: Change) -> list[str]:
     """The change on one page, for the agent to put to the owner."""
-
-    def some(title: str, items: list[str]) -> list[str]:
-        if not items:
-            return []
-        rest = [f"- and {len(items) - SHOWN} more"] if len(items) > SHOWN else []
-        return ["", f"{title}:", *(f"- {i}" for i in items[:SHOWN]), *rest]
-
     was, will = change.stakes
     out = [f"{change.qid} ({change.header}): {change.before} -> {change.after}", *(f"- {a}" for a in change.also)]
     if was != will:
         out.append("")
         for when, stakes in (("before", was), ("after", will)):
             out.append(f"At stake {when}: {', '.join(stakes) or 'nothing'}.")
-    out += some("Checked from now on", change.rules_added)
-    out += some("No longer checked", change.rules_gone)
-    out += some("Checked in another way", change.rules_changed)
-    out += some("Files Rekha writes", change.owned)
-    out += some("New files, yours from then on", change.created)
-    out += some("Your files, changed only in lines Rekha wrote and nobody touched", sorted(change.merged))
-    out += some("Files that go (written for the old answer, never touched)", change.deleted)
-    out += some("To change by hand", together(change.by_hand))
-    out += some("Work left", left(change))
-    return out
+    return out + what_changes(change)
 
 
-def next_steps(change: Change) -> str:
+def some(title: str, items: list[str]) -> list[str]:
+    if not items:
+        return []
+    rest = [f"- and {len(items) - SHOWN} more"] if len(items) > SHOWN else []
+    return ["", f"{title}:", *(f"- {i}" for i in items[:SHOWN]), *rest]
+
+
+def what_changes(change: Difference) -> list[str]:
+    return [
+        *some("Checked from now on", change.rules_added),
+        *some("No longer checked", change.rules_gone),
+        *some("Checked in another way", change.rules_changed),
+        *some("Files Rekha writes", change.owned),
+        *some("New files, yours from then on", change.created),
+        *some("Your files, changed only in lines Rekha wrote and nobody touched", sorted(change.merged)),
+        *some(f"Files that go ({change.goes})", change.deleted),
+        *some("To change by hand", together(change.by_hand)),
+        *some("Work left", left(change)),
+    ]
+
+
+def next_steps(change: Difference, last: tuple[str, ...] = ("make api", "make setup")) -> str:
     """What brings the repo up to date, in an order that works: `make setup` runs the app, which can't start while
     code still imports what is gone, and needs the files `make api` makes."""
-    lock = ["uv lock"] if "pyproject.toml" in change.merged else []
+    semgrep = "tools/checks/scanners/semgrep"
+    locks = (
+        ("uv lock", "pyproject.toml" in change.merged),
+        (f"uv lock --project {semgrep}", any(f.startswith(f"{semgrep}/pyproject.toml ") for f in change.owned)),
+        ("pnpm install --lockfile-only", "frontend/package.json" in change.merged),
+    )
+    lock = [command for command, needed in locks if needed]
     hand = ["the changes by hand"] if change.by_hand else []
     new = ["the new migrations"] if change.kept_migrations else []
-    return ", ".join([*hand, *new, *(f"`{c}`" for c in [*lock, "make api", "make setup"])])
+    return ", ".join([*hand, *new, *(f"`{c}`" for c in [*lock, *last])])

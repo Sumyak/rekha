@@ -28,7 +28,8 @@ rekha/
                            templates, the repo's health checks (section 06)
   packs/django-react/      the first stack pack (sections 04, 06)
   adapters/claude/         the Claude Code adapter: the guard, settings, the repo's skills (section 06)
-  skills/init, skills/health, skills/change
+  adapters/codex, cursor, gemini   the same guard and skills for those programs (section 06)
+  skills/init, skills/health, skills/change, skills/upgrade
   evals/                   sample profiles, probes and trials (section 11)
   docs/                    this spec, decisions, research and sources
 ```
@@ -41,6 +42,7 @@ rekha/
 | `rekha interview next`, `answer`, `playback`, `confirm`, `never` | The interview as data: what to ask next, saving each answer, the one page to confirm (section 03) |
 | `rekha render` | A profile into a repo |
 | `rekha change <id> <answer> [--apply --words "…"]` | One answer changed after the setup: what it changes, then the change itself (below) |
+| `rekha upgrade [--apply] [--keep-edits] [--answer ID=…]` | A repo an older Rekha set up, brought up to this one: what changes, then the change itself (below) |
 | `rekha check preflight` | What the folder holds and which tools are missing |
 | `rekha identities (--repository <host>/<owner>/<name> \| --from-origin) [--no-github-checks]` | Records in the profile where the project lives and whether GitHub's automatic checks run there, and nothing else. No login is asked for |
 | `rekha health --repo <path>` | The read-only score of a repo Rekha didn't set up (below) |
@@ -52,6 +54,7 @@ rekha/
 | `.rekha/profile.json` | Every answer, the pack, the Rekha version (section 13) | The render's input |
 | `.rekha/manifest.json` | Every file Rekha wrote, **owned** or **seeded**, with a hash | **Owned** files (the guard, CI, lint and boundary configs, the facts page) are Rekha's: a team edit needs a decision. **Seeded** files (`AGENTS.md`, docs, skills) are written once and are then the team's |
 | `.rekha/tools.pyz` | Rekha's own tools, in one file locked by its hash | Below |
+| `.rekha/as-written.zip` | The team's files as Rekha last wrote them | So a later change can tell their lines from Rekha's (`/rekha:upgrade`, below) |
 | `docs/facts.md` | The answers that change what an agent does, on one short page | Read in every session |
 | `docs/decisions/` | One file per decision, its id from a script | Parallel agents never edit the same file |
 
@@ -116,6 +119,32 @@ The owner says "we will take payments after all". `rekha change B2 '["personal",
 
 `/rekha:change` finds the question from the owner's sentence, shows the result in plain words, and does the work left.
 
+## `/rekha:upgrade`: a newer Rekha (R127)
+
+The owner has updated the plugin and wants its setup in a repo an older one wrote. `rekha upgrade` prints "Rekha 0.1.0 -> 0.2.0", what changes for a person (`core/upgrades/`, section 13), which rules are checked from now on, the files, and every place to change by hand, and writes nothing. `--apply` writes it on a branch. Asking for the upgrade is the yes: no answer and no rule of the owner's changes with it.
+
+**How it knows.** The merge is the one of `rekha change`, from what the older Rekha wrote to what this one writes. The older Rekha isn't fetched or run: a cloud session often can't reach it. Each render keeps the team's files as Rekha wrote them in `.rekha/as-written.zip`, and under each file of Rekha's that the team made its own, Rekha's version. A repo from before that file gets them from its own git history, by the hashes in the manifest. Where neither knows (a file changed before the first commit), the file is listed, to be compared whole.
+
+| What | What `--apply` does |
+|---|---|
+| Rekha's own files and tools | Written again |
+| A file of Rekha's that was changed by hand | The upgrade stops and names it. With `--keep-edits`, the owner's word, it becomes the team's own version. Such a version gets what is new merged in |
+| The team's files | Only the lines Rekha wrote and nobody touched since change. Every other place is listed with its line, and in full in a file inside `.git`, with all that Rekha changes in that file |
+| New imports and names in `__all__` | Go in beside what the team added there: their order says nothing |
+| A version number the team has raised itself | Stays, and isn't listed |
+| A file Rekha no longer writes | Goes if nobody ever changed it, else it is the team's |
+| A module made with `make new-module` | Left alone: no render wrote it |
+| Migrations | Never rewritten. A model that changed gets a new one; one of Rekha's that lands beside the team's own is named, with the command that joins them |
+| A question that is new | Takes Rekha's recommended answer and is listed for the owner; without one, the upgrade stops and asks for `--answer` |
+| Versions of Python, Node and the like in the profile | The pack's |
+
+- **One version at a time writes a repo.** `rekha render` and `rekha change` refuse a repo another version wrote, and say to upgrade first. A newer Rekha's own files among an older one's leave an app that doesn't start: tried on a repo of a week earlier, `make setup` failed and 7 of 16 quick checks with it.
+- **Rekha's version goes up with every change to what it writes or does.** Claude Code keeps an installed plugin at its version until that number changes, so without it nobody gets the change.
+- **All or nothing, on a branch, with nothing uncommitted,** as `rekha change`. Work left goes into a plan.
+- **A line that stands in a file more than once** is changed only where the lines around it say which one is meant; else the place is listed.
+- **A clone with only the last commits** is refused where the repo keeps no copy of what Rekha wrote: the answer is in the rest of its history.
+- **Too old:** a repo from before the tools were one file (R106).
+
 ## Adding a rule later
 
 The repo's `add-check` skill restates the rule, picks its kind of check and parameters, records it in the profile and runs `make rules`, which rebuilds the rule list and the `## Never` part of `docs/facts.md`. The owner's own words for a rule are the yes. If no kind of check fits, the rule goes in as "prose only" with a reason, and `make health` lists it.
@@ -138,5 +167,4 @@ The repo's `add-check` skill restates the rule, picks its kind of check and para
 
 - `/rekha:rule` (v1): `add-check` from the plugin, with the interview's question style.
 - `/rekha:adopt` (v1): an existing repo, from the score above: pin today's violations, then the same interview.
-- `/rekha:upgrade`: the owned files and the tools from a newer Rekha; seeded files stay the team's.
-- More stack packs and agent adapters (section 06).
+- More stack packs (section 06).

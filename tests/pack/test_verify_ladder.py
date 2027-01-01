@@ -1,8 +1,10 @@
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -193,6 +195,58 @@ def test_the_test_files_are_split_and_a_failing_part_fails_the_step(tmp_path, le
     assert bad.returncode == 1
     lines = bad.stdout.splitlines()
     assert re.match(r"part \d failed: .*test_bad.py", lines[-3]), lines  # last, whichever part came last
+
+
+def test_a_step_that_asks_a_question_beside_others_fails_at_once(tmp_path):
+    """Its question is kept with its output, so nobody would ever see it and answer."""
+    repo = write_repo(tmp_path, [step("asks", say("input('Was it renamed? [y/N] ')")), step("b", say("pass"))])
+    run = [sys.executable, "tools/verify.py"]
+    with subprocess.Popen(run, cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
+        assert process.stdout is not None
+        said = process.stdout.read()  # the keyboard stays open all the while
+    assert process.returncode == 1 and "Was it renamed?" in said
+
+
+def test_stopping_the_run_stops_the_steps_it_started(tmp_path):
+    late = f"import time, pathlib; time.sleep(4); pathlib.Path({str(tmp_path / 'late')!r}).touch()"
+    repo = write_repo(tmp_path / "repo", [step("a", say(late)), step("b", say(late))])
+    process = subprocess.Popen([sys.executable, "tools/verify.py"], cwd=repo, stdout=subprocess.PIPE, text=True)
+    assert process.stdout is not None
+    process.stdout.readline()
+    time.sleep(0.5)
+    began = time.monotonic()
+    process.send_signal(signal.SIGINT)
+    process.communicate(timeout=30)
+    assert process.returncode != 0 and time.monotonic() - began < 3
+    time.sleep(4)
+    assert not (tmp_path / "late").exists()
+
+
+def test_a_terminal_that_cannot_show_a_sign_still_gets_the_rest(tmp_path):
+    shout = "import sys; sys.stdout.buffer.write(b'\\xe2\\x9c\\x93 fine')"
+    repo = write_repo(tmp_path, [step("a", say(shout)), step("b", say("pass"))])
+    env = {**os.environ, "PYTHONIOENCODING": "latin-1"}
+    done = subprocess.run([sys.executable, "tools/verify.py"], cwd=repo, env=env, capture_output=True)
+    assert done.returncode == 0 and b"\\u2713 fine" in done.stdout and b"passed  verify" in done.stdout, done
+
+
+@pytest.mark.parametrize(
+    ("setting", "run"),
+    [
+        ('python_files = ["test_*.py", "*_check.py"]', {"test_a.py", "b_check.py"}),
+        ('python_files = "test_*.py *_check.py"', {"test_a.py", "b_check.py"}),
+        ("", {"test_a.py", "c_test.py"}),  # pytest's own default
+    ],
+)
+def test_the_parts_hold_every_file_pytest_would_collect(tmp_path, setting, run):
+    repo = write_repo(tmp_path, [step("unit-py", say("import sys; print(*sys.argv[1:])"), group="unit", shard=True)])
+    (repo / "pyproject.toml").write_text(f"[tool.pytest.ini_options]\n{setting}\n")
+    (repo / "backend/tests").mkdir(parents=True)
+    for name in ("test_a.py", "b_check.py", "c_test.py", "helpers.py"):
+        (repo / "backend/tests" / name).touch()
+    said = verify(repo).stdout
+    got = {name for name in ("test_a.py", "b_check.py", "c_test.py", "helpers.py") if f"backend/tests/{name}" in said}
+    assert got == run or os.cpu_count() == 1, said
 
 
 def test_fast_mode_skips_steps_whose_paths_did_not_change(tmp_path):
@@ -663,3 +717,41 @@ def test_two_runs_at_once_start_the_database_one_after_the_other(tmp_path):
 
 def test_the_browser_tests_run_alone(repo):
     assert [s["id"] for s in steps_of(repo) if s.get("alone")] == ["e2e"]
+
+
+@pytest.mark.parametrize("committed", [True, False])
+@pytest.mark.parametrize("name", ["दुकान.py", "price list.py", 'the "old" one.py'])
+def test_a_changed_file_counts_whatever_its_name_is_written_in(tmp_path, name, committed):
+    """git lists such a name in quotes with its bytes as numbers: no such file was there, so the check before a
+    push ran nothing for it."""
+    say = [sys.executable, "-c", "import sys; print('CHECKED', *sys.argv[1:])"]
+    only_backend = step("files", say, paths=["backend/**"], per_file=True, when_changed=["verify"])
+    repo = write_repo(tmp_path / "repo", [only_backend])
+    subprocess.run(["git", "switch", "-qc", "task-1"], cwd=repo, check=True)
+    (repo / "backend").mkdir()
+    (repo / "backend" / name).write_text("x = 1\n")
+    if committed:
+        _commit_all(repo, "a file")
+    assert f"CHECKED backend/{name}" in verify(repo, "--fast").stdout
+    assert "CHECKED" in verify(repo).stdout
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="Linux only")
+def test_a_log_that_cant_be_written_doesnt_turn_a_pass_into_a_crash(tmp_path):
+    repo = write_repo(tmp_path / "repo", [step("ok", [sys.executable, "-c", "print('ran')"])])
+    (repo / ".rekha/logs").mkdir(parents=True)
+    (repo / ".rekha/logs/verify.jsonl").symlink_to("/dev/full")
+    done = verify(repo)
+    assert done.returncode == 0 and "Traceback" not in done.stderr and "No space left" in done.stderr
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="a Mac refuses such a name")
+def test_a_name_that_isnt_utf_8_doesnt_crash_the_checks(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "utf-8:strict")  # as in a person's own terminal
+    say = [sys.executable, "-c", "print('CHECKED')"]
+    repo = write_repo(tmp_path / "repo", [step("files", say, paths=["backend/**"], per_file=True)])
+    (repo / "backend").mkdir()
+    (repo / "backend" / os.fsdecode(b"caf\xe9.py")).write_text("x = 1\n")
+    for levels in (["--fast"], []):
+        done = verify(repo, *levels)
+        assert done.returncode == 0 and "Traceback" not in done.stderr, done.stderr

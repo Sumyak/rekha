@@ -1,5 +1,15 @@
 {
   "files": {
+    ".agents/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0dd4112c4f5ee8d4b94ba6de78170d015f034c00f22f625f69c881fa1e2c186d"
+    },
+    ".agents/skills": {
+      "kind": "owned",
+      "mode": "link",
+      "sha256": "722a918d6dee037f575ef1bf214371f14f77047e71bd75cff39f182b2ba9f6b0"
+    },
     ".claude/guard/guard.json": {
       "kind": "owned",
       "mode": "644",
@@ -8,12 +18,12 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e599bb5deff7a3bab8ea9523cf00c69e693610a5eb8b2d4c4415cf8d9788e7fa"
+      "sha256": "c95eb258ae03ce1aad25e32231043d6cbc5325064cd41381d0963d62f60d4ec2"
     },
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "96b292aa94b31e9c5b2f13e39a3f4cdc360ce9cec9d2938887d74cd1c9818f83"
+      "sha256": "bcaa89eed8c072de45a59f39f3de4f8a59947a3622923ff5770123045928ab06"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",
@@ -559,6 +569,21 @@
       "sha256": "b0dcf4918935b795f4eda9821579b9902119235ff4447f687a30286e7d0925fd",
       "source": "github.com/anthropics/skills"
     },
+    ".codex/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c605d7d9d6a978e6fccd626d33cee625b1d63c6f8c0fabe8137b577e436ac9c6"
+    },
+    ".cursor/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "45cab16a717bde58f93b3171619cf0340dbca8dfe9331fd32e82f092a57c62c9"
+    },
+    ".gemini/settings.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ca4e29e5ae0586f2fd9f6042b731e1a87d7b2255aa5e62776506c229e012b142"
+    },
     ".github/ISSUE_TEMPLATE/task.yml": {
       "kind": "seeded",
       "mode": "644",
@@ -597,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "5f1eacbf8273ebbee92944e11a2bbe6ac154aa7510befc9466d3d729e648275c"
+      "sha256": "2ed5508be7ecd301b4db7aa3e9e28d6d3e27fd8ef8992b9627bbf1e17f7b89e7"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1227,7 +1252,7 @@
     "backend/tests/test_seed.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "57a5d2709d0c6c96e0fc0eabe1fc5f9a7a94d05c8c871a16f4ed75223a232cd9"
+      "sha256": "1281e4e51e060abdbf4ee7b29cb0f41200e8094cdd8aa8290de604769558547e"
     },
     "docker-compose.yml": {
       "kind": "seeded",
@@ -1357,7 +1382,7 @@
     "frontend/e2e/rules/keyboard.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e99d66bc165aa7662cea4078ab47fa35be209cc114a909c7e61196d975c729c0"
+      "sha256": "329b7584d9e8afd20885c9d3e504038ec8a7c9178b700fae7591cca972741602"
     },
     "frontend/e2e/rules/links.spec.ts": {
       "kind": "owned",
@@ -1437,7 +1462,7 @@
     "frontend/src/app/routes.test.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "42a8bfc94e70fde6d5b35e65af6ac11611449840e38e41ff2b1088654ec89250"
+      "sha256": "45e4f84d4052eff6fab3bbd3c1329143390883a88fb4a328581c5cf82790b563"
     },
     "frontend/src/app/routes/__root.tsx": {
       "kind": "seeded",
@@ -1512,7 +1537,7 @@
     "frontend/src/app/states.test.tsx": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7ef956b56d5e73c0d2de86cbe61ddbce6bbecdab2d1a178ec14018b9ce6b3968"
+      "sha256": "d06ea91e57022dddb5b65061796551dfd7c53ac2070c5830b325648722bdd08e"
     },
     "frontend/src/features/book_slot/View.test.tsx": {
       "kind": "seeded",
@@ -1707,7 +1732,7 @@
     "pyproject.toml": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "854d2325f981c265b9e8663f77a27f6a403c50c9118aaebfc1e2686c13ddd703"
+      "sha256": "44404ab1e983a916f0ef82c4a1fc33f16b782c0b98607ddcdfdb66a6dec52ad3"
     },
     "renovate.json": {
       "kind": "owned",
@@ -1832,9 +1857,10 @@
     "tools/verify_steps.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "ad4cfdbcc24f677d41c578e4d4e85e0dde96d4408ac1a7d1deebbbad8aab842e"
+      "sha256": "d7c2a929312ff13cc5385dc6910b516f5cccfe59b901f53fe23dd206b78ea89e"
     }
   },
-  "profile_sha256": "e5bb341344d8cd604f17757d723de9f0ab22fe48c2464c6e9445dc125d92ec8a",
+  "profile_sha256": "3dcad1c7a4a563c934f2ef828961c58e79eac5e54aaa259a839d6c556b89f153",
+  "rekha_version": "0.2.0",
   "schema_version": 1
 }

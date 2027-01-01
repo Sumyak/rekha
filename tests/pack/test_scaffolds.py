@@ -37,7 +37,10 @@ def copy(tmp_path, rendered):
     def make(name: str) -> Path:
         dest = tmp_path / sample_folder_name(name)
         shutil.copytree(
-            rendered(name), dest, ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules", "dist")
+            rendered(name),
+            dest,
+            symlinks=True,
+            ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules", "dist"),
         )
         return dest
 

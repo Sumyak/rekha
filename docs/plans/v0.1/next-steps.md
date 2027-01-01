@@ -30,8 +30,8 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 7 | Growth trials: 10, 50, 100 features | |
 | 8 | The Node pack | |
 | 9 | `/rekha:adopt` | Needs 8 for the second user |
-| 10 | `/rekha:upgrade` | |
-| 11 | Codex, Cursor and Gemini | |
+| 10 | `/rekha:upgrade` | Done (R127) |
+| 11 | Codex, Cursor and Gemini | Done (R126, `docs/research/other-agents.md`) |
 | 12 | Public release | Needs the owner |
 
 ## 2. `/rekha:init` from the cloud
@@ -148,17 +148,29 @@ A back end in Node and TypeScript with React, for the second user, and the proof
 
 **The person sees** "Rekha 0.3 changes these four things in your repo", then one pull request.
 
-**Build:** the manifest already holds the version and each file's hash, so: render with the new version; owned files not edited are replaced; edited ones are shown as a three-way difference with a proposal; seeded files stay the team's, and what a new version would write there is listed as advice. Each version ships `core/upgrades/<version>.toml`: what changed for a person in one line each, files gone, questions that are new (asked), and settings that moved. Rekha's own version number goes up with every release from here on.
+**Built** (section 02, `core/rekha/upgrade.py`) on the merge of step 5, without the old Rekha: a cloud session often can't fetch it, so a repo now keeps what Rekha wrote in its team's files (`.rekha/as-written.zip`), and an older repo finds that in its own git history. The manifest didn't hold Rekha's version, as this plan had said; it does now. Rekha's version goes up with every change from here on, and each has its `core/upgrades/<version>.toml`.
 
-**Reuse the merge of step 5** (`core/rekha/change.py`): the same render by the old Rekha and by the new one, merged into the repo line by line. Tried by hand on the shop of 45 screens, over about a week of Rekha's own changes: 29 files came up to date and 10 places were left by hand. What it needs is the old version's render, so each release must stay able to be fetched.
+**Measured.** An app made a week earlier, rendered again by today's Rekha without an upgrade: `make setup` fails, and 7 of 16 quick checks. With it: the apps of eight earlier Rekhas, two sizes each, with three edits of the team's own, come out as today's Rekha writes them plus those edits, and `make verify` and `make e2e` pass on both made by the oldest. The shop of 45 screens: 5 places in 3 files are left by hand (13 before new imports and names found their own place; 10 in the try by hand, with fewer files brought up to date). An agent finished those 13, and the shop's 687 and 307 tests and 143 browser tests passed.
 
-**Done when** a repo rendered by each earlier 0.x version, with three edits of the team's own, comes up to date with those edits kept and `make verify` green. Repos from before the lighter Rekha (R107) get one hand-written path, or are said to be too old.
+**Done when** a repo rendered by each earlier 0.x version, with three edits of the team's own, comes up to date with those edits kept and `make verify` green. Repos from before the lighter Rekha (R107) are said to be too old.
 
 ## 11. Codex, Cursor and Gemini
 
 `AGENTS.md` and git's hooks already work for them. For each tool: how it loads the page, whether a hook can stop a call and what it receives, where permissions live, how skills load. **Looked up in its own docs and tried, at the time:** these change every few months. Then one folder in `adapters/` with its settings, calling the same `guard.py` through a small translation of the call.
 
 **Done when,** for each tool, the guard's test table passes through its translation, one real session refuses a push to `main`, and what the tool can't do is written in the adapter's page and said by `make health`.
+
+**Done (1 Jan 2027, R126)** ([the outcome](../../research/other-agents.md)). Before it, each program could push to `main`, and Gemini CLI read no page of ours. Now the guard's table gives the same answers in the words of each program's usual tools. Codex, Gemini CLI and Cursor's terminal program, which ran for real, each refused the push.
+
+**What came out differently from the plan**
+
+- **No real model answered.** The cloud has no sign-in to any of them, so scripted answers stood in for the model. Cursor's app was tried only through its own hook code.
+- **Cursor is now Grok Build, and Google has a second program,** Antigravity, for personal accounts. It is built from its documentation and was never run.
+- **Each needs a person to trust the folder first.** Until then the guard is silent there. `make setup` and `make health` say so.
+
+A fresh reviewer then got past the guard in five ways, in the real programs: Cursor's other sets of tools, the link to the skills, a patch of 400 files that outlasted the 10 seconds, a switch in `~/.grok/config.toml`, and a folder given in another field. All five are closed and were tried again.
+
+**The owner's:** one try of each program they use, signed in: trust the folder, then ask it to run `python3 .claude/guard/guard.py --here`. It must be refused.
 
 ## 12. Public release
 

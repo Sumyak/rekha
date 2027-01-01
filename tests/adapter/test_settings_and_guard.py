@@ -39,7 +39,7 @@ def test_the_settings_run_the_guard_before_each_tool_that_can_do_harm(rendered, 
     assert {"Read(.env)", "Read(~/.ssh/**)", "Read(~/.aws/**)"} <= set(settings["permissions"]["deny"])
     assert list(settings["hooks"]) == ["PreToolUse"]
     [hook] = settings["hooks"]["PreToolUse"]
-    assert {"Bash", "Read", "Edit", "Write", "NotebookEdit", "Grep"} <= set(hook["matcher"].split("|"))
+    assert {"Bash", "Read", "Edit", "Write", "NotebookEdit", "Grep", "monitor"} <= set(hook["matcher"].split("|"))
     [run] = hook["hooks"]
     assert run["command"] == f'python3 "${{CLAUDE_PROJECT_DIR}}/{GUARD}"'
     assert (rendered(name) / GUARD).is_file()

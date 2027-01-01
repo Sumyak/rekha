@@ -62,7 +62,7 @@ Order: `fail`, then `unknown` (couldn't be checked), then `pending`, then `info`
 
 ### 5. Compare the Rekha version
 
-Run `rekha --version` and compare it with `rekha_version` in `.rekha/profile.json`. If Rekha is newer, say the repo can be brought up to date by re-rendering owned files and that `/rekha:upgrade` is not built yet, so nothing is changed now. If the profile's version is newer than the plugin's, say to update the plugin.
+Run `rekha --version` and compare it with `rekha_version` in `.rekha/profile.json`. If Rekha is newer, say `/rekha:upgrade` brings the repo up to it in one pull request, with the team's own changes kept; change nothing for it here. If the profile's version is newer than the plugin's, say to update the plugin.
 
 ### 6. Offer fixes, one at a time
 

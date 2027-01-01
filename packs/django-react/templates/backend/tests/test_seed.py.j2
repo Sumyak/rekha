@@ -20,7 +20,9 @@ pytestmark = pytest.mark.django_db
 def seeded(django_db_setup: None, django_db_blocker: Any) -> Iterator[list[str]]:
     """The demo emails, with the demo data made once for this file: it takes longer as the product grows.
     What a test changes is undone after it."""
-    with django_db_blocker.unblock(), transaction.atomic():
+    outer = transaction.atomic()
+    outer._from_testcase = True  # type: ignore[attr-defined]  # as Django's TestCase: `durable=True` still works in it
+    with django_db_blocker.unblock(), outer:
         yield seed.seed()
         transaction.set_rollback(True)
 
@@ -59,12 +61,12 @@ def test_restore_brings_back_a_changed_or_removed_login(seeded):
     assert authenticate(email=seed.demo_email(roles[0]), password=seed.DEMO_PASSWORD) is not None
 
 
-def test_seed_refuses_production(settings):
-    before = User.objects.count()
+def test_seed_refuses_production(seeded, settings):
+    User.objects.update(role="nobody")
     settings.ENVIRONMENT = "production"
     with pytest.raises(seed.SeedRefused, match="production"):
         seed.seed()
-    assert User.objects.count() == before
+    assert not User.objects.exclude(role="nobody").exists()  # no demo login made, or put back, before it refused
 
 
 def test_the_command_line_says_why_it_refused(settings, capsys):

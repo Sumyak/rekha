@@ -56,7 +56,7 @@ def repos(tmp_path_factory) -> dict[str, Path]:
     for variant, (profile, flags, answers) in PROFILES.items():
         root = base / f"root-{variant}"
         shutil.copytree(FIXTURES / "packs/pack-mini", root / "packs/pack-mini")
-        shutil.copytree(ADAPTER, root / "adapters/claude")
+        shutil.copytree(ADAPTER.parent, root / "adapters")
         pack_toml = root / "packs/pack-mini/pack.toml"
         pack_toml.write_text(re.sub(r"^flags = \{[^}]*\}$", _flags_line(flags), pack_toml.read_text(), flags=re.M))
         data = profile_data(profile)

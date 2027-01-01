@@ -10,6 +10,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 import re
 import stat
 import unicodedata
@@ -20,9 +21,11 @@ from typing import Any
 from rekha.fsutil import atomic_write_text
 
 KINDS = ("owned", "seeded", "vendored")
-MODES = ("644", "755")
+LINK = "link"  # a symbolic link; the file's content is where it points
+MODES = ("644", "755", LINK)
 META = ("source", "commit", "license", "edited")
 PATH = Path(".rekha/manifest.json")
+AS_WRITTEN = ".rekha/as-written.zip"  # rekha/written.py
 SCHEMA_VERSION = 1
 # Rekha's own input and bookkeeping. The render never writes or removes these, and neither does
 # anything a manifest lists; nor anything in a `.git` folder.
@@ -31,6 +34,7 @@ OWN_FILES = (
     ".rekha/profile.draft.json",
     ".rekha/profile.draft.backup.json",
     PATH.as_posix(),
+    AS_WRITTEN,
 )
 
 
@@ -59,6 +63,10 @@ class Drift:
     state: str  # changed | missing
 
 
+def version_number(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -81,7 +89,9 @@ def check_rel_path(rel: str) -> str:
     if any(unicodedata.category(ch) in ("Cc", "Cf", "Cs", "Zl", "Zp") for ch in rel):
         raise ValueError(f"{rel!r} holds a control or invisible character")
     if never_written(rel):
-        raise ValueError(f"{rel!r} is one Rekha never writes (its profile, draft and manifest, and git's folder)")
+        raise ValueError(
+            f"{rel!r} is one Rekha never writes (its profile, draft, manifest and as-written.zip, and git's folder)"
+        )
     return rel
 
 
@@ -108,17 +118,24 @@ def _executable(mode: int) -> bool:
     return bool(mode & stat.S_IXUSR)
 
 
-TOP_KEYS = ("schema_version", "files", "profile_sha256")
+TOP_KEYS = ("schema_version", "rekha_version", "files", "profile_sha256")
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 
 
 class Manifest:
-    def __init__(self, files: dict[str, Entry] | None = None, profile_sha256: str | None = None):
+    def __init__(
+        self,
+        files: dict[str, Entry] | None = None,
+        profile_sha256: str | None = None,
+        rekha_version: str | None = None,
+    ):
         self.files: dict[str, Entry] = dict(files or {})
         # The profile the files were rendered from (plan 08 T0; T3 says what it covers and checks it).
         self.profile_sha256 = profile_sha256
+        self.rekha_version = rekha_version  # the Rekha that wrote the files; none before 0.2.0
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, Manifest) and self.files == other.files and self.profile_sha256 == other.profile_sha256
+        return isinstance(other, Manifest) and vars(self) == vars(other)
 
     def __repr__(self) -> str:
         return f"Manifest({len(self.files)} files)"
@@ -154,6 +171,9 @@ class Manifest:
             isinstance(profile_hash, str) and re.fullmatch(r"[0-9a-f]{64}", profile_hash)
         ):
             raise ManifestError(f"{path}: profile_sha256 must be 64 hex characters. {fix}")
+        version = data.get("rekha_version")
+        if "rekha_version" in data and not (isinstance(version, str) and VERSION.fullmatch(version)):
+            raise ManifestError(f"{path}: rekha_version must be a version like 0.2.0. {fix}")
         files: dict[str, Entry] = {}
         for rel, raw in data["files"].items():
             try:
@@ -167,7 +187,7 @@ class Manifest:
             except ValueError as e:
                 raise ManifestError(f"{path}: {e}. {fix}") from None
             files[rel] = Entry(kind=raw["kind"], sha256=raw["sha256"], mode=raw["mode"], **meta)
-        return cls(files, profile_hash)
+        return cls(files, profile_hash, version)
 
     def dumps(self) -> str:
         data: dict[str, Any] = {
@@ -176,6 +196,8 @@ class Manifest:
         }
         if self.profile_sha256 is not None:
             data["profile_sha256"] = self.profile_sha256
+        if self.rekha_version is not None:
+            data["rekha_version"] = self.rekha_version
         return json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
     def save(self, root: Path) -> None:
@@ -190,6 +212,11 @@ class Manifest:
 
     def get(self, rel_path: str) -> Entry | None:
         return self.files.get(rel_path)
+
+    def written_by(self, asked_by: str) -> tuple[int, ...] | None:
+        """The version of Rekha that wrote the files; `asked_by`, the one that asked the questions, where the files
+        are from before the manifest said so. None where nothing was written yet."""
+        return version_number(self.rekha_version or asked_by) if self.files else None
 
     def remove(self, rel_path: str) -> None:
         self.files.pop(rel_path, None)
@@ -208,12 +235,23 @@ class Manifest:
         return out
 
 
+def content(path: Path, mode: str) -> bytes | None:
+    """What is at the path, as Rekha would have written it: a file's bytes, or where a link points. None where that
+    isn't there. A computer that can't make links holds git's stand-in, a file with the link's target in it."""
+    if mode == LINK and path.is_symlink():
+        return os.readlink(path).encode("utf-8")
+    return path.read_bytes() if path.is_file() and not path.is_symlink() else None
+
+
 def file_drift(path: Path, entry: Entry) -> str | None:
     """`missing`, `changed` or None for one file against its entry."""
-    if path.is_symlink() or not path.is_file():
+    there = content(path, entry.mode)
+    if there is None:
         return "missing"
-    if sha256_bytes(path.read_bytes()) != entry.sha256:
+    if sha256_bytes(there) != entry.sha256:
         return "changed"
+    if entry.mode == LINK:
+        return None
     if _executable(path.stat().st_mode) != _executable(int(entry.mode, 8)):
         return "changed"
     return None

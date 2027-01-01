@@ -122,5 +122,6 @@ describe.each(screens)("$id", (s) => {
     await heading();
     await settle();
     if (asked.length > 0) expect([...s.states].sort()).toEqual(["empty", "error", "loading"]);
+    await delay(20); // a second request, which waited for the first, isn't the next screen's
   });
 });

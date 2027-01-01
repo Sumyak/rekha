@@ -203,3 +203,13 @@ def test_the_init_skill_reads_the_taken_names_before_it_proposes_the_map():
     skill = (rekha.ROOT / "skills/init/SKILL.md").read_text()
     step = next(line for line in skill.splitlines() if line.startswith("- The module map:"))
     assert "`names_taken`" in step and step.index("names_taken") < step.index("Save the map before H1")
+
+
+def test_a_role_named_like_the_servers_own_address_is_refused(tmp_path, pack):
+    """A role's home is `/<role>/home`, and every address under /api goes to the server: `api` had no home page."""
+    from rekha.interview import InterviewError
+
+    with pytest.raises(InterviewError, match=r"answers\.A2\[1\].*`api`.*Fix:"):
+        record_answer(tmp_path / ".rekha" / "profile.draft.json", "A2", ["staff", "api"], pack=pack)
+    config = (pack.root / "templates/frontend/vite.config.ts").read_text()
+    assert all(f'"/{name}/": backend' in config for name in pack.reserved_roles)

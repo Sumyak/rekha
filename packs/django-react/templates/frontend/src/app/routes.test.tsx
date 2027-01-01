@@ -51,8 +51,9 @@ describe("screens", () => {
     for (const s of screensFor(role)) {
       it(`${s.id}: ${role} sees it, with the main menu and no other role's screens`, async () => {
         signedInAs(role);
-        renderAt(addressOf(s.to));
+        const router = renderAt(`${addressOf(s.to)}?saved=yes`);
         expect(await heading()).toHaveTextContent(s.label);
+        expect(router.state.location.href).toBe(`${addressOf(s.to)}?saved=yes`);
         const menu = within(screen.getByRole("navigation", { name: "Main" }));
         expect(menu.getAllByRole("link").map((a) => a.textContent)).toEqual(
           menuFor(role).map((x) => x.label),

@@ -16,6 +16,13 @@ src = "templates/.claude/guard/guard.json.j2"
 dest = ".claude/guard/guard.json"
 kind = "owned"
 
+# The skills, where Codex, Gemini CLI, Antigravity and Cursor look for them: a link, so there is one copy.
+[[file]]
+src = "templates/.agents/skills"
+dest = ".agents/skills"
+kind = "owned"
+mode = "link"
+
 # Outside skills, copied at a pinned commit (see vendor/vendor.lock.toml).
 # Only for repos with a UI. Impeccable is its written guidance only (R026): see vendor/REVIEW.md.
 [[tree]]

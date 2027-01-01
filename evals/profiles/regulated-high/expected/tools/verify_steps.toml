@@ -82,7 +82,7 @@ cwd = "frontend"
 [[step]]
 id = "migrations"
 group = "migrations"
-run = ["uv", "run", "python", "backend/manage.py", "makemigrations", "--check", "--dry-run"]
+run = ["uv", "run", "python", "backend/manage.py", "makemigrations", "--check", "--dry-run", "--noinput"]
 levels = ["verify", "full"]
 paths = ["backend/**"]
 

@@ -257,7 +257,7 @@ def test_it_refuses_what_it_should(high, capsys):
     manifest = Manifest.load(high)
     manifest.record("docs/facts.md", "owned", b"another version's", "644")
     manifest.save(high)
-    assert "another version of Rekha" in said("B4", "No")
+    assert "another copy of this version" in said("B4", "No")
     git(high, "checkout", "-q", ".")
     assert files(high) == before
 
@@ -281,7 +281,7 @@ def test_a_file_of_rekhas_the_team_made_its_own_is_kept_and_named(high):
 
 def test_before_the_first_commit_it_needs_no_decision(rendered, tmp_path):
     repo = tmp_path / "repo"
-    shutil.copytree(rendered["regulated-high"], repo, ignore=shutil.ignore_patterns(".git"))
+    shutil.copytree(rendered["regulated-high"], repo, symlinks=True, ignore=shutil.ignore_patterns(".git"))
     git(repo, "init", "-qb", "main")
     done = apply(repo, "S1", "prototype", words=None)
     assert done.decision is None and done.plan is None
@@ -329,6 +329,54 @@ def test_merge_puts_an_added_line_only_between_its_own_neighbours():
     assert change.merge("f", "a\nb\n", "a\nn\nb\n", "a\nb\nc\n") == ("a\nn\nb\nc\n", [])
     got, places = change.merge("f", "a\nb\n", "a\nn\nb\n", "a\nours\nb\n")
     assert got == "a\nours\nb\n" and [str(p) for p in places] == ["f:2: add `n`"]
+
+
+def test_merge_puts_lines_without_an_order_beside_their_own_kind():
+    """Most of what was left by hand in a shop of 45 screens: a new name of Rekha's beside new names of the team's."""
+    base = 'from a import x\nfrom c import z\n\nMIDDLEWARE = [\n    "one",\n]\n__all__ = [\n    "x",\n    "z",\n]\n'
+    new = base.replace("from c", "from b import y\nfrom c").replace('    "z"', '    "y",\n    "z"')
+    now = base.replace("from c", "from ours import o\nfrom c").replace('    "z"', '    "o",\n    "z"')
+    got, places = change.merge("f.py", base, new, now)
+    assert places == [] and "from a import x\nfrom b import y\nfrom ours import o\nfrom c import z\n" in got
+    assert '"x",\n    "y",\n    "o",\n    "z",\n' in got
+    assert change.merge("f.py", base, new, now.replace('"o"', '"y"'))[0].count('"y"') == 1
+    new, now = (base.replace('    "one",\n', f'    "one",\n    "{n}",\n') for n in ("two", "ours"))
+    got, places = change.merge("f.py", base, new, now)
+    assert got == now and len(places) == 1  # the order of this list may matter
+
+
+def test_merge_keeps_the_teams_words_under_their_own_heading():
+    base, ours = "# P\n\n## Who\n\nAs built.\n\n## Kept\n", "# P\n\n## Who\n\nAs built.\n\n- Owners.\n\n## Kept\n"
+    new = base.replace("\n## Kept", "\n## Seen\n\nBy whom.\n\n## Kept")
+    assert change.merge("f.md", base, new, base) == (new, [])
+    sub = base.replace("\n## Kept", "\n### Seen\n\nBy whom.\n\n## Kept")
+    assert change.merge("f.md", base, sub, ours.replace("- Owners.", "## Ours"))[1]  # it would stand under theirs
+    assert change.merge("f.md", base, new, ours) == (ours.replace("\n## Kept", "\n## Seen\n\nBy whom.\n\n## Kept"), [])
+
+
+def test_merge_never_changes_a_copy_of_the_line_it_means():
+    base = "def a():\n    x = 1\n    return x\n\n\ndef b():\n    x = 1\n    return x\n"
+    new = base.replace("x = 1", "x = 2", 1)
+    ours = "def renamed():\n    x = 1\n    return x\n"  # a is gone, b has another name
+    got, places = change.merge("f.py", base, new, ours)
+    assert got == ours and [p.will for p in places] == [("    x = 2\n",)]
+
+
+def test_merge_drops_no_line_because_it_stands_elsewhere():
+    base = 'OTHER = [\n    "y",\n]\n__all__ = [\n    "x",\n    "z",\n]\n'
+    new, ours = (base.replace('    "z"', f'    "{n}",\n    "z"') for n in ("y", "o"))
+    assert change.merge("f.py", base, new, ours)[0].endswith('"x",\n    "y",\n    "o",\n    "z",\n]\n')
+    base, new = "a\n    save(a)\nb\n", "a\nsave(a)\nb\n"
+    assert len(change.merge("f.py", base, new, "A\n    save(a) # ours\nb\n")[1]) == 1
+
+
+def test_merge_does_nothing_twice():
+    base = "# P\n\n## Who\n\nAs built.\n\n## Kept\n\nAll.\n"
+    new = base.replace("\n## Kept", "\n## Seen\n\nBy whom.\n\n## Kept").replace("As built.\n", "")
+    assert change.merge("f.md", base, new, new) == (new, [])
+    ours = base.replace("\n## Kept", "\n## Seen\n\nOur own.\n\n## Kept")
+    got, places = change.merge("f.md", base, new, ours)
+    assert got.count("## Seen") == 1 and len(places) == 1
 
 
 def test_every_row_of_work_names_a_question_and_reads():
@@ -419,7 +467,7 @@ def test_a_kept_migration_is_not_called_new_when_its_answer_comes_back(high):
 
 def test_a_folder_inside_another_repo_is_refused(rendered, tmp_path):
     repo = tmp_path / "mono/app"
-    shutil.copytree(rendered["regulated-high"], repo, ignore=shutil.ignore_patterns(".git"))
+    shutil.copytree(rendered["regulated-high"], repo, symlinks=True, ignore=shutil.ignore_patterns(".git"))
     git(tmp_path / "mono", "init", "-qb", "main")
     git(tmp_path / "mono", "add", "-A")
     with pytest.raises(change.ChangeError, match="one of its own"):

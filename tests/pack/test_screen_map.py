@@ -31,7 +31,7 @@ def any_repo(request, rendered, odd) -> Path:
 def copy(tmp_path):
     def make(repo: Path) -> Path:
         dest = tmp_path / sample_folder_name("copy")
-        shutil.copytree(repo, dest, ignore=IGNORE)
+        shutil.copytree(repo, dest, symlinks=True, ignore=IGNORE)
         return dest
 
     return make
