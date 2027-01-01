@@ -16,9 +16,17 @@ type Link = { href: string; says: string; row: string };
 const pathOf = (href: string) => href.replace(/[?#].*$/, "");
 
 /** The page has its heading and its answer: nothing on it is still loading. */
-async function settled(page: Page) {
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.locator('main [data-state="loading"]')).toHaveCount(0, { timeout: 15_000 });
+async function settled(page: Page, what: string) {
+  await expect(
+    page.getByRole("heading", { level: 1 }),
+    `${what}: a page with a heading`,
+  ).toBeVisible();
+  await expect(page.locator('main [data-state="loading"]'), `${what}: done loading`).toHaveCount(
+    0,
+    {
+      timeout: 15_000,
+    },
+  );
 }
 
 /** Every link into the app, with the row it stands in, if any. */
@@ -81,13 +89,13 @@ for (const role of roles) {
     test(`${role}: the links on ${screen.id} lead to what they name`, async ({ page, asRole }) => {
       await asRole(role);
       await page.goto(addressOf(screen.to));
-      await settled(page);
+      await settled(page, screen.id);
       for (const kind of byKind(await linksOn(page))) {
         const link = kind.at(-1); // not the first: in a first row, two ids are often the same number
         if (!link) continue;
         const named = `"${link.says.trim()}" on ${screen.id} leads to ${link.href}`;
         await page.goto(link.href);
-        await settled(page);
+        await settled(page, named);
         await expect(page.getByText("That page doesn't exist"), named).toHaveCount(0);
         await expect(page.locator('main [role="alert"]'), named).toHaveCount(0);
         const meant = screenAt(pathOf(link.href));

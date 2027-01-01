@@ -1802,7 +1802,7 @@
     "frontend/e2e/rules/links.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "27796837d4523f2a0a12f9f1d052089ce559817aee1c93e0633dac04da1b27f2"
+      "sha256": "d6d48d53c2b7118476e3e2c617183255aee9d929cc1a4577df2abed32bcfa269"
     },
     "frontend/e2e/rules/roles.spec.ts": {
       "kind": "owned",
