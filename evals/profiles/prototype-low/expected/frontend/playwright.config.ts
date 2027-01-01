@@ -5,9 +5,9 @@ import { chromium, defineConfig, devices } from "@playwright/test";
 
 import { browserTests } from "./worktree.ts";
 
-// `make e2e` runs the browser tests on their own database and their own servers (Django, and the built
-// frontend with a proxy to it: a built page opens about four times as fast as the dev server's), so what a test makes up never shows in the app you open with `make dev`, and a
-// `make dev` that is running is left alone. The database starts empty at every run (backend/config/
+// `make e2e` runs the browser tests on their own database and their own servers (Django, and the built frontend with
+// a proxy to it: a built page opens about four times as fast as the dev server's), so what a test makes up never
+// shows in the app you open with `make dev`, and a `make dev` that is running is left alone. The database starts empty at every run (backend/config/
 // browser_database.py), before Django connects to it; e2e/global-setup.ts then fills it.
 const { env, childEnv, webPort, frontendPort } = browserTests();
 // Both servers end with this process, also when it is stopped half way and can't end them itself.
@@ -41,9 +41,10 @@ export default defineConfig({
     },
     // Several at once, when the others are done: these only open pages, one test for each screen and role, so
     // an app of forty screens has well over a hundred. They see the rows the flows made, too.
+    // When a flow fails, Playwright leaves these out, and `make e2e ONLY=frontend/e2e/rules` runs them.
     {
       name: "rules",
-      testMatch: "**/e2e/rules/**/*.spec.ts",
+      testDir: "./e2e/rules",
       fullyParallel: true,
       dependencies: ["flows"],
       use: { ...devices["Desktop Chrome"] },

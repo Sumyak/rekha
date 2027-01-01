@@ -154,7 +154,7 @@ export function movedTo(href: string): string | undefined {
   const [, path = "", rest = ""] = /^([^?#]*?)\/?([?#].*)?$/.exec(href) ?? [];
   const old = screens
     .flatMap(({ movedFrom = [], to }) => movedFrom.map((from) => ({ from, to })))
-    .filter(({ from }) => fits(from, path))
+    .filter(({ from }) => fits(encodeURI(from), path)) // the address bar's own writing of "/café"
     .sort((a, b) => open(a.from) - open(b.from))[0];
   const live = screenAt(path); // `/orders/late` was a list of its own; `/orders/$orderId` fits it too
   if (!old || (live && open(addressAt(live)) <= open(old.from))) return undefined;

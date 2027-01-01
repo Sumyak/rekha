@@ -245,7 +245,7 @@ def check_nav(instance: dict[str, Any], root: Path, universe: list[str], scoped:
     for s in mapped.screens:
         if not s.roles:
             add(uilib.NAV, s.line, f"`{s.id}` is no role's, so nobody can reach it", "name the roles that have it")
-    for line, what, fix in [*reached_from(mapped), *moved(mapped, {*by_path, *exempt})]:
+    for line, what, fix in [*reached_from(mapped), *moved(mapped, {*by_path, *exempt}, exempt)]:
         add(uilib.NAV, line, what, fix)
     for rel, line, what, fix in cannot_be_reached(root, universe, mapped, routes, exempt):
         add(rel, line, what, fix)
@@ -360,7 +360,7 @@ def reached_from(mapped: uilib.ScreenMap) -> list[tuple[int, str, str]]:
     return out
 
 
-def moved(mapped: uilib.ScreenMap, live: set[str]) -> list[tuple[int, str, str]]:
+def moved(mapped: uilib.ScreenMap, live: set[str], public: set[str]) -> list[tuple[int, str, str]]:
     """(line, what, fix) for each old address (`movedFrom`) that can't lead to its screen. The name of a `$` part
     doesn't tell two addresses apart: `/stock/$id` is `/stock/$productId`."""
 
@@ -373,11 +373,14 @@ def moved(mapped: uilib.ScreenMap, live: set[str]) -> list[tuple[int, str, str]]
     for s in mapped.screens:
         for old in s.moved_from:
             at = shape(old)
-            if not old.startswith("/") or re.search(r"[?#\s]", old):
+            if not old.startswith("/") or re.search(r"[?#%\s]", old):
                 what, fix = "isn't an address", 'write it as it was, from the root: movedFrom: ["/stock"]'
             elif at in now:
                 what = f"is a page now (`{now[at]}`), so nobody is sent on from it"
                 fix = "take it out of `movedFrom`, or delete the old page: its route file, its screen and its helper"
+            elif taken := next((p for p in sorted(public) if re.fullmatch(at.replace("$", "[^/]+"), p)), None):
+                what = f"fits `{taken}` too, a page anyone opens, so nobody could open that one"
+                fix = "leave it out: an old address that is only a `$` at that place can't be told apart"
             elif at in claimed:
                 what = f"is in `movedFrom` of `{claimed[at]}` already"
                 fix = "leave it at the one screen it leads to"

@@ -592,7 +592,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "0a5c756e967a39d4f7914f05a5386225c37feec952fa4325da44f15ed5a60386"
+      "sha256": "ea0bb379a18be67d3fbab3722a836b34203c1803a05ea6d01d6fa891f1c93d5a"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1327,7 +1327,7 @@
     "frontend/e2e/fixtures.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "6d5435febf2fa6ed6e9ec450cce381be24c3dfaa1df62c1bae1abf95882823b1"
+      "sha256": "f751770927c73cb0d7f976479a1e5f07d93745a79c6db088d9401695f719edb8"
     },
     "frontend/e2e/global-setup.ts": {
       "kind": "seeded",
@@ -1357,7 +1357,7 @@
     "frontend/e2e/rules/links.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "49ef8ad55de613ea1dff8324686c651cc2289f52c2441ec9dfa676b48ae9c0af"
+      "sha256": "27796837d4523f2a0a12f9f1d052089ce559817aee1c93e0633dac04da1b27f2"
     },
     "frontend/e2e/rules/roles.spec.ts": {
       "kind": "owned",
@@ -1392,7 +1392,7 @@
     "frontend/playwright.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "2c73679fe45a874133269a15639bc01ddb1c2da47a78e23e92ec5f1caf2cb816"
+      "sha256": "6050646ceaf0eec15cef2e6496891809d0a9c7014b6223bff72fd5f5886d8511"
     },
     "frontend/src/app/context.ts": {
       "kind": "seeded",
@@ -1402,12 +1402,12 @@
     "frontend/src/app/nav.test.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "5a01c2c47e6f3a9afeb4ad1fc69bef62b3d3e69d43ead2cb8d822dd432f767da"
+      "sha256": "089674bd1bff62953993f9c59e5ed1138da2a28f3bfbebaaca67ea2b5a2a7684"
     },
     "frontend/src/app/nav.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "81cfdd6f873dfca14d77d02ce7dfb13584662a00c0cec7434f7203632f99dcc4"
+      "sha256": "f885bbd074fc5d0db0b5793d061e13e93e0eb2f1173fdff4f774c5858764ce4b"
     },
     "frontend/src/app/queryClient.test.tsx": {
       "kind": "seeded",

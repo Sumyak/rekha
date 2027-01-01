@@ -365,6 +365,8 @@ def test_the_map_says_where_the_page_of_one_thing_is_reached_from(orders, old, n
         ("order", '["/sales/$saleId"]', "hasn't the same `$` parts"),
         ("orders", '["sales"]', "isn't an address"),
         ("orders", '["/sales?late=1"]', "isn't an address"),
+        ("orders", '["/caf%C3%A9"]', "isn't an address"),
+        ("order", '["/$orderId"]', "fits `/sign-in` too"),
     ],
 )
 def test_an_old_address_leads_to_one_screen_that_can_open_it(orders, screen, old, words):

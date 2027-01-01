@@ -86,7 +86,7 @@ describe("an address that moved", () => {
       label: "Goods",
       to: "/moved-goods",
       roles: [role],
-      movedFrom: ["/old-stock", "/moved-goods/1/all"],
+      movedFrom: ["/old-stock", "/moved-goods/1/all", "/café"],
     },
     {
       id: "good",
@@ -111,6 +111,7 @@ describe("an address that moved", () => {
     expect(movedTo("/moved-goods/1/all?q=a%20b&page=2#low")).toBe(
       "/moved-goods?q=a%20b&page=2#low",
     );
+    expect(movedTo("/caf%C3%A9")).toBe("/moved-goods"); // as the address bar gives it
     expect(movedTo("/old-stock/7%2F8/on/3?page=2")).toBe("/moved-goods/3/7%2F8?page=2");
   });
 
@@ -131,7 +132,7 @@ describe("an address that moved", () => {
   it("leads on from every one in the screen map", () => {
     for (const screen of screens) {
       for (const from of screen.movedFrom ?? []) {
-        expect(movedTo(addressOf(from)), from).toBe(addressOf(screen.to));
+        expect(movedTo(encodeURI(addressOf(from))), from).toBe(addressOf(screen.to));
       }
     }
   });
