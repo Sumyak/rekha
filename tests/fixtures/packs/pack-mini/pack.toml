@@ -7,6 +7,9 @@ flags = { has_ui = true, has_db = true, has_api_contract = true }
 
 [commands]
 verify = "python tools/verify.py"
+new-module = "a scaffold"
+new-adapter = "a scaffold"
+new-workflow = "a scaffold"
 
 [versions]
 python = "3.13"

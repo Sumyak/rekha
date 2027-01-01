@@ -78,7 +78,7 @@ def plan05_files(repo: Path) -> list[str]:
     return [
         rel
         for rel in written(repo)
-        if (rel.startswith((".claude/skills/", ".github/")) or rel == "docs/design.md") and not rel.startswith(VENDORED)
+        if (rel.startswith((".claude/skills/", ".github/")) or rel == "docs/design.md") and not rel.startswith((*VENDORED, ".github/workflows/"))
     ]
 
 

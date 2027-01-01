@@ -27,7 +27,7 @@ def toy(tmp_path_factory) -> Path:
 def _texts(repo: Path) -> list[str]:
     files = [p.relative_to(repo).as_posix() for p in repo.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
     return sorted(
-        f for f in files if not re.match(r"tools/.*\.py$|\.claude/guard/|\.rekha/(tools|manifest|profile)", f)
+        f for f in files if not re.match(r"tools/.*\.py$|\.claude/guard/|\.rekha/(tools|manifest|profile|as-written)", f)
     )
 
 

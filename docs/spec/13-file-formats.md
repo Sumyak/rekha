@@ -32,6 +32,19 @@ name = "django-react"
 detect = ["backend/manage.py", "frontend/package.json"]
 requires = ["uv", "node", "docker", "gh"]
 flags = { has_ui = true, has_db = true, has_api_contract = true }
+parts = ["react"]                # pieces shared with other packs (parts/react/part.toml, the same tables)
+
+[layout]                         # where things are; written into the repo as tools/stack.toml
+modules = "backend/modules"
+rule_tests = "backend/tests/rules"
+migrations = ["backend/**/migrations/**/*.py"]
+
+[layout.run]                     # the stack's own commands, each a list
+migrate = ["uv", "run", "python", "backend/manage.py", "migrate", "--noinput"]
+
+[layout.sides.backend]           # one for each half of the app, with its language
+folder = "backend"
+language = "python"
 
 [commands]                       # each make target → the stack's command
 verify-fast = "tools/verify.py --fast"
@@ -48,6 +61,8 @@ planted = "planted/rule.py.j2"
 prove = "templates/tools/checks/banned_api.py"   # optional: the check the interview tries a never on (R080)
 check = "tools/checks/run.py banned-api: …"      # the words docs/rules.md shows
 ```
+
+`core/rekha/layout.py` says what each key of `[layout]` means, and refuses one it doesn't know. A template or a check may be the pack's own, core's (`core:checks/ask_gate.toml.j2`) or a part's (`react:…`).
 
 It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.check]]` entries, each with exactly `id`, `level` (1 to 3), `what`, `where`, `fix` and `any_of` (a non-empty list of `{ file = "<pattern>", contains = "<text>" }`, `contains` optional). Anything else is refused when the pack loads. Section 10 says what they do.
 

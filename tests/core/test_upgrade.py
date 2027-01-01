@@ -335,7 +335,7 @@ def test_the_notes_of_each_version_read(older):
                 note.get("when", "true"),
                 {"answers": {}} if "when" not in note else {"answers": {"B4": True, "E4": True}},
             )
-    assert len(upgrade.preview(profile(older)).notes) == 10
+    assert len(upgrade.preview(profile(older)).notes) == 11
 
 
 def test_the_whole_change_of_a_file_is_there_for_the_lines_around_a_place(older):

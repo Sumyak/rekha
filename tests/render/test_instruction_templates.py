@@ -19,6 +19,7 @@ from jinja2 import FileSystemLoader, TemplateNotFound, nodes
 
 import rekha
 from rekha.context import CONTEXT_KEYS
+from rekha.render import _layer
 from rekha.templating import make_env
 from tests.render.planned import planned, profile_data
 
@@ -173,7 +174,7 @@ def instruction_templates() -> list[tuple[str, Any, str, frozenset[str]]]:
     for layer, root, e in entries():
         if e.get("role") != "instruction":
             continue
-        env = make_env(FileSystemLoader(str(root)))
+        env = _layer(layer, root, tuple(LAYERS.items())).env
         local = frozenset({e.get("as", "item")} if "for_each" in e else set())
         path = root / e["src"]
         if path.is_dir():

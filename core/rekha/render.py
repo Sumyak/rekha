@@ -245,8 +245,9 @@ def _render_template(layer: Layer, src: str, scope: dict[str, Any]) -> bytes:
         return _text_bytes(template.render(scope))
     except TemplateSyntaxError as e:
         raise RenderError(f"{where}:{e.lineno}: {e.message}. Fix: correct the template.") from None
-    except TemplateNotFound:
-        raise RenderError(f"{where}: the template doesn't exist. Fix: add it or correct src.") from None
+    except TemplateNotFound as e:
+        what = "the template" if e.name == src else f"`{e.name}`, which it takes in,"
+        raise RenderError(f"{where}: {what} doesn't exist. Fix: add it or correct the name.") from None
     except (UndefinedError, SecurityError) as e:
         line = _template_line(e, template.filename if template else None)
         at = f":{line}" if line else ""

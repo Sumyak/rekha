@@ -211,5 +211,4 @@ def test_a_role_named_like_the_servers_own_address_is_refused(tmp_path, pack):
 
     with pytest.raises(InterviewError, match=r"answers\.A2\[1\].*`api`.*Fix:"):
         record_answer(tmp_path / ".rekha" / "profile.draft.json", "A2", ["staff", "api"], pack=pack)
-    config = (pack.root / "templates/frontend/vite.config.ts").read_text()
-    assert all(f'"/{name}/": backend' in config for name in pack.reserved_roles)
+    assert all(f"/{name}/" in pack.layout["proxied"] for name in pack.reserved_roles)

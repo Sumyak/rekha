@@ -249,7 +249,9 @@ def _profile_now(data: dict[str, Any], pack: Pack, given: dict[str, str]) -> tup
     }
     new["sources"] = {k: v for k, v in new["sources"].items() if k not in went} | {q.id: sources[q.id] for q in came}
     tools = [*new["adapters"], *(a for a in interview.DEFAULT_ADAPTERS if a not in new["adapters"])]  # never asked
-    new |= {"rekha_version": rekha.__version__, "versions": dict(pack.versions), "adapters": tools}
+    was = data.get("versions") or {}  # in the order the profile has them: a diff shows only what moved
+    versions = {k: pack.versions[k] for k in was if k in pack.versions} | dict(pack.versions)
+    new |= {"rekha_version": rekha.__version__, "versions": versions, "adapters": tools}
     problems = validate_profile(new) or pack_name_problems(new, pack)
     if problems:
         raise ProfileError(problems)

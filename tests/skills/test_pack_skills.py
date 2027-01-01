@@ -30,13 +30,13 @@ CAPS = tomllib.loads((ROOT / "core/capabilities.toml").read_text())["capability"
 NEVER_MENU = {k: v for k, v in CAPS.items() if v.get("never_menu")}
 # skill -> (the `when` it must carry, the make target it wraps)
 SCAFFOLDS = {
-    "add-module": ("true", "new-module"),
+    "add-module": ("'new-module' in commands", "new-module"),
     "add-screen": ("flags.has_ui", "new-screen"),
-    "add-adapter": ("true", "new-adapter"),
+    "add-adapter": ("'new-adapter' in commands", "new-adapter"),
     "add-migration": ("flags.has_db", "new-migration"),
     "add-job": ("flags.has_jobs", "new-job"),
     "add-ai-job": ("flags.has_ai", "new-ai-job"),
-    "add-workflow": ("true", "new-workflow"),
+    "add-workflow": ("'new-workflow' in commands", "new-workflow"),
     "cleanup": ("true", "cleanup"),
 }
 ALL = ["add-check", *SCAFFOLDS]

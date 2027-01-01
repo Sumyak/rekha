@@ -297,8 +297,8 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
 
 
 def _merged(key: str, shared: list[dict[str, Any]], data: dict[str, Any], path: Path) -> dict[str, str]:
-    """A table of the pack over the same table of its parts."""
-    out: dict[str, str] = {}
-    for table in (*shared, data):
-        out |= _str_table(table, key, path)
+    """A table of the pack, then what the same table of its parts adds to it, in that order."""
+    out = _str_table(data, key, path)
+    for table in shared:
+        out |= {name: text for name, text in _str_table(table, key, path).items() if name not in out}
     return out
