@@ -95,6 +95,10 @@ It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.ch
 
 `[[work]]` rows for `rekha change` (section 02): `question`, `when` (an expression over `before`, `after`, and for a list `added` and `gone`) and `says`, the work in words, where `{added}` and `{gone}` are filled in. What the command sees by itself, such as a line to change by hand or a table left behind, has no row.
 
+## `core/upgrades/<version>.toml`: what a version changes for a person
+
+`[[change]]` rows for `rekha upgrade` (section 02): `says`, one line in words the owner knows; `when`, left out or an expression over `answers`; `work`, left out or what has to be done that no check would ask for. Files and rules that change have no row, since the command finds them. An upgrade shows the rows of every version it passes.
+
 ## `.rekha/manifest.json`: every file Rekha wrote
 
 ```json
@@ -107,15 +111,20 @@ It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.ch
     ".claude/skills/impeccable/SKILL.md":
       { "kind": "vendored", "source": "github.com/pbakaus/impeccable", "commit": "…", "license": "Apache-2.0", "…": "…" }
   },
-  "profile_sha256": "…"
+  "profile_sha256": "…",
+  "rekha_version": "0.2.0"
 }
 ```
 
-**Owned:** Rekha regenerates it; a team edit needs a decision. **Seeded:** the team's after `init`: a render never touches one, and `rekha change` only lines still as Rekha wrote them. **Vendored:** an outside skill at a pinned commit (section 09). **Mode `link`** is a symbolic link, and its hash is of where it points; a plain file with that text, which git writes where links are off, counts as the same. `profile_sha256` is the profile's hash without the nevers, the activated rows and the module seed; `render-fresh` compares it.
+**Owned:** Rekha regenerates it; a team edit needs a decision. **Seeded:** the team's after `init`: a render never touches one, and `rekha change` and `rekha upgrade` only lines still as Rekha wrote them; its hash is of what Rekha wrote last. **Vendored:** an outside skill at a pinned commit (section 09). **Mode `link`** is a symbolic link, and its hash is of where it points; a plain file with that text, which git writes where links are off, counts as the same. `profile_sha256` is the profile's hash without the nevers, the activated rows and the module seed; `render-fresh` compares it. `rekha_version` is the Rekha that wrote the files; a manifest without it is from 0.1.0.
 
 ## `.rekha/tools.pyz`: Rekha's tools
 
 One archive with the scripts behind `make`, owned and locked by its hash in the manifest. `make` unpacks it into `tools/`, which git ignores except for the settings (section 02).
+
+## `.rekha/as-written.zip`: the team's files as Rekha wrote them
+
+One archive, uncompressed, the same bytes on every computer: each seeded file by its path, and under each owned file marked `edited`, Rekha's version. The manifest doesn't list it, and its hashes prove what is in it. Lost or damaged, git's history stands in for it (section 02).
 
 ## `.claude/guard/guard.json`: what the guard needs to know
 

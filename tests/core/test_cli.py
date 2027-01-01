@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+import rekha
 from rekha.cli import main
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -10,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_version(capsys):
     assert main(["--version"]) == 0
-    assert capsys.readouterr().out.strip() == "rekha 0.1.0"
+    assert capsys.readouterr().out.strip() == f"rekha {rekha.__version__}"
 
 
 def test_unknown_command_is_usage_error():
@@ -35,7 +36,7 @@ def test_shim_says_how_to_install_uv(tmp_path):
 def test_shim_runs_the_cli():
     r = subprocess.run(["/bin/sh", str(ROOT / "bin/rekha"), "--version"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == "rekha 0.1.0"
+    assert r.stdout.strip() == f"rekha {rekha.__version__}"
 
 
 def test_shim_is_executable():

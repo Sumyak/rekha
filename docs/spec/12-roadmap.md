@@ -56,7 +56,7 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 |---|---|
 | **Measuring agents (R013):** merge rate, reverts, fix rounds, time to merge, tokens per task | So a team can see whether its setup is helping |
 | `/rekha:rule` | Add a "never" later through the interview, not by editing the profile |
-| `/rekha:upgrade` | Re-render owned files from a newer Rekha; seeded files stay the team's |
+| `/rekha:upgrade` | A repo an older Rekha set up gets the newer one, with the team's changes kept (section 02, built in R127) |
 | `/rekha:adopt` | Existing repos: score, then write the setup and pin today's violations in the ratchet (counts that can only go down). The second user is an existing JavaScript repo (React + Node), so adopt needs a Node backend pack too |
 | Adapters for Codex, Cursor and Gemini CLI | Built (section 06). Left: one try of each, signed in |
 | Detailed interview questions | The full set from section 03, for teams that want them |
