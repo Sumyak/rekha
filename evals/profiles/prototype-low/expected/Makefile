@@ -76,6 +76,7 @@ typecheck:
 	@$(TOOL) tools/verify.py --only types
 
 # make test ONLY=backend/modules/orders: the tests of what you touch. Files, folders and pytest ids, with spaces between.
+# make e2e ONLY=frontend/e2e/orders.spec.ts: only these browser tests.
 test:
 	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only unit)
 
@@ -86,7 +87,7 @@ verify:
 	@$(TOOL) tools/verify.py
 
 e2e:
-	@$(TOOL) tools/verify.py --only e2e
+	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only e2e)
 
 verify-full:
 	@$(TOOL) tools/verify.py --full

@@ -29,6 +29,9 @@ type Common = {
   tabs?: { id: string; label: string; to: RoutePath }[];
   /** The one page for this entity; reach it through `shared/links.ts`. */
   canonicalFor?: Entity;
+  /** Addresses this screen had before, or a page it replaced: what people saved still opens, here. One with a `$`
+   * names the same parts as `to`: `/stock/$productId` for `/products/$productId`. */
+  movedFrom?: readonly string[];
   states: ScreenState[];
 };
 
@@ -135,7 +138,32 @@ export function screenAt(pathname: string): Place | undefined {
     { screen },
     ...(screen.tabs ?? []).map((tab) => ({ screen, tab })),
   ]);
-  const address = ({ screen, tab }: Place) => (tab ?? screen).to;
-  const open = (place: Place) => address(place).split("$").length;
-  return places.filter((place) => fits(address(place), path)).sort((a, b) => open(a) - open(b))[0];
+  return places
+    .filter((place) => fits(addressAt(place), path))
+    .sort((a, b) => open(addressAt(a)) - open(addressAt(b)))[0];
+}
+
+const addressAt = ({ screen, tab }: Place) => (tab ?? screen).to;
+
+/** How many values an address takes: where two fit a path, the one that is written out more is meant. */
+const open = (to: string) => to.split("$").length;
+
+/**
+ * Where an address that is gone leads now (`movedFrom`), with its numbers, search and hash as they were:
+ * `/stock/7?page=2` is `/products/7?page=2`. Undefined when it isn't one. The root route asks for every address.
+ */
+export function movedTo(href: string): string | undefined {
+  const [, path = "", rest = ""] = /^([^?#]*?)\/?([?#].*)?$/.exec(href) ?? [];
+  const old = screens
+    .flatMap(({ movedFrom = [], to }) => movedFrom.map((from) => ({ from, to })))
+    .filter(({ from }) => fits(encodeURI(from), path)) // the address bar's own writing of "/café"
+    .sort((a, b) => open(a.from) - open(b.from))[0];
+  const live = screenAt(path); // `/orders/late` was a list of its own; `/orders/$orderId` fits it too
+  if (!old || (live && open(addressAt(live)) <= open(old.from))) return undefined;
+  const given = path.split("/");
+  const names = old.from.split("/");
+  const now = old.to.split("/").map((part) => {
+    return part.startsWith("$") ? (given[names.indexOf(part)] ?? part) : part;
+  });
+  return now.join("/") + rest;
 }

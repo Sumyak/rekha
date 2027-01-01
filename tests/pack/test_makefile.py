@@ -124,6 +124,9 @@ def test_new_arguments_are_passed_on(rendered):
     for flag in ('--modules "orders,payments"', '--feature "orders/place_order"', '--rules "R-NEVER-2"',
                  '--supersedes "0002"', '--title "T"'):  # fmt: skip
         assert flag in done.stdout, (flag, done.stdout)
+    done = run(repo, "make", "-n", "e2e", "ONLY=frontend/e2e/shop.spec.ts")
+    assert "tools/verify.py --tests frontend/e2e/shop.spec.ts" in done.stdout, done.stdout
+    assert "tools/verify.py --only e2e" in run(repo, "make", "-n", "e2e").stdout
     done = run(repo, "make", "-n", "new-module", "NAME=refunds", "CRITICAL=1")
     assert done.returncode == 0 and "--critical" in done.stdout, done.stdout
     done = run(repo, "make", "-n", "rule-activate", "RULE=R-NEVER-3", "TARGET=orders")

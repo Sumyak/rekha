@@ -9,7 +9,7 @@ Checked against the code on 31 Dec 2026 (R114, R115, R116, R117). **Held** means
 | A rule holds in one path and breaks in another | Held | Each rule in `docs/rules.md` lists its ways in, and the check fails while one has no test; the page says to look for them |
 | Tests pass, the real flow is broken | Held in part | `make e2e` signs in and walks in a real browser, with a database of its own and seeded people for each role. Which flows it walks is up to the change |
 | Broken links, tabs and labels; pages left behind by a redesign | Held | One screen map, typed links, and `nav-map` fails for a page nobody can reach (R-NAV, R113); a raw address only warns (R-LINKS) |
-| A change in one screen doesn't reach the others | Held in part | Shared data by key, and an open screen asks again (R110, R111). Being tried on a large app |
+| A change in one screen doesn't reach the others | Held in part | Shared data by key, and an open screen asks again (R110, R111); a browser test follows each kind of link to the page it names (R119). Opus 5.6 missed no screen in two large apps (`large-app-screens.md`), but nothing checks it in general |
 | The same helper copied | Held in part since R117 | `make health` lists each one, and the Monday run does too. Nothing stops a copy when it is written |
 | A module reaching into another | Held | `boundary` (R-LAYERS), with no exception ever needed |
 | Old tests left behind | Held | The whole suite in `make verify` |

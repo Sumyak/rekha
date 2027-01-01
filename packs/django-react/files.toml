@@ -1247,6 +1247,12 @@ dest = "frontend/e2e/rules/roles.spec.ts"
 kind = "owned"
 when = "'nav-map' in checks_by_capability"
 
+[[file]]
+src = "templates/_ui_rules/links.spec.ts"
+dest = "frontend/e2e/rules/links.spec.ts"
+kind = "owned"
+when = "'nav-map' in checks_by_capability"
+
 # Each role's menu is written from nav.ts by `make api` (so every new screen changes it), like role_screens.json:
 # seeded, the team's after init. The nav-map check and roles.spec.ts compare it with the map.
 [[file]]

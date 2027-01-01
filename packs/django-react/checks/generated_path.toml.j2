@@ -1,7 +1,7 @@
 {#- tools/checks/generated_path.toml: generated files change only with what they are made from (section 05). Owned. -#}
 {% set made = [
   (["frontend/src/shared/api/**"], ["backend/**", "tools/api.py", "pyproject.toml", "uv.lock", "package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"], "run make api"),
-  (["frontend/src/app/routeTree.gen.ts"], ["frontend/src/app/routes/**", "frontend/vite.config.ts", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"], "change the route files, then run pnpm --dir frontend build"),
+  (["frontend/src/app/routeTree.gen.ts"], ["frontend/src/app/routes/**", "frontend/vite.config.ts", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"], "change the route files, then run make api"),
   (["backend/modules/accounts/role_screens.json", "frontend/e2e/rules/__snapshots__/**"], ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts"], "change frontend/src/app/nav.ts, then run make api"),
 ] %}
 # The generated-path rules: a generated file changes only together with one of its `sources`. Written by Rekha from

@@ -57,7 +57,7 @@ What is left open: a merge through GitHub's own commands isn't asked about, and 
 | `make verify` | Everything but the browser tests and the slow tests: format, lint, types, `makemigrations --check`, generated files fresh, rule checks, all unit, rule and architecture tests | Once, at the end of a change; CI |
 | `make verify-full` | `verify`, the browser tests and the slow tests, in parallel shards with separate databases | Nightly |
 
-`make e2e` runs the browser tests alone. The steps are data (`tools/verify_steps.toml`). While building, an agent runs only the tests of what it touches. `make health` tracks each level's time.
+`make e2e` runs the browser tests alone, and `make e2e ONLY=<file>` only the ones named; `AGENTS.md` says when, since `make verify` opens no browser. **They keep up with a large app** (R118): the specs of a flow run one at a time, since they share the demo logins; then the rule specs, which only open pages, run several at once, with a test for each screen and role, on the built frontend. A role signs in once for all of them. When a flow fails, the rule specs wait for it, and the run says how to run them alone. The steps are data (`tools/verify_steps.toml`). While building, an agent runs only the tests of what it touches. `make health` tracks each level's time.
 
 **Two runs at once in one folder don't disturb each other.** Planted examples are written into a copy, never the working tree. Each test run takes the first database name no other run holds. The browser tests have a database and servers of their own, so nothing they make up shows in `make dev`, and a second run waits for the first.
 
@@ -92,7 +92,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 | R-SECRETS | Never read `.env` files or print secrets | `deny-read`, `secret-scan` | The guard; gitleaks over what git would commit |
 | R-GIT | No force-push, no `--no-verify`, no commits to main | `git-guard` | The guard; the pre-push hook, for any push to `main`; branch protection |
 | R-TESTS | Never skip or delete a test to get green | `test-integrity` | Compared with `main`: a new skip, xfail, only or todo fails; a deleted test file is named for the owner |
-| R-GEN | Never edit generated files | `generated-path` | A generated file changes only together with what it is made from; the drift steps rebuild it |
+| R-GEN | Never edit generated files | `generated-path` | A generated file changes only together with what it is made from; the drift steps rebuild it. `make api` writes the client, the menus and the route tree, whatever a merge left in them |
 | R-MIGR *(if DB)* | Never edit a committed migration | `immutable-path` | A migration that is on `main` never changes; a merged decision doesn't either |
 | R-LAYERS | Modules import only lower modules' public API | `boundary` | import-linter and eslint-plugin-boundaries, both built from `architecture/layers.toml`, and a test that both match it |
 | R-CLOCK *(warns)* | Read time only through `core`, or as an argument in pure logic | `banned-api` | |
@@ -104,7 +104,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 | R-APPEND *(if B5)* | Named records are never changed or deleted | `immutable-record` | Postgres triggers, with tests that try to break them |
 | R-STAGE *(if pilot)* | No new feature switches or "off by default" without the owner | `banned-api` | |
 | R-ASK | Ask-first items wait for the owner | `ask-gate` | Below |
-| R-NAV *(if UI)* | Every screen is in the screen map, and the reverse, and people can reach it; one canonical page per entity; every role has a home screen | `nav-map` | |
+| R-NAV *(if UI)* | Every screen is in the screen map, and the reverse, and people can reach it; an old address leads to one screen that can open it; a link in a row leads to a page that shows what the row names; one canonical page per entity; every role has a home screen | `nav-map` | |
 | R-LINKS *(if UI, warns)* | Links only through `links.ts` and typed routes | `banned-api` | |
 | R-ROLES *(if UI)* | Each role sees exactly its menus and tabs, and the server agrees | `nav-map` | A menu snapshot per role; every API operation tested as each role, by the auth that really guards it. An API address opens to people who aren't signed in only by a decision of the owner's that names it (`open to anyone: `) |
 | R-A11Y *(if UI)* | No serious accessibility failures | `a11y` | axe on every screen as each role; a keyboard-only run of the first flow |

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""The generated API client, and the files written from the screen map.
+"""What is generated: the API client, the files written from the screen map, and the route tree.
 
-    tools/api.py           export the backend's schema, regenerate frontend/src/shared/api/, and
-                           write backend/modules/accounts/role_screens.json from the screen map
+    tools/api.py           export the backend's schema, regenerate frontend/src/shared/api/, write
+                           backend/modules/accounts/role_screens.json from the screen map, and let the
+                           router write frontend/src/app/routeTree.gen.ts from the route files
     tools/api.py --check   change nothing; exit 1 when either differs from what the code now says
-                           (the `api-drift` step of `make verify`)
+                           (the `api-drift` step of `make verify`; `routes-drift` checks the route tree)
 
 The client is replaced only when the export and the generator both succeed, so a broken backend
 never leaves an empty or half-written client: the old one stays and the command fails. Written by
@@ -24,6 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(Path(__file__).resolve().parent))
+import routes  # noqa: E402
 import screens  # noqa: E402
 import worktree_env  # noqa: E402
 
@@ -129,8 +131,11 @@ def main(argv: list[str] | None = None) -> int:
                 problem = screens.check_role_screens(ROOT)
                 if problem:
                     problems.append(problem)
-            elif screens.write_role_screens(ROOT):
-                print(f"{screens.ROLE_SCREENS}: written from {screens.NAV}")
+            else:
+                if screens.write_role_screens(ROOT):
+                    print(f"{screens.ROLE_SCREENS}: written from {screens.NAV}")
+                if routes.write(ROOT, env):
+                    print(f"{routes.TREE.relative_to(ROOT).as_posix()}: written from the route files")
         out, work = new_client(env)
         try:
             current = ROOT / CLIENT
@@ -150,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
         if problems:
             print("\n".join(problems), file=sys.stderr)
             return 1
-    except (ApiError, screens.ScreenMapError) as e:
+    except (ApiError, routes.RoutesError, screens.ScreenMapError) as e:
         print(str(e), file=sys.stderr)
         return 1
     return 0

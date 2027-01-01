@@ -73,6 +73,18 @@ def test_screenshots_take_both_widths_the_designed_for_one_first(tmp_path, answe
     assert "fullPage: true" in text and "test-results/screenshots" in text
 
 
+def test_the_rule_specs_run_several_at_once_after_the_others_and_change_nothing(any_repo):
+    """At forty screens one test that opened every page ran out of time, and one page after the other took minutes."""
+    config = (any_repo / "frontend/playwright.config.ts").read_text()
+    rules = config[config.index('name: "rules"') :]
+    assert 'dependencies: ["flows"]' in rules and "fullyParallel: true" in rules and "workers: 1" not in rules
+    for spec in (any_repo / "frontend/e2e/rules").glob("*.spec.ts"):
+        assert "useSeedRestore" not in spec.read_text(), spec.name  # it would end another test's session
+    roles = (any_repo / "frontend/e2e/rules/roles.spec.ts").read_text()
+    for loop in re.findall(r"for \(const screen of .*\n(.*)", roles):
+        assert loop.strip().startswith("test("), loop
+
+
 def test_playwright_runs_one_worker_with_both_servers_and_a_seeded_database(any_repo):
     config = (any_repo / "frontend/playwright.config.ts").read_text()
     assert "workers: 1" in config and "webServer" in config and "globalSetup" in config
