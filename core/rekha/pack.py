@@ -1,11 +1,17 @@
-"""Stack packs: `packs/<name>/pack.toml` says what a stack provides (sections 06 and 13)."""
+"""Stack packs: `packs/<name>/pack.toml` says what a stack provides (sections 06 and 13). A part
+(`parts/<name>/part.toml`) is a piece several packs share, such as the React front end: a pack that lists it in
+`parts` gets its files, capabilities, commands and pins, and wins where both say something."""
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from rekha import CORE
+from rekha.layout import LayoutError, read_layout
 
 PACK_FLAGS = ("has_ui", "has_db", "has_api_contract")
 PACK_KEYS = {
@@ -22,7 +28,13 @@ PACK_KEYS = {
     "reserved_modules",
     "reserved_features",
     "readiness",
+    "parts",
+    "layout",
 }
+PART_KEYS = {"schema_version", "name", "commands", "capabilities", "versions", "layout"}
+# A capability's file is the pack's own; `core:` in front names one of Rekha's core, which any pack may use, and
+# `<part>:` one of a part of the pack.
+SOURCE = re.compile(r"(?:([a-z][a-z0-9-]*):)?(.+)")
 CAPABILITY_KEYS = {"template", "planted", "dest", "planted_dest", "check", "prove"}
 
 
@@ -78,6 +90,21 @@ class Pack:
     # R100: the stacks the pack's readiness checks cover, and the checks.
     readiness_stacks: list[str] = field(default_factory=list)
     readiness: list[ReadinessCheck] = field(default_factory=list)
+    parts: dict[str, Path] = field(default_factory=dict)  # each part's name and folder, in the order they are laid
+    layout: dict[str, Any] = field(default_factory=dict)  # rekha.layout: written to the repo as tools/stack.toml
+
+    def source(self, text: str) -> tuple[str, Path, str]:
+        """A capability's file as (layer, that layer's folder, the path in it)."""
+        return find_source(text, self.root, self.parts)
+
+
+def find_source(text: str, own: Path, parts: dict[str, Path]) -> tuple[str, Path, str]:
+    found = SOURCE.fullmatch(text)
+    layer, rel = (found[1] or "pack", found[2]) if found else ("pack", text)
+    folders = {"pack": own, "core": CORE, **parts}
+    if layer not in folders:
+        raise PackError(f"`{text}` names no layer. Fix: start it with core: or one of the pack's parts, or nothing.")
+    return layer, folders[layer], rel
 
 
 def read_toml(path: Path, what: str) -> dict[str, Any]:
@@ -146,10 +173,63 @@ def parse_readiness(data: dict[str, Any], where: Path) -> tuple[list[str], list[
     return stacks, checks
 
 
-def load_pack(rekha_root: Path, name: str) -> Pack:
-    """Read and check `<rekha_root>/packs/<name>/pack.toml`."""
+def _load_part(name: str, folder: Path) -> dict[str, Any]:
+    path = folder / "part.toml"
+    if not path.is_file():
+        raise PackError(f"There's no part `{name}` in {folder.parent}. Fix: use a part that exists there.")
+    data = read_toml(path, "part")
+    extra = sorted(set(data) - PART_KEYS)
+    if data.get("schema_version") != 1 or data.get("name") != name or extra:
+        raise PackError(
+            f"{path}: needs schema_version = 1, name = {name!r}, and only {', '.join(sorted(PART_KEYS))}. Fix: correct it."
+        )
+    return data
+
+
+def _capabilities(
+    data: dict[str, Any], path: Path, own: Path, parts: dict[str, Path], prefix: str = ""
+) -> dict[str, PackCapability]:
+    """The [capabilities.*] tables of a pack.toml or part.toml. `prefix` goes in front of a part's own files."""
     from rekha.rules import load_capabilities  # rules imports this module
 
+    known = load_capabilities()
+    raw_caps = data.get("capabilities", {})
+    if not isinstance(raw_caps, dict):
+        raise PackError(f"{path}: [capabilities] must be tables. Fix: write [capabilities.<id>].")
+    capabilities: dict[str, PackCapability] = {}
+    for cap_id, table in raw_caps.items():
+        if cap_id not in known:
+            raise PackError(
+                f"{path}: capability `{cap_id}` isn't one of the core's ({len(known)} in core/capabilities.toml). "
+                "Fix: use a core capability id."
+            )
+        if not isinstance(table, dict):
+            raise PackError(f"{path}: [capabilities.{cap_id}] must be a table. Fix: write it as a table.")
+        extra = sorted(set(table) - CAPABILITY_KEYS)
+        if extra:
+            raise PackError(
+                f"{path}: [capabilities.{cap_id}] has unknown key {', '.join(extra)}. "
+                f"Fix: use only {', '.join(sorted(CAPABILITY_KEYS))}."
+            )
+        if not all(isinstance(v, str) for v in table.values()):
+            raise PackError(f"{path}: [capabilities.{cap_id}] values must be text. Fix: quote them.")
+        for key in ("template", "planted", "prove"):
+            src = table.get(key)
+            if src is None:
+                continue
+            layer, folder, rel = find_source(src, own, parts)
+            if not (folder / rel).is_file():
+                raise PackError(
+                    f"{path}: [capabilities.{cap_id}] {key} {src} doesn't exist in the pack. Fix: add the file."
+                )
+            if layer == "pack":
+                table = table | {key: prefix + src}
+        capabilities[cap_id] = PackCapability(id=cap_id, **table)
+    return capabilities
+
+
+def load_pack(rekha_root: Path, name: str) -> Pack:
+    """Read and check `<rekha_root>/packs/<name>/pack.toml`, with the parts it lists."""
     root = Path(rekha_root) / "packs" / name
     path = root / "pack.toml"
     if not path.is_file():
@@ -180,34 +260,16 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
     if not all(isinstance(v, bool) for v in flags.values()):
         raise PackError(f"{path}: every flag must be true or false. Fix: write has_ui = true.")
 
-    known = load_capabilities()
-    raw_caps = data.get("capabilities", {})
-    if not isinstance(raw_caps, dict):
-        raise PackError(f"{path}: [capabilities] must be tables. Fix: write [capabilities.<id>].")
+    parts = {name: Path(rekha_root) / "parts" / name for name in _str_list(data, "parts", path)}
+    shared = [_load_part(name, folder) for name, folder in parts.items()]
     capabilities: dict[str, PackCapability] = {}
-    for cap_id, table in raw_caps.items():
-        if cap_id not in known:
-            raise PackError(
-                f"{path}: capability `{cap_id}` isn't one of the core's ({len(known)} in core/capabilities.toml). "
-                "Fix: use a core capability id."
-            )
-        if not isinstance(table, dict):
-            raise PackError(f"{path}: [capabilities.{cap_id}] must be a table. Fix: write it as a table.")
-        extra = sorted(set(table) - CAPABILITY_KEYS)
-        if extra:
-            raise PackError(
-                f"{path}: [capabilities.{cap_id}] has unknown key {', '.join(extra)}. "
-                f"Fix: use only {', '.join(sorted(CAPABILITY_KEYS))}."
-            )
-        if not all(isinstance(v, str) for v in table.values()):
-            raise PackError(f"{path}: [capabilities.{cap_id}] values must be text. Fix: quote them.")
-        for key in ("template", "planted", "prove"):
-            src = table.get(key)
-            if src is not None and not (root / src).is_file():
-                raise PackError(
-                    f"{path}: [capabilities.{cap_id}] {key} {src} doesn't exist in the pack. Fix: add the file."
-                )
-        capabilities[cap_id] = PackCapability(id=cap_id, **table)
+    for part, folder in zip(shared, parts.values(), strict=True):
+        capabilities |= _capabilities(part, folder / "part.toml", folder, parts, prefix=f"{part['name']}:")
+    capabilities |= _capabilities(data, path, root, parts)
+    try:
+        layout = read_layout(data.get("layout", {}), *(part.get("layout", {}) for part in shared))
+    except LayoutError as e:
+        raise PackError(f"{path}: [layout] {e}") from None
 
     readiness_stacks, readiness = parse_readiness(data, path)
     return Pack(
@@ -216,13 +278,23 @@ def load_pack(rekha_root: Path, name: str) -> Pack:
         detect=_str_list(data, "detect", path),
         requires=_str_list(data, "requires", path),
         flags={k: bool(flags.get(k, False)) for k in PACK_FLAGS},
-        commands=_str_table(data, "commands", path),
+        commands=_merged("commands", shared, data, path),
         capabilities=capabilities,
-        versions=_str_table(data, "versions", path),
+        versions=_merged("versions", shared, data, path),
         install=_str_table(data, "install", path),
         images=_str_table(data, "images", path),
         reserved_modules=_str_list(data, "reserved_modules", path),
         reserved_features=_str_list(data, "reserved_features", path),
         readiness_stacks=readiness_stacks,
         readiness=readiness,
+        parts=parts,
+        layout=layout,
     )
+
+
+def _merged(key: str, shared: list[dict[str, Any]], data: dict[str, Any], path: Path) -> dict[str, str]:
+    """A table of the pack over the same table of its parts."""
+    out: dict[str, str] = {}
+    for table in (*shared, data):
+        out |= _str_table(table, key, path)
+    return out

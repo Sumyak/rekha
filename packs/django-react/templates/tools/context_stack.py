@@ -37,6 +37,7 @@ T9's rule check and `run_job` call `ways_in`; `tools/context.py` (`make context`
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,6 +47,7 @@ BACKEND = "backend"
 MODULES = "backend/modules"
 API = "backend/config/api.py"
 URLS = "backend/config/urls.py"
+PUBLIC, SCHEMAS, WORKFLOW = "api.py", "schemas.py", "workflow.py"  # a module's and a feature's own files
 METHODS = ("get", "post", "put", "patch", "delete")
 JOB_HELPERS = (
     "modules.core.api.job",
@@ -1027,3 +1029,81 @@ def generated(root: Path) -> list[str]:
     except (OSError, tomllib.TOMLDecodeError):
         return []
     return [str(g) for i in data.get("instance", []) if i.get("rule") == "R-GEN" for g in i.get("globs", [])]
+
+
+# --- a file by its path, and an old version of one (`make context CHANGED=1`) ------------------------------------------
+
+
+def is_code(path: str) -> bool:
+    return path.startswith(f"{BACKEND}/") and path.endswith(".py")
+
+
+def is_public(path: str) -> bool:
+    """A module's public api file."""
+    return re.fullmatch(rf"{MODULES}/[^/]+/{re.escape(PUBLIC)}", path) is not None
+
+
+def is_migration(path: str) -> bool:
+    return re.fullmatch(rf"{MODULES}/[^/]+/migrations/(?!__init__)[^/]+\.py", path) is not None
+
+
+def shapes_api(path: str) -> bool:
+    """Whether a change here changes the API's contract, so `make api` has work."""
+    return path.endswith((f"/{SCHEMAS}", "/endpoint.py")) or path == API
+
+
+def dotted(path: str) -> str:
+    """`backend/modules/orders/queries.py` -> `modules.orders.queries` (a package's `__init__.py`: the package)."""
+    return ".".join(Path(path).with_suffix("").parts[1:]).removesuffix(".__init__")
+
+
+def files_of(name: str) -> tuple[str, ...]:
+    """The files that may hold `modules.orders.queries`."""
+    stem = f"{BACKEND}/{name.replace('.', '/')}"
+    return f"{stem}.py", f"{stem}/__init__.py"
+
+
+def public_names(text: str | None) -> dict[str, str]:
+    """{name: signature} of an api.py's public names, read from its text (an old version); a name imported from
+    another file has no signature here."""
+    if text is None:
+        return {}
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return {}
+    names: dict[str, str] = {}
+    listed = None
+    for node in tree.body:
+        targets = (
+            node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        )
+        value = getattr(node, "value", None)
+        if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets) and isinstance(
+            value, ast.List | ast.Tuple
+        ):
+            listed = [e.value for e in value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            names[node.name] = _signature(node)
+        elif isinstance(node, ast.ClassDef):
+            names[node.name] = f"{node.name} (class)"
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                names[alias.asname or alias.name] = ""  # defined elsewhere: its own file's change is listed
+    if listed is not None:
+        return {n: names.get(n, n) for n in listed}
+    return {n: s for n, s in names.items() if not n.startswith("_")}
+
+
+def source_of(text: str | None, name: str) -> str | None:
+    if text is None:
+        return None
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) and node.name == name:
+            return ast.get_source_segment(text, node)
+    return None

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from jinja2 import FileSystemLoader
+from jinja2 import ChoiceLoader, FileSystemLoader, PrefixLoader
 from jinja2.exceptions import SecurityError, TemplateError, TemplateNotFound, TemplateSyntaxError, UndefinedError
 from jinja2.sandbox import SandboxedEnvironment
 
@@ -122,8 +122,10 @@ class Planned:
 
 
 @functools.cache  # so that a second render (`rekha change` plans two) compiles no template again
-def _layer(name: str, root: Path) -> Layer:
-    return Layer(name=name, root=root, env=make_env(FileSystemLoader(str(root))))
+def _layer(name: str, root: Path, others: tuple[tuple[str, Path], ...] = ()) -> Layer:
+    """A layer's templates may include its own (`checks/x.j2`) and those of `others` by name (`core/checks/x.j2`)."""
+    shared = PrefixLoader({other: FileSystemLoader(str(folder)) for other, folder in others})
+    return Layer(name=name, root=root, env=make_env(ChoiceLoader([FileSystemLoader(str(root)), shared])))
 
 
 def _files_toml(layer: Layer) -> dict[str, Any]:
@@ -335,7 +337,7 @@ def _plan_tree(layer: Layer, entry: Any, ctx: dict[str, Any]) -> list[Planned]:
     return out
 
 
-def _plan_capabilities(layer: Layer, pack: Pack, ctx: dict[str, Any]) -> list[Planned]:
+def _plan_capabilities(layers: dict[str, Layer], pack: Pack, ctx: dict[str, Any]) -> list[Planned]:
     """Per capability with instances: its template once, with `instances`; its planted violation
     once per active rule, with `rule` (and `check`, `checks`)."""
     out = []
@@ -344,16 +346,20 @@ def _plan_capabilities(layer: Layer, pack: Pack, ctx: dict[str, Any]) -> list[Pl
         instances = ctx["checks_by_capability"].get(cap_id, [])
         if not instances:
             continue
-        where = f"{layer.name}: [capabilities.{cap_id}]"
+        where = f"pack {pack.name}: [capabilities.{cap_id}]"
         if impl.template:
+            at, _, src = pack.source(impl.template)
+            layer = layers[at]
             try:
                 dest = check_dest(pack, cap_id)
             except (TemplateError, TypeError, ValueError) as e:
                 raise RenderError(f"{where}: dest: {e}. Fix: correct it.") from None
             dest = _check_dest(dest, where)
-            body = _render_template(layer, impl.template, ctx | {"capability": cap_id, "instances": instances})
-            out.append(Planned(dest, "owned", body, "644", {}, f"{layer.name}: {impl.template}"))
+            body = _render_template(layer, src, ctx | {"capability": cap_id, "instances": instances})
+            out.append(Planned(dest, "owned", body, "644", {}, f"{layer.name}: {src}"))
         if impl.planted:
+            at, _, src = pack.source(impl.planted)
+            layer = layers[at]
             by_rule: dict[str, list[dict[str, Any]]] = {}
             for instance in instances:
                 if instance["rule"]["state"] == "active":
@@ -367,33 +373,34 @@ def _plan_capabilities(layer: Layer, pack: Pack, ctx: dict[str, Any]) -> list[Pl
                 assert dest is not None
                 dest = _check_dest(dest, where)
                 scope = ctx | {"capability": cap_id, "rule": rule, "check": check, "checks": checks}
-                body = _render_template(layer, impl.planted, scope)
-                out.append(Planned(dest, "owned", body, "644", {}, f"{layer.name}: {impl.planted}"))
+                body = _render_template(layer, src, scope)
+                out.append(Planned(dest, "owned", body, "644", {}, f"{layer.name}: {src}"))
     return out
 
 
-def _layers(root: Path, pack: Pack, adapters: list[str]) -> list[tuple[Layer, Pack | None]]:
-    layers: list[tuple[Layer, Pack | None]] = [
-        (_layer("core", rekha.CORE), None),
-        (_layer(f"pack {pack.name}", pack.root), pack),
-    ]
+def _layers(root: Path, pack: Pack, adapters: list[str]) -> dict[str, Layer]:
+    """Every layer by the name a pack's capability calls it: core, each part, the pack, each adapter."""
+    folders = {"core": rekha.CORE, **pack.parts, "pack": pack.root}
+    said = {"core": "core", "pack": f"pack {pack.name}"}
+    layers = {name: _layer(said.get(name, f"part {name}"), at, tuple(folders.items())) for name, at in folders.items()}
     for name in adapters:
         path = root / "adapters" / name
         if not path.is_dir():
             raise RenderError(
                 f"There's no adapter `{name}` in {root / 'adapters'}. Fix: use an adapter that exists there."
             )
-        layers.append((_layer(f"adapter {name}", path), None))
+        layers[f"adapter {name}"] = _layer(f"adapter {name}", path)
     return layers
 
 
 def plan(ctx: dict[str, Any], pack: Pack, adapters: list[str], root: Path) -> list[Planned]:
     """Every file the render writes, in memory, sorted by dest. Two writers of one dest is an error."""
     planned: dict[str, Planned] = {}
-    for layer, layer_pack in _layers(root, pack, adapters):
+    layers = _layers(root, pack, adapters)
+    for name, layer in layers.items():
         items = _plan_files(layer, _files_toml(layer), ctx)
-        if layer_pack is not None:
-            items += _plan_capabilities(layer, layer_pack, ctx)
+        if name == "pack":
+            items += _plan_capabilities(layers, pack, ctx)
         for item in items:
             if item.dest in planned:
                 raise RenderError(

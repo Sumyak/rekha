@@ -1,6 +1,17 @@
 schema_version = 1
 # Stack-neutral files every repo gets: [[file]] and [[tree]] entries (overview, "files.toml").
 
+# Where the stack keeps things, which the tools below read.
+[[file]]
+src = "templates/tools/stack.toml.j2"
+dest = "tools/stack.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/stack.py"
+dest = "tools/stack.py"
+kind = "owned"
+
 [[file]]
 src = "templates/tools/decision.py"
 dest = "tools/decision.py"
@@ -87,3 +98,264 @@ src = "health"
 dest = "tools/health"
 kind = "owned"
 skip = ["tests"]
+
+[[file]]
+src = "templates/tools/verify.py"
+dest = "tools/verify.py"
+kind = "owned"
+mode = "755"
+
+# `make merge`, where GitHub's checks don't run, and the settings that make them count where they do.
+[[file]]
+src = "templates/tools/merge.py"
+dest = "tools/merge.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/setup.py"
+dest = "tools/setup.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/worktree_env.py"
+dest = "tools/worktree_env.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/run_while.py"
+dest = "tools/run_while.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/ask_guard.py"
+dest = "tools/ask_guard.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/db_reset.py"
+dest = "tools/db_reset.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/CLAUDE.md"
+dest = "CLAUDE.md"
+# Plan 08 T2: Rekha's, so the facts file is always imported beside AGENTS.md (module CLAUDE.md files stay seeded).
+kind = "owned"
+
+[[file]]
+src = "templates/docs/parked.md.j2"
+dest = "docs/parked.md"
+kind = "seeded"
+role = "instruction"
+
+[[file]]
+src = "templates/docs/handoffs/learned.md.j2"
+dest = "docs/handoffs/learned.md"
+kind = "seeded"
+role = "instruction"
+
+[[file]]
+src = "templates/docs/plans/active/.gitkeep"
+dest = "docs/plans/active/.gitkeep"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/docs/plans/done/.gitkeep"
+dest = "docs/plans/done/.gitkeep"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/tools/checks/report.py"
+dest = "tools/checks/report.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/checklib.py"
+dest = "tools/checks/checklib.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/run.py"
+dest = "tools/checks/run.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/rules.json.j2"
+dest = "tools/checks/rules.json"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/banned_api.py"
+dest = "tools/checks/banned_api.py"
+kind = "owned"
+
+# R080: how an owner's never is read, and the planted examples, which don't share that reading
+[[file]]
+src = "templates/tools/checks/never_patterns.py"
+dest = "tools/checks/never_patterns.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/never_examples.py"
+dest = "tools/checks/never_examples.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/eslint_banned.mjs"
+dest = "tools/checks/eslint_banned.mjs"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/registry.py"
+dest = "tools/checks/registry.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/doc_fresh.py"
+dest = "tools/checks/doc_fresh.py"
+kind = "owned"
+
+[[file]]
+src = "templates/rule_tests/harness.py"
+dest = "{{ layout.rule_tests }}/harness.py"
+kind = "owned"
+
+[[file]]
+src = "templates/rule_tests/conftest.py"
+dest = "{{ layout.rule_tests }}/conftest.py"
+kind = "owned"
+
+[[file]]
+src = "templates/rule_tests/test_registry.py"
+dest = "{{ layout.rule_tests }}/test_registry.py"
+kind = "owned"
+
+[[file]]
+src = "templates/rule_tests/test_empty_rules.py"
+dest = "{{ layout.rule_tests }}/test_empty_rules.py"
+kind = "owned"
+
+[[file]]
+src = "templates/rule_tests/planted/__init__.py"
+dest = "{{ layout.rule_tests }}/planted/__init__.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/exceptions.py"
+dest = "tools/checks/exceptions.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/deplib.py"
+dest = "tools/checks/deplib.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scanners.py"
+dest = "tools/checks/scanners.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/scanners/pins.toml"
+dest = "tools/checks/scanners/pins.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scanners/gitleaks.toml"
+dest = "tools/checks/scanners/gitleaks.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scanners/semgrep.yml"
+dest = "tools/checks/scanners/semgrep.yml"
+kind = "owned"
+when = "derived.dep.semgrep"
+
+[[file]]
+src = "templates/tools/checks/scanners/semgrep/pyproject.toml.j2"
+dest = "tools/checks/scanners/semgrep/pyproject.toml"
+kind = "owned"
+when = "derived.dep.semgrep"
+
+[[file]]
+src = "templates/tools/checks/dep_cooldown.py"
+dest = "tools/checks/dep_cooldown.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/dep_lock.py"
+dest = "tools/checks/dep_lock.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/dep_audit.py"
+dest = "tools/checks/dep_audit.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/new_packages.py"
+dest = "tools/checks/new_packages.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/sast.py"
+dest = "tools/checks/sast.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/secret_scan.py"
+dest = "tools/checks/secret_scan.py"
+kind = "owned"
+
+[[file]]
+src = "templates/.rekha/exceptions.toml"
+dest = ".rekha/exceptions.toml"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/.pre-commit-config.yaml.j2"
+dest = ".pre-commit-config.yaml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/pr_shape.py"
+dest = "tools/checks/pr_shape.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/checks/against_main.py"
+dest = "tools/checks/against_main.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/test_integrity.py"
+dest = "tools/checks/test_integrity.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/generated_path.py"
+dest = "tools/checks/generated_path.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/immutable_path.py"
+dest = "tools/checks/immutable_path.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/ask_gate.py"
+dest = "tools/checks/ask_gate.py"
+kind = "owned"
