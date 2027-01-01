@@ -3,16 +3,7 @@
 # tools/worktree_env.py (from this folder's name) and are passed on as plain variables. The tools themselves are
 # Rekha's: every command first unpacks them from .rekha/tools.pyz, so a new version or a hand edit can't linger.
 
-# -P: a file beside a tool never stands in for a part of Python the tool imports (tools/argparse.py).
-TOOL := uv run --no-project --python {{ versions.python }} python -P
-UV := uv run
-# -E: nor does a module that PYTHONPATH names.
-WT_ENV := $(shell $(TOOL) -E .rekha/tools.pyz tools/worktree_env.py)
-$(foreach line,$(WT_ENV),$(eval export $(line)))
-# The pnpm package.json pins, once `make setup` has installed it (tools/worktree_env.py names its folder).
-ifneq ($(REKHA_TOOLS_PATH),)
-export PATH := $(REKHA_TOOLS_PATH):$(PATH)
-endif
+{% include "core/partials/make_head.j2" %}
 FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
 
 # `make` with no goal runs the quick check.
@@ -46,75 +37,26 @@ worker:
 	@$(UV) python backend/manage.py procrastinate worker
 {% endif %}
 
-db-reset:
-	@$(TOOL) tools/db_reset.py
+{% include "core/partials/make_db.j2" %}
 
-# For a repository where GitHub's checks don't run (docs/facts.md, Merge): this computer runs them on the pull request
-# as main would be with it, and merges it when they pass.
-merge:
-	$(call need,PR,make merge PR=12)
-	@$(TOOL) tools/merge.py "$(PR)"
-
-# The same checks, and nothing merged: for an agent, where merging is the owner's.
-check-pr:
-	$(call need,PR,make check-pr PR=12)
-	@$(TOOL) tools/merge.py "$(PR)" --check
-
-# R099: the night run on this computer, where GitHub doesn't run it (docs/deploy.md). On and off change this computer's
-# scheduler, so they are the owner's, in a terminal: the script refuses a coding agent. Status is anyone's.
-nightly-on:
-	@$(TOOL) tools/health/schedule.py on
-
-nightly-off:
-	@$(TOOL) tools/health/schedule.py off
-
-nightly-status:
-	@$(TOOL) tools/health/schedule.py status
+{% include "core/partials/make_merge.j2" %}
 
 fix:
 	$(UV) ruff format backend
 	$(UV) ruff check --fix backend
 	@if [ -f frontend/package.json ]; then pnpm --dir frontend exec prettier --write . && pnpm --dir frontend exec eslint --fix .; fi
 
-lint:
-	@$(TOOL) tools/verify.py --only lint
-
-typecheck:
-	@$(TOOL) tools/verify.py --only types
-
-# make test ONLY=backend/modules/orders: the tests of what you touch. Files, folders and pytest ids, with spaces between.
-# make e2e ONLY=frontend/e2e/orders.spec.ts: only these browser tests.
-test:
-	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only unit)
-
-verify-fast:
-	@$(TOOL) tools/verify.py --fast
-
-verify:
-	@$(TOOL) tools/verify.py
+{% include "core/partials/make_tools.j2" %}
 
 e2e:
 	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only e2e)
 
-verify-full:
-	@$(TOOL) tools/verify.py --full
-
 api:
 	@$(TOOL) tools/api.py
-
-health:
-	@$(UV) python -I tools/health/run.py $(if $(ONLY),--only "$(ONLY)") $(if $(MIN_LEVEL),--min-level "$(MIN_LEVEL)") $(if $(SEEN),--seen)
-
-cleanup:
-	@$(UV) python -I tools/health/cleanup.py
 
 screens:
 	$(call need,NAME,make screens NAME=order)
 	@$(TOOL) tools/screens.py "$(NAME)"
-
-decision:
-	$(call need,NAME,make decision NAME=short-name-of-the-decision MODULES=orders)
-	@$(TOOL) tools/decision.py new "$(NAME)" $(if $(TITLE),--title "$(TITLE)") $(if $(MODULES),--modules "$(MODULES)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(RULES),--rules "$(RULES)") $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)")
 
 new-module:
 	$(call need,NAME,make new-module NAME=orders [ABOVE=accounts] [CRITICAL=1])
@@ -160,25 +102,6 @@ ai-eval:
 
 # Context, feature plans, flows and the rule lifecycle.
 
-context:
-	@$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)")
-
-plan:
-	$(call need,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
-	$(call need,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
-	@$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)")
-
-plan-clarify:
-	$(call need,NAME,make plan-clarify NAME=cancel-order [PR=236])
-	@$(TOOL) tools/plan.py clarify "$(NAME)" $(if $(PR),--pr "$(PR)")
-
-plan-resume:
-	@$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)")
-
-plan-done:
-	$(call need,NAME,make plan-done NAME=cancel-order)
-	@$(TOOL) tools/plan.py done "$(NAME)"
-
 new-workflow:
 	$(call need,MODULE,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
 	$(call need,NAME,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
@@ -186,13 +109,6 @@ new-workflow:
 	$(call need,STEPS,make new-workflow MODULE=orders NAME=cancel_order KIND=transaction STEPS=payments.refund)
 	@$(TOOL) tools/scaffold/new_workflow.py "$(MODULE)" "$(NAME)" --kind "$(KIND)" --steps "$(STEPS)"
 
-rules:
-	@$(TOOL) tools/rules.py sync
-
-rule-activate:
-	$(call need,RULE,make rule-activate RULE=R-NEVER-3 TARGET=orders)
-	$(call need,TARGET,make rule-activate RULE=R-NEVER-3 TARGET=orders)
-	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)"
 {% if flags.has_jobs %}
 
 later:

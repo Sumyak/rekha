@@ -1,0 +1,58 @@
+lint:
+	@$(TOOL) tools/verify.py --only lint
+
+typecheck:
+	@$(TOOL) tools/verify.py --only types
+
+# make test ONLY={{ layout.modules }}/orders: the tests of what you touch. Files, folders and test ids, with spaces between.
+{% if flags.has_ui %}
+# make e2e ONLY=frontend/e2e/orders.spec.ts: only these browser tests.
+{% endif %}
+test:
+	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only unit)
+
+verify-fast:
+	@$(TOOL) tools/verify.py --fast
+
+verify:
+	@$(TOOL) tools/verify.py
+
+verify-full:
+	@$(TOOL) tools/verify.py --full
+
+health:
+	@$(UV) python -I tools/health/run.py $(if $(ONLY),--only "$(ONLY)") $(if $(MIN_LEVEL),--min-level "$(MIN_LEVEL)") $(if $(SEEN),--seen)
+
+cleanup:
+	@$(UV) python -I tools/health/cleanup.py
+
+decision:
+	$(call need,NAME,make decision NAME=short-name-of-the-decision MODULES=orders)
+	@$(TOOL) tools/decision.py new "$(NAME)" $(if $(TITLE),--title "$(TITLE)") $(if $(MODULES),--modules "$(MODULES)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(RULES),--rules "$(RULES)") $(if $(SUPERSEDES),--supersedes "$(SUPERSEDES)")
+
+context:
+	@$(TOOL) tools/context.py $(if $(MODULE),--module "$(MODULE)") $(if $(FEATURE),--feature "$(FEATURE)") $(if $(CHANGED),--changed) $(if $(CHECK),--check) $(if $(ALL),--all) $(if $(TODAY),--today "$(TODAY)")
+
+plan:
+	$(call need,NAME,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	$(call need,MODULES,make plan NAME=cancel-order MODULES=orders$(comma)payments [FEATURES=orders/cancel_order] [TASK=212])
+	@$(TOOL) tools/plan.py new "$(NAME)" --modules "$(MODULES)" $(if $(FEATURES),--features "$(FEATURES)") $(if $(TASK),--task "$(TASK)")
+
+plan-clarify:
+	$(call need,NAME,make plan-clarify NAME=cancel-order [PR=236])
+	@$(TOOL) tools/plan.py clarify "$(NAME)" $(if $(PR),--pr "$(PR)")
+
+plan-resume:
+	@$(TOOL) tools/plan.py resume $(if $(NAME),"$(NAME)")
+
+plan-done:
+	$(call need,NAME,make plan-done NAME=cancel-order)
+	@$(TOOL) tools/plan.py done "$(NAME)"
+
+rules:
+	@$(TOOL) tools/rules.py sync
+
+rule-activate:
+	$(call need,RULE,make rule-activate RULE=R-NEVER-3 TARGET=orders)
+	$(call need,TARGET,make rule-activate RULE=R-NEVER-3 TARGET=orders)
+	@$(TOOL) tools/rules.py activate --rule "$(RULE)" --target "$(TARGET)"

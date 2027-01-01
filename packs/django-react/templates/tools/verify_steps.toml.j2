@@ -98,63 +98,7 @@ run = ["uv", "run", "python", "-P", "tools/routes.py", "--check"]
 levels = ["verify", "full"]
 paths = ["frontend/src/app/**", "frontend/vite.config.ts", "frontend/package.json"]
 
-# Plan 08 T0: the decisions' shape runs in a fast run too, when a decision changed. Plan 08 T1: a fast run
-# leaves the module names out (`--fast`): a decision may name a module the same change adds later.
-[[step]]
-id = "decisions"
-group = "decisions"
-run = ["uv", "run", "python", "-P", "tools/decision.py", "check", "--fast"]
-levels = ["fast", "verify", "full"]
-paths = ["docs/decisions/**"]
-
-# Plan 08 T1: the whole check, at `make verify` and above: also that each current decision's modules are in
-# architecture/layers.toml (or under its `[renamed]` table).
-[[step]]
-id = "decision-modules"
-group = "decisions"
-run = ["uv", "run", "python", "-P", "tools/decision.py", "check"]
-levels = ["verify", "full"]
-paths = ["docs/decisions/**", "architecture/layers.toml"]
-
-# Plan 08 T10: the feature plans' shape, and the open handoff notes' four lines. Every level checks that each
-# `test:` a plan names is written (by parsing the file; nothing runs): a fast run when a plan or a note changed.
-[[step]]
-id = "plans"
-group = "decisions"
-run = ["uv", "run", "python", "-P", "tools/plan.py", "check"]
-levels = ["fast", "verify", "full"]
-paths = ["docs/plans/**", "docs/handoffs/**"]
-needs = ["tools/plan.py"]
-
-# Plan 08 T0 and T3: the rule list, the facts file's Never block and each never's check data match the profile (`make rules` would change nothing).
-[[step]]
-id = "rules"
-group = "decisions"
-run = ["uv", "run", "python", "-P", "tools/rules.py", "check"]
-levels = ["fast", "verify", "full"]
-paths = [".rekha/profile.json", ".rekha/manifest.json", "tools/checks/rules.json", "tools/checks/*.toml", "docs/facts.md"]
-
-# The rule checks (section 05): every capability with a data file in tools/checks. A fast run checks
-# the changed files; a changed data file or layer map checks everything. The planted tests that
-# prove each check are in backend/tests/rules/planted and run with the unit tests.
-# T7: every changed file, since a lockfile, an exception or any file with a secret in it can break a
-# rule; each check looks only at the files it is about.
-[[step]]
-id = "checks"
-group = "checks"
-run = ["uv", "run", "python", "-P", "tools/checks/run.py", "all"]
-levels = ["fast", "verify", "full"]
-paths = ["**"]
-per_file = true
-targets = []
-
-# No empty rules: every rule's paths still name files, so a renamed folder can't switch one off.
-[[step]]
-id = "empty-rules"
-group = "checks"
-run = ["uv", "run", "python", "-P", "tools/checks/run.py", "empty"]
-levels = ["fast", "verify", "full"]
-paths = ["backend/**", "frontend/**", "tools/checks/**", "architecture/**"]
+{% include "core/partials/steps_repo.toml.j2" %}
 
 # T6 (plan 03): the UI rules. Each role's menu snapshot (frontend/e2e/rules/__snapshots__) is written from the
 # screen map; the rule checks themselves run in `checks`, the vitest and Playwright halves in unit-ts and e2e.
