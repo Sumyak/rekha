@@ -38,7 +38,7 @@
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d015151dd81e5fc2fb10078236fbcf92778581150157ffbe31fe6834634dd034"
+      "sha256": "039decaf0866f95f1ce682e5807472003003a65ed45dfc05e92a3624aa821019"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
@@ -622,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "ab14b390fd48b82501f67cca9be5608fb4a7e3b2c4293bf19dc667447da225ac"
+      "sha256": "f6e67bd3f58e20883219c7ba794710ba27ae7fc9a4c3ba102121cf16d99183fc"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -637,7 +637,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7ba1d0242f8f3bd4ba1a41e4743bf949aa046b1bd2579f36026e8b30ee9dd39c"
+      "sha256": "32dea2ffe3ee9d39794ffceddfac5eb04bb17265377e5f8ad0f53245a6e25932"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -1422,7 +1422,7 @@
     "frontend/playwright.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "db4df7fb5f1fa6416eeaceba75f5769588d8693aafce271447b63b635d729575"
+      "sha256": "5517c9cad99c0dce8fe4b6b36e0a20bacdcf382087fb2d2eca7b072ab03ad7c6"
     },
     "frontend/src/app/context.ts": {
       "kind": "seeded",
@@ -1462,7 +1462,7 @@
     "frontend/src/app/routes.test.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "45e4f84d4052eff6fab3bbd3c1329143390883a88fb4a328581c5cf82790b563"
+      "sha256": "1f215b5e7bed95f390fa84fe71f3a7d418f2c4d42df306f8951d5d1a734268df"
     },
     "frontend/src/app/routes/__root.tsx": {
       "kind": "seeded",
@@ -1577,7 +1577,7 @@
     "frontend/src/shared/auth.test.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d6ae2cb6d4fbf19c9ee5a3f20a2edbc363ce1aec99202b0bc5baeaca2ee4ee51"
+      "sha256": "6b4fa75aa0d4223199bf0cfdbfa838806270553e0a4439055bc941a7ea7bf29c"
     },
     "frontend/src/shared/auth.ts": {
       "kind": "seeded",
@@ -1677,7 +1677,7 @@
     "frontend/src/test/msw.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "9f31858095e3bacee43a772e8252d474da6cc9985b4a40ba7a8043cf5c66fda2"
+      "sha256": "e080deb5f02e8bf8aeac895bf466b58f7bbc56ae9da5cc6709664a4251fee914"
     },
     "frontend/src/test/render.tsx": {
       "kind": "seeded",
@@ -1866,6 +1866,6 @@
     }
   },
   "profile_sha256": "3dcad1c7a4a563c934f2ef828961c58e79eac5e54aaa259a839d6c556b89f153",
-  "rekha_version": "0.3.5",
+  "rekha_version": "0.3.6",
   "schema_version": 1
 }

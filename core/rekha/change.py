@@ -65,6 +65,8 @@ DECISION = re.compile(rf"{DECISIONS}\d")  # a merged decision never changes
 HISTORY = (DECISIONS, "docs/plans/", "docs/handoffs/", ".rekha/")  # what was said then, and Rekha's own files
 GENERATED = re.compile(r"\.gen\.\w+$")  # the repo's own commands write these again (`make api`)
 YOUR_VERSION = "your own version of a file of Rekha's: make the change in it yourself"
+SQL_TABLE = re.compile(r'^create table (?:if not exists )?"?(\w+)"?', re.M | re.I)
+SCRIPT = (".ts", ".tsx")
 UNORDERED = ("B2", "B5", "H1")  # lists whose order says nothing
 GONE = "moved or taken out since; where it is now"
 OUTLIVED = "written for the old answer and changed since: take out what no longer applies"
@@ -560,6 +562,9 @@ def one_file(
                 )
                 models = re.findall(r'CreateModel\(\s*name="(\w+)"', was.data.decode("utf-8", "replace"))
                 (change.dropped if app_stays else change.tables).extend(f"{app}.{m}" for m in models)
+            elif was and will:  # a stack whose first migration holds every module's tables
+                made = [SQL_TABLE.findall(side.data.decode("utf-8", "replace")) for side in (was, will)]
+                change.dropped += [table for table in made[0] if table not in made[1]]
         else:
             change.created.append(dest)
         return
@@ -614,14 +619,17 @@ def _name_gone(qid: str, before: Any, after: Any) -> re.Pattern[str] | None:
 
 
 def _exports(files: dict[str, Planned]) -> dict[str, set[str]]:
-    """What each Python file the render writes offers in its `__all__`, by its import path's last two parts
-    (`core.api`); a module folder with no such file isn't in it."""
+    """What each module's api.py offers in its `__all__`, or its api.ts in its `export { ... }`; a module folder
+    with no such file isn't in it."""
     out: dict[str, set[str]] = {}
     for dest, p in files.items():
         if dest.endswith("/api.py") and "/modules/" in dest:
             names = re.search(rb"^__all__(?:: list\[str\])? = [\[(](.*?)[\])]", p.data, re.S | re.M)
             found = re.findall(r"""["'](\w+)["']""", names.group(1).decode("utf-8")) if names else []
             out[dest.split("/modules/")[1].removesuffix("/api.py")] = set(found)
+        elif dest.endswith("/api.ts") and "/modules/" in dest:
+            lists = re.findall(r"^export (?:type )?\{(.*?)\}", p.data.decode("utf-8"), re.S | re.M)
+            out[dest.split("/modules/")[1].removesuffix("/api.ts")] = {n for text in lists for n in _named(text, 1)}
     return out
 
 
@@ -635,7 +643,7 @@ def still_there(
     word: str | None = None,
 ) -> None:
     """Each place in the team's files that, once the change is made, still says a name that is gone, or imports
-    what Rekha's modules no longer offer, or whose Python uses a name with `word` in it."""
+    what Rekha's modules no longer offer, or whose code uses a name with `word` in it."""
     was, will = _exports(old), _exports(new)
     offers = {m: was[m] - will[m] if m in will else None for m in was if was[m] - will.get(m, set()) or m not in will}
     known = {(p.path, p.line) for p in change.by_hand}
@@ -646,13 +654,15 @@ def still_there(
         ours = change.new.get(path)
         if entry is not None and entry.kind != "seeded" or ours is not None and ours.kind != "seeded":
             continue
-        code = path.endswith(".py") and bool(offers or word)
+        script = path.endswith(SCRIPT)
+        code = (script or path.endswith(".py")) and bool(offers or word)
         if not name and not code:
             continue
         text = (change.merged[path].decode("utf-8") if path in change.merged else read_text(repo / path)) or ""
-        places = _imports(text, offers) if code else []
+        imports, uses = (_script_imports, _script_uses) if script else (_imports, _uses)
+        places = imports(text, offers) if code else []
         if code and word:
-            places += [(n, f"uses {used}") for n, used in _uses(text, word) if n not in {line for line, _ in places}]
+            places += [(n, f"uses {used}") for n, used in uses(text, word) if n not in {line for line, _ in places}]
         for n, line in enumerate(text.splitlines() if name else [], start=1):
             if name and (found := name.search(line)):
                 places.append((n, f"still says {found.group()}"))
@@ -694,6 +704,47 @@ def _uses(text: str, word: str) -> list[tuple[int, str]]:
             if isinstance(name, str) and re.fullmatch(r"[\w.]+", name) and word in name.casefold():
                 found.setdefault(getattr(node, "lineno", 0), name)
     return sorted(found.items())
+
+
+def _named(text: str, side: int) -> list[str]:
+    """The names in the braces of a TypeScript import or export: of `a as b`, `a` (0) or `b` (1)."""
+    items = (re.split(r"\s+as\s+", i.strip().removeprefix("type ")) for i in text.split(",") if i.strip())
+    return [i[0 if side == 0 else -1].strip() for i in items]
+
+
+def _script_imports(text: str, offers: dict[str, set[str] | None]) -> list[tuple[int, str]]:
+    """`_imports`, of TypeScript: through `#modules/core/api.ts`, or a path that ends so."""
+    out = []
+    for found in re.finditer(r"^import\b([^;]*?)\bfrom\s+[\"'](?:#|[./]+/)modules/(\w+)/([\w./-]+)[\"']", text, re.M):
+        what, module, file = found.groups()
+        if module not in offers:
+            continue
+        line, names = text.count("\n", 0, found.start()) + 1, offers[module]
+        if names is None:
+            out.append((line, f"imports modules/{module}/{file}, which goes"))
+            continue
+        braces = re.search(r"\{(.*)\}", what, re.S)
+        used = [n for n in _named(braces[1], 0) if n in names] if braces else []
+        out += [(line, f"imports {n} of modules/{module}, which goes") for n in used]
+    return out
+
+
+SAID = re.compile(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)  # a comment or a text
+
+
+def _script_uses(text: str, word: str) -> list[tuple[int, str]]:
+    """`_uses`, of TypeScript, read as words: a comment or a text that is more than a name doesn't count."""
+
+    def kept(found: re.Match[str]) -> str:
+        said = found.group()
+        return said if re.fullmatch(r"([\"'])[\w.]+\1", said) else "\n" * said.count("\n")
+
+    out: dict[int, str] = {}
+    for n, line in enumerate(SAID.sub(kept, text).split("\n"), start=1):
+        for name in re.findall(r"[\w$]+", line):
+            if word in name.casefold():
+                out.setdefault(n, name)
+    return sorted(out.items())
 
 
 # --- writing it --------------------------------------------------------------------------------
@@ -843,11 +894,14 @@ def left(change: Difference) -> list[str]:
             "Dropping it deletes stored data, so ask first."
         )
     apps = {m.split("/migrations/")[0].rsplit("/", 1)[-1] for m in change.kept_migrations}
+    one_folder = bool(change.kept_migrations) and not any("/modules/" in m for m in change.kept_migrations)
     if stale := ", ".join(sorted(apps - {t.split(".")[0] for t in change.tables})):
         drops = f" It deletes {', '.join(change.dropped)} with what it holds: ask first." if change.dropped else ""
         out.append(
-            f"A new migration where the tables changed: make new-migration MODULE=<name>, for {stale}, and for any "
-            f"other module whose tables change with them.{drops}"
+            f"A new migration for what changed in the tables: make new-migration MODULE=<name>.{drops}"
+            if one_folder
+            else f"A new migration where the tables changed: make new-migration MODULE=<name>, for {stale}, and for "
+            f"any other module whose tables change with them.{drops}"
         )
     return out
 

@@ -350,7 +350,7 @@ def test_r_pii_cards_only_where_payments_are_held(tmp_path):
     repo = render_variant(
         tmp_path, "pay", lambda d: d["answers"].update(B2=["personal", "payments"]), profile="min-low"
     )
-    made_up = load_tool("tools/checks/pii_guard.py")._made_up("card")
+    made_up = load_tool("tools/checks/personal_data.py").made_up("card")
     done = pii(repo, {FIXTURE: f"CARD = {made_up!r}\nTEST_CARD = '4242 4242 4242 4242'\n"})
     assert done.returncode == 1 and broken(done, "R-PII") == [f"{FIXTURE}:1"], done.stdout
 

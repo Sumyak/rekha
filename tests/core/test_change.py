@@ -215,6 +215,26 @@ def test_what_still_uses_the_organisation_is_listed(high):
     assert "- Modules: " in (text := (high / str(done.decision)).read_text("utf-8")) and "orders" in text
 
 
+def test_typescript_that_uses_what_goes_is_listed_too():
+    text = """import { later as run, type Db } from "#modules/core/api.ts";
+import {
+  scoped,
+} from "../../core/api.ts";
+import { ask } from "#modules/ai/api.ts";
+
+// one organisation
+const said = "an organisation's own"; /* organisation */
+const mine = (o: Row) => o.organisationId === row["organisation_id"];
+"""
+    gone = {"core": {"later", "scoped"}, "ai": None}
+    assert change._script_imports(text.replace("../../core", "../../modules/core"), gone) == [
+        (1, "imports later of modules/core, which goes"),
+        (2, "imports scoped of modules/core, which goes"),
+        (5, "imports modules/ai/api.ts, which goes"),
+    ]
+    assert change._script_uses(text, "organisation") == [(9, "organisationId")]
+
+
 def test_an_organisation_reaches_every_module_with_tables(low):
     """And `yes` is meant as `Yes`."""
     path = "backend/modules/bookings/migrations/0001_initial.py"

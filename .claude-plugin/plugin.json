@@ -1,6 +1,6 @@
 {
   "name": "rekha",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Interviews you, then sets up your repo so coding agents can build in it safely: written rules, checks that enforce them, and proof that work runs.",
   "license": "MIT",
   "author": { "name": "Rekha contributors" },

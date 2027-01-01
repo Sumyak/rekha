@@ -14,8 +14,9 @@ import pytest
 from tests.helpers import fixture
 from tests.pack.conftest import render_variant
 
-SHAPES = Path(__file__).parents[2] / "packs/django-react/templates/tools/scaffold/shapes/module"
-SCAFFOLD = SHAPES / "spec.md.tmpl"
+ROOT = Path(__file__).parents[2]
+SHAPES = ROOT / "packs/django-react/templates/tools/scaffold/shapes/module"
+SCAFFOLD = ROOT / "core/templates/tools/scaffold/shapes/module/spec.md.tmpl"
 AGENT_DEFAULTS = "Current behaviour set by agents"
 
 

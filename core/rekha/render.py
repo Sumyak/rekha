@@ -65,7 +65,9 @@ _ENTRY_HEAD = re.compile(r"^### (\S+): ", re.M)
 
 
 def is_migration(rel: str) -> bool:
-    return "/migrations/" in rel and rel.endswith((".py", ".sql"))
+    """A migration, or the record beside them of the tables they come to (`schema.json`), which tells the next one
+    what changed: neither is written again once the repo has a commit."""
+    return "/migrations/" in rel and rel.endswith((".py", ".sql", "/schema.json"))
 
 
 class RenderError(Exception):

@@ -52,9 +52,11 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command:
-        "{{ layout.run.browser_database | join(" ") }} && " +
+      command: [
+        // An empty database of its own, then the API.
+        "{{ layout.run.browser_database | join(" ") }}",
         `${whileThisRuns} {{ layout.run.serve | join(" ") | replace("$APP_WEB_PORT", "${webPort}") }}`,
+      ].join(" && "),
       cwd: "../{{ (layout.sides.values() | list)[0].folder }}",
       url: `http://127.0.0.1:${webPort}/api/health`,
       env,

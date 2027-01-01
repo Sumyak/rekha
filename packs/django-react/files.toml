@@ -486,12 +486,6 @@ dest = "tools/scaffold/scaffold_common.py"
 kind = "owned"
 
 [[file]]
-src = "templates/tools/scaffold/new_module.py"
-dest = "tools/scaffold/new_module.py"
-kind = "owned"
-mode = "755"
-
-[[file]]
 src = "templates/tools/scaffold/new_feature.py"
 dest = "tools/scaffold/new_feature.py"
 kind = "owned"
@@ -514,13 +508,6 @@ src = "templates/tools/scaffold/new_job.py"
 dest = "tools/scaffold/new_job.py"
 kind = "owned"
 when = "flags.has_jobs"
-mode = "755"
-
-[[file]]
-src = "templates/tools/scaffold/new_ai_job.py"
-dest = "tools/scaffold/new_ai_job.py"
-kind = "owned"
-when = "flags.has_ai"
 mode = "755"
 
 # The AI module (if B4): the only caller of AI providers.
@@ -773,11 +760,6 @@ dest = "tools/checks/boundary.py"
 kind = "owned"
 
 [[file]]
-src = "templates/tools/checks/eslint_boundaries.mjs"
-dest = "tools/checks/eslint_boundaries.mjs"
-kind = "owned"
-
-[[file]]
 src = "templates/tools/checks/log_shape.py"
 dest = "tools/checks/log_shape.py"
 kind = "owned"
@@ -800,11 +782,6 @@ kind = "owned"
 [[file]]
 src = "templates/tools/checks/scoped_data.py"
 dest = "tools/checks/scoped_data.py"
-kind = "owned"
-
-[[file]]
-src = "templates/tools/checks/ai_gate.py"
-dest = "tools/checks/ai_gate.py"
 kind = "owned"
 
 # The data rules' tests against the database (plan 03 T5), where their capability has rules.

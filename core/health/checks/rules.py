@@ -67,7 +67,10 @@ def finding(id_: str, status: Status, what: str, where: str, fix: str) -> Findin
 
 
 def _test_id(repo: Repo, rel: str, line: int) -> str | None:
-    """pytest's id for the test function on `line` of a file (inside a Test class, with the class)."""
+    """The id of the test on `line` of a file, as a run of it is asked for: the stack's own where it says how,
+    else pytest's (inside a Test class, with the class)."""
+    if (own := getattr(repo.tool(RULE_TEST), "test_id", None)) is not None:
+        return own(repo.root, rel, line)
     tree = ast.parse((repo.root / rel).read_text(encoding="utf-8", errors="replace"))
     for node in tree.body:
         if isinstance(node, ast.ClassDef):
@@ -339,8 +342,8 @@ def _unproven(repo: Repo, triple: Triple, got: Proof | None) -> Finding:
         where = f"{RULES_MD}:{b.line}" if b.line else RULES_MD
         what = got.detail if got else "its tests through the module's ways in didn't run"
         fix = (
-            "have the agent write or repair each test named: it goes through that way in, marked "
-            f'`@harness.wired("{rule}", entry=…, case=…)` (the add-check skill says how)'
+            "have the agent write or repair each test named: it goes through that way in, and carries the rule, the "
+            "way in and the case (the add-check skill says how)"
         )
     return finding("rules.planted-still-caught", "fail", f"{name}: {what}", where, fix)
 

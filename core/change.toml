@@ -59,7 +59,7 @@ says = "Every table that holds an organisation's rows gets its organisation, in 
 [[work]]
 question = "E3"
 when = "after"
-says = "Every query on those tables goes through the scoped manager, and the leak test covers each of them, before a second organisation signs up."
+says = "Every query on those tables is scoped to one organisation, and the leak test covers each of them, before a second organisation signs up."
 
 [[work]]
 question = "E3"
@@ -74,7 +74,7 @@ says = "Accounts that belong to no organisation were refused every organisation'
 [[work]]
 question = "E3"
 when = "not after"
-says = "Read the spec pages, docs/data-safety.md and the texts on the screens for sentences about organisations, and the TypeScript for code (`git grep -i organisation`): the list by hand finds only Python that uses the name."
+says = "Read the spec pages, docs/data-safety.md and the texts on the screens for sentences about organisations: the list by hand finds only code that uses the name."
 
 [[work]]
 question = "E4"

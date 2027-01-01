@@ -67,8 +67,11 @@ If nothing fits, it is `prose-only` with a `reason`: written down, and nothing f
 
 A rule about code that isn't written yet (a model, a table test) is pending: nothing checks it. When that code exists, `make rule-activate RULE=<id> TARGET=<module or module.Model>` switches it on. A pending rule's module that gets a new way in (a route, a job, a later action) fails `make verify` until you switch the rule on or write `- Entry points: none apply yet (checked: <every way in>)` on its entry.
 
-Where something is at stake (`docs/facts.md`), a behaviour rule also has a test through each way in, for `blocked`, `allowed` and `boundary`, marked `harness.wired("<rule id>", entry="<way in>", case="<case>")`; or a `- Not applicable: <way in> (<reason>)` line.
+{% if 'rule-test' in capabilities %}
+{% import "pack/words.j2" as stack %}
+Where something is at stake (`docs/facts.md`), a behaviour rule also has a test through each way in, for `blocked`, `allowed` and `boundary`, {{ stack.wired }}; or a `- Not applicable: <way in> (<reason>)` line.
 
+{% endif %}
 A rule never goes back to pending. To retire one, remove it from the profile with a decision that names it on its `- Rules:` line.
 
 ## An exception, not a rule
