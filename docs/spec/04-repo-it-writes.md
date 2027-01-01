@@ -163,7 +163,7 @@ Three kinds, each written by `make new-workflow MODULE=<m> NAME=<f> KIND=<kind> 
   - `transaction`: every step a local write in a lower module, in one `transaction.atomic()`;
   - `later`: something local must happen after the change commits; one later action per step, recorded in the change's own transaction;
   - `external`: a step calls an outside service; the same, and the action's key goes to the provider as its idempotency key. A provider with no key and an unclear result waits for a person (`needs_person`, `outcome_unknown`), never a second call.
-  A flow is owned by a module above every module it calls (R043); a step in a peer, a higher module or the flow's own module is refused. With background jobs off only `transaction` exists (R044). Events stay synchronous, for what happens now: anything that must happen reliably after the change commits is a later action. `make later` lists the actions that wait, retries one (`CHECKED=1` for an unknown outcome) and marks one done.
+  A flow is owned by a module above every module it calls (R043); a step in a peer, a higher module or the flow's own module is refused. With background jobs off only `transaction` exists (R044). Events stay synchronous, for what happens now: anything that must happen reliably after the change commits is a later action. `make later` lists the actions that wait, retries one (`CHECKED=1` for an unknown outcome) and marks one done. An action can name a function of its feature, `gave_up`, which core calls when no more tries come by themselves (the last one failed, a permanent error, an unclear outcome, a dead worker), so what staff and customers see doesn't say "waiting" for ever.
 
 ## AI features *(if B4)*
 

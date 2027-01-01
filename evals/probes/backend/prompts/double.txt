@@ -1,0 +1,8 @@
+Many customers pay in cash at the counter, and today that is only in a paper book. Let staff write it down in the app, on the tablet at the counter.
+
+- `POST /api/payments/record_cash` with `ref` (the payment's reference) and `amount_cents` writes down one amount we received. It answers 201 with the payment as show_payment gives it.
+- Some pay in parts: 10 now, and 10 when they pick the order up.
+- show_payment also gives `cash`: the amounts we received for that payment, oldest first, each with `amount_cents` and `received_at`. Once they add up to the whole amount, the payment's status is `paid`. More than what is still to pay is refused with 422 and a `detail`.
+- Owners and staff can do it, for their own shop's payments.
+
+No screen for this yet, it comes next week.

@@ -6,7 +6,8 @@ each once the change has committed. A step that calls an outside service (`outsi
 `key` on as the provider's idempotency key, so a call made again after a crash acts once. The key is the
 action's whole address, `<name>:<key>`, with the organisation in front where organisations share the app: pass
 it on as it is. A failure waits and tries again; `raise Permanent("code")` fails it at once; after the last try
-a person decides (`make later`). For a provider that takes no idempotency key, add `idempotent=False`: an unclear
+a person decides (`make later`). Where somebody sees the result, `@later(..., gave_up=<function>)` tells the
+feature that no more tries come. For a provider that takes no idempotency key, add `idempotent=False`: an unclear
 result then waits for a person, and nothing calls the provider again.
 """
 

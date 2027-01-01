@@ -18,7 +18,10 @@ Only `backend/modules/ai/` calls AI providers, and every job goes through its `r
 The later action, in the feature's flow:
 
 ```python
-@later("orders.sort_message.sort", tries=4, outside=True)
+def sort_gave_up(*, key: str, error: str, message_id: int) -> None:
+    ...  # no more tries come (a dead worker, a bug): a person sorts it, if the message still waits
+
+@later("orders.sort_message.sort", tries=4, outside=True, gave_up=sort_gave_up)
 def sort(*, key: str, message_id: int) -> None:
     message = Message.objects.get(pk=message_id)
     result = ai.run("sort_message", message.text, about=message)

@@ -23,7 +23,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 |---|---|---|
 | 1 | Cloud support | Done (R108) |
 | 2 | `/rekha:init` from the cloud | Built; three things to try on a real repo (below) |
-| 3 | Back end | Done (R112) |
+| 3 | Back end | Done (R112), then on a large app (R121, R122, `docs/research/large-app-sequences.md`) |
 | 4 | Front end | Done: the small shop (R110, R111, R113), then two large apps (R118, R119, `docs/research/large-app-screens.md`) |
 | 5 | `rekha change` | Done (R120) |
 | 6 | Weekly cleanup | Done (R123) |
@@ -60,7 +60,9 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 
 The plan had the jobs run without Rekha as well. That was left out: earlier trials found no difference in what comes out right, and the friction can only be seen with Rekha. So "at no more cost than without Rekha plus 25%" was not measured here.
 
-**Still waiting here,** taken up only when a job shows the need: checks on flows across modules, beyond the scaffold's refusals and the generated tests; a look-up at the provider after an unknown outcome, instead of a person; `make verify` naming every failure in one run instead of stopping at the first.
+**Still waiting here,** taken up only when a job shows the need: checks on flows across modules, beyond the scaffold's refusals and the generated tests, and a look-up at the provider after an unknown outcome, instead of a person.
+
+**Done on a large app** ([the outcome](../../research/large-app-sequences.md), R122). Five connected changes in a row, without Rekha: Opus 5.6 reached all 184 places. So no removed part comes back. Small things that agents named are fixed (R121), `make verify` stopping at the first failure among them.
 
 ## 4. Front end
 

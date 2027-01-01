@@ -528,7 +528,7 @@ def rule_lines(repo: Repo, module: str, rules: list[dict[str, Any]]) -> list[str
         else:
             status = ""
         if at_stake and rule["module"] == module:
-            named = set(rule["entry_points"] or []) | set(rule["not_applicable"])
+            named = set(rule["entry_points"] or []) | set(rule["not_applicable"]) | set(rule.get("checked") or [])
             missing = [w for w in repo.ways_in(module) if w not in named]
             if missing:
                 notes.append("not in Entry points (?): " + ", ".join(w.replace(":", " ", 1) for w in missing))

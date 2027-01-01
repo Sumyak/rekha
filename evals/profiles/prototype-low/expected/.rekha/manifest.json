@@ -597,7 +597,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7a44ac5a97b9d4482a674d56806bbc306117431de87fba1267898e4810d8922e"
+      "sha256": "fe689dcc7691ceae18175511a5f417bd799ef8e718cee6e037ced54270d2df19"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -737,7 +737,7 @@
     "backend/conftest.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "41bd819762d9280a39532c11b6ea3bfcfe4f606830b8aea5be4342477e834ad7"
+      "sha256": "775beb29c79bb763d668040d6be5a71d76dc33f896d9f14ce34f0defd1420378"
     },
     "backend/manage.py": {
       "kind": "seeded",
@@ -1832,7 +1832,7 @@
     "tools/verify_steps.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7868b366792aa55b21ac6dc1fb400204fb341185f179ef65d0fd9d1aaedcfec7"
+      "sha256": "d64570277d4b50d6d945d00dff297cc6d20f2d75c35f871a049865444bfaaa11"
     }
   },
   "profile_sha256": "e5bb341344d8cd604f17757d723de9f0ab22fe48c2464c6e9445dc125d92ec8a",

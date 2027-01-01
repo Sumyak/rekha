@@ -89,16 +89,18 @@ def verify_full(repo: Repo) -> Outcome:
     print(done.stdout + done.stderr, flush=True)
     if done.returncode == 0:
         return Outcome(VERIFY, "passed", "", "Every check passed (`make verify-full`).")
-    step = _failed_step(repo, done.stdout)
-    if step and not done.timed_out:
+    steps, tests_ran = _failed_steps(repo, done.stdout)
+    if steps and not done.timed_out:
+        named, more = " and ".join(f"`{s}`" for s in steps), len(steps) > 1
         return Outcome(
             VERIFY,
             "failed",
-            f"Nightly checks: `{step}` fails",
-            f"The nightly run of every check (`make verify-full`) failed at the step `{step}`.\n\n"
+            f"Nightly checks: {named} fail{'' if more else 's'}",
+            f"The nightly run of every check (`make verify-full`) failed at the step{'s' if more else ''} {named}."
+            f"{'' if tests_ran else ' The tests did not run, so more may be wrong.'}\n\n"
             "**What to do:** ask your agent to fix it, starting from this issue. "
-            f"`uv run python tools/verify.py --only {step}` runs that step on your computer, and `make verify-full` "
-            "runs them all.",
+            f"`uv run python tools/verify.py --only {steps[0]}` runs {'the first' if more else 'that step'} on your "
+            "computer, and `make verify-full` runs them all.",
         )
     why = f"it was stopped after {VERIFY_S // 60} minutes" if done.timed_out else "it ended before all checks had run"
     return Outcome(
@@ -111,15 +113,17 @@ def verify_full(repo: Repo) -> Outcome:
     )
 
 
-def _failed_step(repo: Repo, said: str) -> str | None:
-    """The step verify.py says failed. Only a name from its own list is taken: a test can print such a line too."""
+def _failed_steps(repo: Repo, said: str) -> tuple[list[str], bool]:
+    """The steps verify.py says failed, and whether it went on to the tests. Only a name from its own
+    list is taken: a test can print such a line too."""
     try:
         steps = tomllib.loads((repo.root / STEPS_FILE).read_text(encoding="utf-8"))["step"]
         names = {str(s["id"]) for s in steps}
     except (OSError, ValueError, KeyError, TypeError):
-        return None
+        return [], True
     failed = re.findall(r"^FAILED\s+(\S+)\s+[\d.]+s\s+\(exit ", said, re.MULTILINE)
-    return next((name for name in reversed(failed) if name in names), None)
+    left_out = re.findall(r"^not run\s+(\S+)\s+\(", said, re.MULTILINE)
+    return list(dict.fromkeys(s for s in failed if s in names)), not any(s in names for s in left_out)
 
 
 def audit_tonight(pace: str | None, weekly: bool) -> bool:

@@ -859,7 +859,7 @@ def rules(root: Path) -> dict[str, object]:
     """The repo's rules, each joined from `tools/checks/rules.json` (its text and state) and `docs/rules.md`
     (its capabilities, parameters and optional lines). {"rules": [...], "problem": None or why docs/rules.md
     didn't read}. Each rule: id, text, state, waiting, source, checks [(capability, params)], module (a
-    behaviour rule's), entry_points, not_applicable, no_boundary, anchor."""
+    behaviour rule's), entry_points, not_applicable, checked, no_boundary, anchor."""
     import json
 
     root = Path(root)
@@ -904,6 +904,7 @@ def _rule(row: dict, entry: object | None) -> dict[str, object]:
         "module": module,
         "entry_points": getattr(entry, "entry_points", None),
         "not_applicable": dict(getattr(entry, "not_applicable", {}) or {}),
+        "checked": list(getattr(entry, "checked", None) or []),
         "no_boundary": bool(getattr(entry, "no_boundary", False)),
         "planted": list(getattr(entry, "planted", []) or []),
         "anchor": f"{RULES_MD}#{row['id'].lower()}",
