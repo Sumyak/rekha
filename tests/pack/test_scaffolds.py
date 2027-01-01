@@ -12,7 +12,7 @@ import pytest
 
 import rekha
 from tests.helpers import load
-from tests.pack.conftest import compose_down, load_tool, make_setup, run, sample_folder_name
+from tests.pack.conftest import TEMPLATES, compose_down, load_tool, make_setup, run, sample_folder_name
 
 PROFILES = ["min-low", "full-high"]
 MODULE_FILES = {"api.py", "models.py", "adapters.py", "AGENTS.md", "CLAUDE.md"}
@@ -1104,7 +1104,7 @@ def test_the_new_feature_and_the_spec_line_say_where_each_thing_lives(copy):
     assert "Fill in" in line
 
 
-TEMPLATES_SCAFFOLD = Path(__file__).parents[2] / "packs/django-react/templates/tools/scaffold"
+TEMPLATES_SCAFFOLD = TEMPLATES / "tools/scaffold"
 
 
 FILLED = Path(__file__).parents[1] / "fixtures/flows"

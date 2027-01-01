@@ -103,7 +103,7 @@ def test_check_tools_are_stdlib_only(repo):
         local = {p.stem for p in checked}  # checklib, report, registry ..., context_stack
         # the harness is a pytest helper (it skips, with pytest's own skip); the checks themselves are stdlib only
         allowed = {"pytest"} if path.name == "harness.py" else set()
-        assert mods <= set(sys.stdlib_module_names) | local | allowed, (path, mods)
+        assert mods <= set(sys.stdlib_module_names) | local | {"stack"} | allowed, (path, mods)
 
 
 # --- planting -----------------------------------------------------------------------------------------------
@@ -469,7 +469,7 @@ def test_full_runs_shard_the_planted_tests_too(tmp_path, rendered):
     repo = copy_of(rendered("min-low"), tmp_path)
     (repo / "backend/tests/rules/planted/r_x.py").write_text("def test_x():\n    pass\n")
     verify = load_from(repo, "tools/verify.py")
-    files = verify.test_files({"id": "unit-py"})
+    files = verify.test_files({"id": "unit-py", "tests": ["backend"]})
     assert "backend/tests/rules/planted/r_x.py" in files and "backend/tests/rules/test_registry.py" in files
 
 

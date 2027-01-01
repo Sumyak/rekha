@@ -2,6 +2,11 @@ schema_version = 1
 # The Claude Code adapter: the settings, the guard and the skills.
 
 [[file]]
+src = "templates/CLAUDE.md"
+dest = "CLAUDE.md"
+kind = "owned"
+
+[[file]]
 src = "templates/.claude/settings.json.j2"
 dest = ".claude/settings.json"
 kind = "owned"

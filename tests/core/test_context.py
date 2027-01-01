@@ -296,7 +296,7 @@ def test_kinds_of_change_list_only_rules_this_repo_has(grown):
 
 def test_every_rule_id_in_context_kinds_is_a_real_default_rule():
     defaults = {r["id"] for r in tomllib.loads((rekha.CORE / "rules.toml").read_text())["rule"]}
-    data = tomllib.loads((trees.PACK_TOOLS / "context_kinds.toml").read_text())
+    data = tomllib.loads((trees.TOOLS / "context_kinds.toml").read_text())
     assert data["kind"], "no kinds"
     for kind in data["kind"]:
         assert set(kind["rules"]) <= defaults, kind["name"]
@@ -470,12 +470,12 @@ def test_endpoint_paths_join_the_router_prefix_and_the_route(grown):
 
 
 def test_core_context_imports_nothing_from_tools_checks():
-    tree = ast.parse((trees.CORE_TOOLS / "context.py").read_text())
+    tree = ast.parse((trees.TOOLS / "context.py").read_text())
     imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | {
         n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)
     }
     assert not {m for m in imported if m.split(".")[0] in ("registry", "exceptions", "checklib", "rule_test")}
-    text = (trees.CORE_TOOLS / "context.py").read_text()
+    text = (trees.TOOLS / "context.py").read_text()
     assert "tools/checks" not in text and '"checks"' not in text
 
 
@@ -692,7 +692,7 @@ def test_a_file_name_cannot_add_a_line_to_a_view(grown):
 
 
 def test_a_plain_line_keeps_what_people_write():
-    spec = importlib.util.spec_from_file_location("context_under_test", trees.CORE_TOOLS / "context.py")
+    spec = importlib.util.spec_from_file_location("context_under_test", trees.TOOLS / "context.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

@@ -172,7 +172,12 @@ def repo_paths(ctx: dict[str, Any]) -> list[str]:
     pack), what a command makes later, and what the checks write. `*` is one path segment; a trailing
     `/**` is everything below a folder."""
     paths = list(MADE_LATER) + list(CHECKS_PATHS)
-    for layer in (ROOT / "core/files.toml", ADAPTER / "files.toml", PACK / "files.toml"):
+    for layer in (
+        ROOT / "core/files.toml",
+        ADAPTER / "files.toml",
+        ROOT / "parts/react/files.toml",
+        PACK / "files.toml",
+    ):
         data = tomllib.loads(layer.read_text())
         for entry in data.get("file", []):
             if truth(entry.get("when", "true"), ctx):

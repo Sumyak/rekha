@@ -597,7 +597,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "ffa95a244f6d6eb0dd9643497925f2230c8a3add65ad99ffc1c257538e8ec971"
+      "sha256": "2c3ec7a7d21cbe48ea30dc3089904327ef7fb62e5d5bef8c6afa9728fa56bcd4"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -612,7 +612,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "516b81e5cc4cd8c8cd5477f9f9f00d111968dc32e0ba2306eff68a0d605bace5"
+      "sha256": "56426754396e1c61b47990376e085e7048e7712e80b9d081bf436b911793bc97"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -1082,7 +1082,7 @@
     "backend/tests/rules/harness.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "cf4649b69d9231c6116e55f7a256b40b5902f0bc6728c4ab306cbbf97d3f12bd"
+      "sha256": "30d66ec639886449be77f364ad1b8ae9cbe061a13bbb8ff22d2c35180ac022f6"
     },
     "backend/tests/rules/planted/__init__.py": {
       "kind": "owned",

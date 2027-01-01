@@ -6,7 +6,8 @@
 # -P: a file beside a tool never stands in for a part of Python the tool imports (tools/argparse.py).
 TOOL := uv run --no-project --python {{ versions.python }} python -P
 UV := uv run
-WT_ENV := $(shell $(TOOL) .rekha/tools.pyz tools/worktree_env.py)
+# -E: nor does a module that PYTHONPATH names.
+WT_ENV := $(shell $(TOOL) -E .rekha/tools.pyz tools/worktree_env.py)
 $(foreach line,$(WT_ENV),$(eval export $(line)))
 # The pnpm package.json pins, once `make setup` has installed it (tools/worktree_env.py names its folder).
 ifneq ($(REKHA_TOOLS_PATH),)

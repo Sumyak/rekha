@@ -12,6 +12,7 @@ from rekha.render import render
 from rekha.rules import (
     CheckSpec,
     RuleInstance,
+    dropped_rules,
     load_capabilities,
     load_default_rules,
     profile_flags,
@@ -143,10 +144,21 @@ def test_rule_params_come_from_the_profile():
     assert rules["R-PII"].checks[0].params["data"] == ["personal"]
 
 
-def test_pack_without_a_capability_is_an_error(pack):  # the pack lacks `a11y`
-    lacking = dataclasses.replace(pack, capabilities={k: v for k, v in pack.capabilities.items() if k != "a11y"})
-    with pytest.raises(PackError, match="pack-mini has no check for a11y \\(R-A11Y\\)"):
-        resolve_rules(profile_with("min-low.json"), lacking)
+def without(pack, *gone):
+    return dataclasses.replace(pack, capabilities={k: v for k, v in pack.capabilities.items() if k not in gone})
+
+
+def test_a_standard_rule_the_pack_cant_check_is_dropped_and_listed(pack):  # section 06
+    profile, lacking = profile_with("min-low.json"), without(pack, "a11y", "secret-scan")
+    rules = {r.id: r for r in resolve_rules(profile, lacking)}
+    assert "R-A11Y" not in rules and [r.id for r in dropped_rules(profile, lacking)] == ["R-A11Y"]
+    assert [c.capability for c in rules["R-SECRETS"].checks] == ["deny-read"]  # one of its two checks is still there
+    assert dropped_rules(profile, pack) == []
+
+
+def test_an_owners_never_the_pack_cant_check_is_an_error(pack):
+    with pytest.raises(PackError, match="pack-mini has no check for pii-guard"):
+        resolve_rules(profile_with("all-nevers.json"), without(pack, "pii-guard"))
 
 
 def test_flags_drop_rules(pack):  # has_ui = false drops R-NAV…R-STATES (section 06)
@@ -261,6 +273,9 @@ def test_capability_targets_are_the_shared_scripts():
         assert key in caps[cap_id].params and "{" + key + "}" in (caps[cap_id].pending or ""), cap_id
 
 
+SIDES = load_pack(FIXTURES.parents[1], "django-react").layout["sides"]
+
+
 def test_every_capability_names_its_derived_keys():
     """Plan 08 T3: every capability a never may use names the keys of its check data that follow from the never's
     params alone (none is missing), and the repo's `tools/rules.py`, which compares them, has the same map."""
@@ -276,7 +291,9 @@ def test_every_capability_names_its_derived_keys():
         }
         if cap_id in ("immutable-record",):
             params = {"table": "orders.Receipt"}
-        for entry in tool().derived_instances({"id": "R-NEVER-1", "text": "t", "capability": cap_id, "params": params}):
+        for entry in tool().derived_instances(
+            {"id": "R-NEVER-1", "text": "t", "capability": cap_id, "params": params}, SIDES
+        ):
             assert set(entry) == set(caps[cap_id].derived or ()), cap_id
 
 

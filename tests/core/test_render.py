@@ -549,12 +549,12 @@ def test_a_profile_with_problems_stops_before_anything_is_written(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
-def test_a_pack_without_a_needed_check_stops_the_render(tmp_path):
+def test_a_pack_without_a_check_an_owners_never_needs_stops_the_render(tmp_path):
     root = copy_root(tmp_path)
     path = root / "packs/pack-mini/pack.toml"
-    path.write_text(path.read_text().replace("[capabilities.a11y]\n", ""))
-    with pytest.raises(PackError, match="a11y"):
-        render(profile_file(tmp_path), tmp_path / "out", rekha_root=root)
+    path.write_text(path.read_text().replace("[capabilities.pii-guard]\n", ""))
+    with pytest.raises(PackError, match="pii-guard"):
+        render(profile_file(tmp_path, "all-nevers.json"), tmp_path / "out", rekha_root=root)
 
 
 def test_unknown_adapter_or_pack(tmp_path):

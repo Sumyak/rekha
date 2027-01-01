@@ -652,7 +652,8 @@ def test_later_actions_needing_a_person_are_listed_unknown_outcomes_first(ready)
 
 def test_later_actions_are_not_applicable_without_jobs_or_a_database(ready):
     assert "isn't running" in only(ready, "jobs.later-actions", "na").what
-    (ready / "backend/modules/core/management/commands/later_actions.py").unlink()
+    stack = ready / "tools/stack.toml"
+    stack.write_text("".join(line for line in stack.read_text().splitlines(True) if not line.startswith("later = ")))
     assert only(ready, "jobs.later-actions", "na")
 
 

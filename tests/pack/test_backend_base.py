@@ -245,12 +245,7 @@ def test_the_new_core_files_are_recorded_owned_files(rendered):
     recorded with a decision, as it does for the scoping and append-only guards."""
     repo = rendered("full-high")
     manifest = json.loads((repo / ".rekha/manifest.json").read_text())["files"]
-    registry = ast.parse((repo / "backend/tests/rules/test_registry.py").read_text())
-    recorded = next(
-        ast.literal_eval(n.value)
-        for n in registry.body
-        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "RECORDED"
-    )
+    recorded = tomllib.loads((repo / "tools/stack.toml").read_text())["guards"]
     for path in [*LATER, APPS]:
         assert manifest[path]["kind"] == "owned", path
         assert path.startswith(tuple(recorded)), path

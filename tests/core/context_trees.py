@@ -14,10 +14,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-import rekha
+from tests.layers import templates
 
-CORE_TOOLS = rekha.CORE / "templates" / "tools"
-PACK_TOOLS = rekha.ROOT / "packs" / "django-react" / "templates" / "tools"
+TOOLS = templates() / "tools"
 CHECKS = ("checklib.py", "registry.py", "exceptions.py", "report.py", "rule_test.py")
 
 
@@ -32,12 +31,11 @@ def write(root: Path, files: dict[str, str]) -> Path:
 def install_tools(root: Path) -> Path:
     """The scripts `make context` runs, where a rendered repo has them."""
     (root / "tools/checks").mkdir(parents=True, exist_ok=True)
-    for name in ("context.py", "change.py", "decision.py"):
-        shutil.copy(CORE_TOOLS / name, root / "tools" / name)
-    for name in ("context_stack.py", "context_kinds.toml"):
-        shutil.copy(PACK_TOOLS / name, root / "tools" / name)
+    names = ("context.py", "change.py", "decision.py", "stack.py", "stack.toml", "context_stack.py")
+    for name in (*names, "context_kinds.toml"):
+        shutil.copy(TOOLS / name, root / "tools" / name)
     for name in CHECKS:
-        shutil.copy(PACK_TOOLS / "checks" / name, root / "tools/checks" / name)
+        shutil.copy(TOOLS / "checks" / name, root / "tools/checks" / name)
     return root
 
 

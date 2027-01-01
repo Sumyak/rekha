@@ -14,8 +14,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from health import proof
-
 
 def script(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)

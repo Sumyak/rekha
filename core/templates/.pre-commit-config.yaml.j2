@@ -30,16 +30,20 @@ repos:
         entry: {{ tool }} .rekha/tools.pyz tools/verify.py --fast --only checks --files
         language: system
         require_serial: true
+{% if "secret-scan" in capabilities %}
       - id: secret-scan
         name: secret scan (gitleaks, R-SECRETS)
         entry: {{ tool }} .rekha/tools.pyz tools/checks/run.py secret-scan
         language: system
         require_serial: true
+{% endif %}
+{% if flags.has_api_contract %}
       - id: generated
         name: generated API client and routes are fresh
         entry: {{ tool }} .rekha/tools.pyz tools/verify.py --fast --only api-drift --files
         language: system
         require_serial: true
+{% endif %}
       - id: verify-fast
         name: make verify-fast
         entry: make verify-fast

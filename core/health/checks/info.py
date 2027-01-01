@@ -137,10 +137,11 @@ def later_actions(repo: Repo) -> list[Finding]:
         return [_line(id_, "this repo has no later actions", "tools/stack.toml", "nothing to do", "na")]
     where = "this computer's own database"
     try:
-        proof.python_of(repo)
+        python = proof.python_of(repo)
     except CantCheck as exc:
         return [_line(id_, f"the later actions couldn't be listed: {exc.what}", exc.where, exc.fix, "na")]
-    done = repo.run(command, LATER_S, env=proof.test_env(repo))
+    argv = [python, *command[3:]] if command[:3] == ["uv", "run", "python"] else command
+    done = repo.run(argv, LATER_S, env=proof.test_env(repo))
     try:
         said = json.loads(done.stdout)
         person, late = [dict(r) for r in said["person"]], int(said["waiting_over_a_day"])

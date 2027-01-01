@@ -62,7 +62,7 @@ COPY_SKIP_PATHS = {
     *STACK["output"],
 }
 # What is installed, which a check runs from: the copy points at the repo's own.
-COPY_LINKS = (*STACK["installed"], ".venv", ".rekha/venvs")
+COPY_LINKS = tuple(dict.fromkeys((*STACK["installed"], ".venv", ".rekha/venvs")))
 
 
 # An example's name starts `_planted_`, `planted_` or `rekha_planted_`. A copy leaves out any that is in the working

@@ -143,12 +143,6 @@ kind = "owned"
 mode = "755"
 
 [[file]]
-src = "templates/CLAUDE.md"
-dest = "CLAUDE.md"
-# Plan 08 T2: Rekha's, so the facts file is always imported beside AGENTS.md (module CLAUDE.md files stay seeded).
-kind = "owned"
-
-[[file]]
 src = "templates/docs/parked.md.j2"
 dest = "docs/parked.md"
 kind = "seeded"

@@ -242,7 +242,7 @@ def own_settings(repo: Repo) -> list[Finding]:
         steps = tomllib.loads((repo.root / STEPS_FILE).read_text(encoding="utf-8"))["step"]
         run = [s for s in steps if "verify" in s["levels"]]
         there = {s["id"] for s in run}
-        tested = {folder for s in run if s.get("group") == "unit" for folder in s.get("tests", [])}
+        tested = {folder.rstrip("/") for s in run if s.get("group") == "unit" for folder in s.get("tests", [])}
     except (OSError, ValueError, KeyError, TypeError):
         raise RepoFileError(STEPS_FILE, "the list of steps can't be read", put_back(repo, STEPS_FILE)) from None
     name, side = next(iter(repo.stack.SIDES.items()))  # the first side: what the rest of the app stands on

@@ -33,7 +33,7 @@ from tests.pack.test_verify_ladder import say, step, verify, write_repo
 WORKFLOW = ".github/workflows/verify.yml"
 PRE_COMMIT = ".pre-commit-config.yaml"
 SECTIONS = ["What changed", "How it was checked", "Picks made for you", "For you to do"]
-TEMPLATE = (TEMPLATES.parents[2] / "core/templates/.github/pull_request_template.md").read_text(encoding="utf-8")
+TEMPLATE = (TEMPLATES / ".github/pull_request_template.md").read_text(encoding="utf-8")
 FILLED = {
     "What changed": "The order page shows the total. The order list links to it. The owner said “yes, show it” (0007).",
     "How it was checked": "`make verify`: 212 passed. Signed in as staff and saw it. The reviewer found nothing.",
