@@ -2182,7 +2182,7 @@
     "pyproject.toml": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "19485dc8d996df5938b7e690bf1ce5f07d9995b018ab0124813500cd811773bd"
+      "sha256": "f67354f604d9397479f87f9345d620e33f98ef6e02c9e43c6ba48d0b59fd086e"
     },
     "renovate.json": {
       "kind": "owned",
