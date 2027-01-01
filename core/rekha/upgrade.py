@@ -71,6 +71,9 @@ class Upgrade(Difference):
     unknown: list[str] = field(default_factory=list)
     same: bool = False  # nothing to do at all
 
+    def touched(self) -> set[str]:
+        return super().touched() | set(self.carried)
+
 
 @dataclass
 class Upgraded:

@@ -25,6 +25,7 @@ STYLES = "frontend/src/styles/app.css"
 AGENTS = "AGENTS.md"
 TABS = "frontend/src/app/shell/Tabs.tsx"
 MAKEFILE = "Makefile"
+PNPM = "pnpm-workspace.yaml"
 CLEANUP = ".claude/skills/cleanup/SKILL.md"
 GONE = "docs/old-page.md"
 SKILLS = ".agents/skills"
@@ -193,6 +194,18 @@ def test_the_teams_own_version_gets_what_is_new(older):
     done = apply(older)
     now = (older / MAKEFILE).read_bytes()
     assert now == mine.removeprefix(b"# 0.1\n") and done.upgrade.by_hand == []
+
+
+def test_the_lockfile_is_made_again_for_a_settings_file_of_the_teams(older):
+    """Rekha moved a package in `overrides`, and the team had named a package of theirs in the same file: the merge
+    brought the override in, and `make setup` stopped at the lockfile that didn't know it."""
+    was(older, PNPM, lambda t: t.replace("overrides:\n", 'overrides:\n  "old@1.0.0": 1.0.1\n'))
+    save(older)
+    (older / PNPM).write_text((older / PNPM).read_text() + "\n# ours\n")
+    save(older)
+    done = apply(older, keep_edits=True).upgrade
+    assert PNPM in done.carried and "old@1.0.0" not in (older / PNPM).read_text()
+    assert "`pnpm install --lockfile-only`, `make setup`" in upgrade.next_steps(done, upgrade.LAST)
 
 
 def test_keep_edits_keeps_what_rekha_had_written(todays, tmp_path):
