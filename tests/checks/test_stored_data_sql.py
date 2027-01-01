@@ -25,7 +25,7 @@ def _load(name: str) -> ModuleType:
     return module
 
 
-sql, script = _load("sql_changes"), _load("script_changes")
+sql, script, alembic = _load("sql_changes"), _load("script_changes"), _load("alembic_changes")
 
 LEAVES = [
     "",
@@ -132,3 +132,45 @@ def test_other_ways_to_write_one():
     assert script.changes(typeorm % ("up", 'ALTER TABLE "a" DROP COLUMN "b"'))
     assert not script.changes(typeorm % ("down", 'ALTER TABLE "a" DROP COLUMN "b"'))
     assert script.changes("export const up = async function () {\n  db().mutate('UPDATE a SET b = 1');\n};")[0][0] == 2
+
+
+def test_a_trigger_made_again_in_the_next_string_is_no_loss():
+    drop, make = "await sql`DROP TRIGGER \"t\" ON \"a\";`.execute(db);", "await sql`CREATE TRIGGER \"t\" AFTER INSERT ON \"a\" EXECUTE FUNCTION f();`.execute(db);"  # fmt: skip  # noqa: E501
+    up = "export async function up(db) {\n%s\n}\n"
+    assert script.changes(up % f"{drop}\n{make}") == []
+    assert [line for line, _ in script.changes(up % f"await sql`SELECT 1`;\n{drop}")] == [3]
+
+
+ALEMBIC = "import sqlalchemy as sa\nfrom alembic import op\n\n\ndef upgrade():\n    {up}\n\n\ndef downgrade():\n    op.drop_table('a')\n"
+
+
+@pytest.mark.parametrize(
+    "up",
+    [
+        "pass",
+        "op.add_column('a', sa.Column('b', sa.Text(), nullable=True))",
+        "op.alter_column('a', 'b', existing_type=sa.Text(), nullable=False)",
+        "op.drop_constraint('x', 'a'); op.create_foreign_key('x', 'a', 'b', ['c'], ['id'], ondelete='CASCADE')",
+        "op.execute('CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\"')",
+        "with op.batch_alter_table('a') as batch:\n        batch.add_column(sa.Column('b', sa.Text()))",
+    ],
+)
+def test_an_alembic_migration_that_leaves_what_is_stored_alone(up):
+    assert alembic.changes(ALEMBIC.format(up=up)) == []
+
+
+@pytest.mark.parametrize(
+    "up",
+    [
+        "op.drop_column('a', 'b')",
+        "op.alter_column('a', 'b', type_=sa.String(255))",
+        "op.drop_constraint('x', 'a')",
+        'op.execute("UPDATE a SET b = 1")',
+        "op.execute(sa.text(f'DELETE FROM {t}'))",
+        "op.execute(statement)",
+        "move_rows(op.get_bind())",
+        "with op.batch_alter_table('a') as batch:\n        batch.drop_column('b')",
+    ],
+)
+def test_an_alembic_migration_that_can_change_what_is_stored(up):
+    assert alembic.changes(ALEMBIC.format(up=up))

@@ -77,9 +77,13 @@ def changes(text: str) -> list[tuple[int, str]]:
         if call.group(1) in WHY:
             add(call.start(1), f"`{call.group(1)}` {WHY[call.group(1)]}")
     spoken = [s for s in strings if SQL.match(s.group()[1:])]
+    # All of its SQL in one piece, so that a trigger dropped in one string and made again in the next is seen as such.
+    pieces, starts = "", []
     for s in spoken:
-        for _, why in sql_changes.changes(re.sub(r"\$\{[^{}]*\}", "x", s.group()[1:-1])):
-            add(s.start(), why)
+        starts.append((pieces.count("\n") + 1, s.start()))
+        pieces += re.sub(r"\$\{[^{}]*\}", "x", s.group()[1:-1]) + "\n;\n"
+    for line, why in sql_changes.changes(pieces):
+        add(next(at for first, at in reversed(starts) if first <= line), why)
     for call in RUNS.finditer(bare):
         told = [s for s in strings if call.end() <= s.start() < _end(bare, call.end(), block=True)]
         if not told and not spoken:

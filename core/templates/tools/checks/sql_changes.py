@@ -191,6 +191,6 @@ def _why_altered(table: str, parts: list[list[Token]], protected: set[str]) -> s
             if table not in protected or not said.startswith("DROP"):
                 return f"`{gone.group()}` takes away a protection and puts none in its place"
         elif not ALTER_LEAVES_DATA.match(said):
-            what = " ".join(w if w in VERBS else w.lower() for w in said.split()[:3])
+            what = " ".join(t[1] if t[1] in VERBS else _plain_name(t) for t in part[:3])
             return f"`ALTER TABLE {table} {what}` can change or delete stored data"
     return None
