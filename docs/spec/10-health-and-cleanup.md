@@ -82,7 +82,9 @@ One level for the repo. Each needs the ones below it: a level is reached when no
 - **What the entry holds.** Only paths and the command: `uv` by the absolute path found when it was turned on (a scheduler's PATH is short), the Python version, the copy's own `schedule.py`, and the PATH of that moment (absolute folders only, and none inside the repo or its worktrees, an activated environment or the pinned pnpm's), so Docker and Node are found. No other variable of the owner's shell goes in, so no key or token does. A folder whose path holds a control character is refused. A crontab's other lines stay byte for byte. If `uv` moves, status and health say so: turn it on again.
 - **What it runs as.** Whatever reaches `main`, and whatever is written into the night copy, runs on this computer every night, unattended, as the owner: with their `gh` login and SSH keys, and outside the agent's deny rules (only a Claude Code session reads `.claude/settings.json`), so a change merged to `main` is code the owner's computer runs that night. The scheduler starts the copy's own `tools/health/schedule.py`, which only then brings the copy back to `main`, and ignored files in the copy (`.venv`, `node_modules`) stay from one night to the next: so anything written into `.rekha/nightly/` (by an agent too, by its full path from another folder) runs that night as well.
 
-**What the night run can't see:** that it stopped running on GitHub (Actions switched off, a plan out of minutes, 60 days without a commit in a public repo); a computer that is never on at night (health says "it stopped running" after two days, and can't tell why); Docker Desktop that is never open at night ("couldn't run" each night); a login keychain or SSH agent the scheduler can't reach (the fetch fails, and the run says it used main as last fetched); an entry the owner removed by hand while `.rekha/nightly/installed.json` stays (status sees it; health only by the age of the last run). No real scheduler was used in the tests: they run against a HOME and stand-ins for `launchctl` and `crontab` of their own.
+**When it stops on GitHub** (R123: Actions switched off, a plan out of minutes, 60 days without a commit in a public repo), nothing there says so. `make health` asks GitHub, and `jobs.night-run` says it when the workflow is switched off, when its last run on `main` is more than two days old, or when GitHub ended that run before its first step (no minutes left). Where GitHub doesn't answer, it says nothing.
+
+**What the night run can't see:** a computer that is never on at night (health says "it stopped running" after two days, and can't tell why); Docker Desktop that is never open at night ("couldn't run" each night); a login keychain or SSH agent the scheduler can't reach (the fetch fails, and the run says it used main as last fetched); an entry the owner removed by hand while `.rekha/nightly/installed.json` stays (status sees it; health only by the age of the last run). No real scheduler was used in the tests: they run against a HOME and stand-ins for `launchctl` and `crontab` of their own.
 
 ## Cleanup
 
@@ -90,7 +92,22 @@ Anything an agent or a person creates outside the repo for a while (test data, a
 
 Claude Code's own memory is off in every rendered repo (`autoMemoryEnabled: false`, R045): it keeps notes on one computer, where no other session or person sees them. What a session learned goes in the repo.
 
-**Later (v0.1):** dead code and unused packages, a rule for old TODOs, a weekly cleanup agent that opens small pull requests, and a watchdog that says when the night run stops.
+**What is left over in the code (R123).** `make cleanup` prints one list, without AI, in three parts. It removes nothing.
+
+| Part | What is in it |
+|---|---|
+| An agent can take these out | Functions, classes, components, types, constants and whole files that nothing in the app gets at, without a sign of use anywhere else; each with what only it uses |
+| Look at these first | The same where there is any sign of a use, with the file it is in, or where tests use it; packages that no file names; addresses of the API that no screen asks; copied helpers; notes to do whose date has passed |
+| Only the owner removes these | Rows of `docs/cleanup.md` past their day, branches that are done with, databases of working copies that are gone |
+
+- **Two looks, and both must agree.** The first starts from what the app runs by itself (routes, the screen map, jobs, commands, migrations, settings) and follows every use from there. But code can be used in more ways than a reader of code knows: a registry, a name put together while the app runs, a script started by a workflow. So the second looks for the name, or a part that names are put together from, in every text file, the docs, scripts and settings too. Any sign of it, or a file that does something by being loaded, and the thing is only shown, with where that sign is; and so is what it uses. Tests, lock files, done plans and an import that is only handed on are no sign.
+- **A package is never offered for removal:** a driver or a plugin works by being installed, and no check may notice that it is gone.
+- **Left out on purpose:** what Rekha wrote and nobody has touched, and what Rekha's own modules offer.
+- **Why not the usual tools.** On a shop of 45 screens vulture named 223 things, deptry 727 and knip 197, nearly all of it in use or no leftover at all; a list like that teaches an agent to remove what works. This one named one, rightly. A reviewer then wrote some 90 samples of unusual code in two rounds. The earlier versions offered many that were in use for removal; this one offers none of those.
+- **What it can't see:** a use in a program outside the repo or in the database; code found by a name that only comes from data; a method or a field of a class that is itself used; a branch inside a function that never runs.
+- `make health` says in one line that there is something, never as part of a level.
+
+**The weekly agent** is the repo's `cleanup` skill (`/cleanup`). It takes at most five things from the first part, checks each against what the list can't see, runs `make verify` and `make e2e`, and opens one pull request, "Cleanup", with why each was safe and what only the owner can decide. It never touches a migration, a model, a decision, stored data or anything outside the repo, and doesn't start a second pull request while one is open. What the owner wants to keep is named in `docs/cleanup.md` and not offered again. The owner puts it on a weekly schedule in Claude's cloud; `docs/cleanup.md` says how.
 
 ## The readiness score, for a repo Rekha didn't set up (R100)
 

@@ -573,6 +573,53 @@ def test_health_lists_the_night_run_as_information_only(copy):
     assert stale.status == "info" and "it stopped running" in stale.what and stale.where == ".rekha/nightly"
 
 
+DAY = datetime.timedelta(days=1)
+
+
+@pytest.mark.parametrize(
+    ("workflow", "runs", "said"),
+    [
+        ({"state": "active", "created_at": "2026-01-01T00:00:00Z"}, [0], None),
+        ({"state": "active", "created_at": "2026-01-01T00:00:00Z"}, [9, 5], "the last one it started by itself was on"),
+        ({"state": "active", "created_at": "2026-01-01T00:00:00Z"}, [], "couldn't start any more"),
+        ({"state": "active", "created_at": NOW.isoformat()}, [], None),  # new: the first night is still to come
+        ({"state": "active", "created_at": "2026-01-01T00:00:00Z"}, [1, None], None),
+        ({"state": "active", "created_at": "2026-01-01T00:00:00Z"}, ["empty"], "before its first step"),
+        ({"state": "disabled_inactivity"}, [1], "after 60 days without a commit"),
+        ({"state": "disabled_manually"}, [1], "switched the night run off"),
+        (None, [], None),  # GitHub gave no answer, or has no such workflow on main
+    ],
+)
+def test_health_says_when_github_stopped_the_night_run(copy, monkeypatch, workflow, runs, said):
+    """R123: a schedule stops there without a word."""
+    fakes.commit(copy)
+    fakes.git(copy, "remote", "add", "origin", "https://github.com/acme/shop.git")
+    steps = [] if "empty" in runs else [{"name": "Check out main"}]
+    done = [  # a red run that did its steps is no silence: it opened an issue
+        n
+        if n is None
+        else {"id": 7, "conclusion": "failure", "created_at": (NOW - DAY * (n if n != "empty" else 0)).isoformat()}
+        for n in runs
+    ]
+    never = {"conclusion": "startup_failure", "created_at": NOW.isoformat()}
+    run = Repo.run
+
+    def gh(self, command, *args, **kw):
+        if command[:2] != ["gh", "api"]:
+            return run(self, command, *args, **kw)
+        asked = {"/jobs": {"jobs": [{"steps": steps}]}, "/runs?": {"workflow_runs": [never, *done]}}
+        answer = next((said for part, said in asked.items() if part in command[2]), workflow)
+        return subprocess.CompletedProcess(command, 0 if workflow else 1, json.dumps(answer or {"status": "404"}), "")
+
+    monkeypatch.setattr(Repo, "run", gh)
+    got = night_report(copy)
+    if said is None:
+        assert got == []
+    else:
+        [f] = got
+        assert f.status == "info" and said in f.what and f.where.endswith("nightly.yml") and "gh workflow run" in f.fix
+
+
 def test_the_night_folder_ignores_itself_in_a_repo_older_than_its_gitignore_line(computer):
     assert computer.night() == 1  # not on: it still says so, in a folder git never takes
     assert (computer.place.night / ".gitignore").read_text().splitlines()[-1] == "*"

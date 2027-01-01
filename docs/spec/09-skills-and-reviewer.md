@@ -23,6 +23,7 @@
 | `add-ai-job` *(if B4)* | A product feature that calls AI | The eval cases, live settings, going live |
 | `add-workflow` | A flow across modules, or an action after the change commits | Which of the three kinds, and what a retry may repeat |
 | `add-check` | A new rule, or a correction made twice | From the owner's words to a check with its planted example |
+| `cleanup` | Asked for a cleanup, or each week on a schedule (section 10) | At most five items, what makes one safe to remove, what is only the owner's |
 | `design` *(if UI)* | A visible change | Below |
 
 Those that touch sensitive data point to `docs/data-safety.md` when the repo has one.

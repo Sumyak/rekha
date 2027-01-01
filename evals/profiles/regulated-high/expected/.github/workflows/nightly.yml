@@ -6,7 +6,7 @@
 # writes issues.
 #
 # It can't see whether it runs at all: GitHub switches a schedule off when Actions is off, and in a public repo
-# after 60 days without a commit. The Actions page shows the last run, and its "Run workflow" button starts one.
+# after 60 days without a commit. `make health` asks GitHub for that. The Actions page shows the last run, and its "Run workflow" button starts one.
 name: nightly
 
 on:

@@ -37,6 +37,7 @@ SCAFFOLDS = {
     "add-job": ("flags.has_jobs", "new-job"),
     "add-ai-job": ("flags.has_ai", "new-ai-job"),
     "add-workflow": ("true", "new-workflow"),
+    "cleanup": ("true", "cleanup"),
 }
 ALL = ["add-check", *SCAFFOLDS]
 
@@ -58,7 +59,7 @@ def test_a_repo_gets_the_skills_its_answers_need():
         e = entry(skill)
         assert (e["when"], e["kind"], e["role"]) == (when, "seeded", "instruction"), skill
     have = {name: {s for s in ALL if rendered_in(s, ctx)} for name, ctx in VARIANTS.items()}
-    assert have["min-low"] == {"add-check", "add-workflow", "add-module", "add-adapter"}
+    assert have["min-low"] == {"add-check", "add-workflow", "add-module", "add-adapter", "cleanup"}
     assert have["full-high"] == set(ALL)
 
 

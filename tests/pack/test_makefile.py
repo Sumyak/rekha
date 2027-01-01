@@ -8,7 +8,7 @@ from tests.pack.conftest import load_tool, make_targets, run
 
 BASE = [
     "setup", "dev", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e", "verify-full",
-    "api", "health", "screens", "db-reset", "decision", "new-module", "new-feature", "new-screen",
+    "api", "health", "cleanup", "screens", "db-reset", "decision", "new-module", "new-feature", "new-screen",
     "new-adapter", "new-migration",
     # plan 08 (registered in its T0): context, feature plans, flows, the rule lifecycle
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",

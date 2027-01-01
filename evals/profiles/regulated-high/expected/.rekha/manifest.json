@@ -55,6 +55,11 @@
       "mode": "644",
       "sha256": "a336a50aeb31bf58d3c1e18a5f3aeaf0b7dd38c1af4ca505ebca139f9686d9cd"
     },
+    ".claude/skills/cleanup/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d64047c363604b1f8f1b6171ae60ed4a291dd00b20bcef155ec8ddfdc37a026b"
+    },
     ".claude/skills/design/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
@@ -577,7 +582,7 @@
     ".github/workflows/nightly.yml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e6fbb1bef0424a404d4b91d418da35e8fa842ed51b669e0889363e081c0ff0d9"
+      "sha256": "035d4ce8cfaf4383d774b1edd36bb4531be2ccb288e28076d54794b32e967e2c"
     },
     ".github/workflows/verify.yml": {
       "kind": "owned",
@@ -602,7 +607,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "0ae34f21977650cdcc2fb590b19f25de1aae0faffe65dca408146e8ec2dc80e4"
+      "sha256": "b68a63f17fb70f1a4f027bc3c91d976516413fae76e15ff1e2cae28773e910c1"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -617,7 +622,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "459e867bcc702c90b6c3fa4996caaee14974364f7c8d6baf72d25e559649c5dc"
+      "sha256": "fce824131830cf16e8c37b9c7728b465cae235b332131dc1cae5b4a7f21c6830"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -1647,7 +1652,7 @@
     "docs/cleanup.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ca437fdef070bc0840a3d98c7107d8cfdb5f4099b5313bb977419381e6a03844"
+      "sha256": "8f58afb1e4f12f7b4c342de47fe64d34ec3dd59f23ed2f1ab4d87b34305508c4"
     },
     "docs/data-safety.md": {
       "kind": "seeded",
@@ -1667,7 +1672,7 @@
     "docs/deploy.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "138c5b7c9014a8c0dd6fe67fd48f5c16abdc7ae0d03c82b83f6345fcbb2092b8"
+      "sha256": "2733e5db60e67c51a9dff62b5fb473968bf65b8af9aa90c3f657488ee939e47f"
     },
     "docs/design.md": {
       "kind": "seeded",

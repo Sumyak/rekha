@@ -26,7 +26,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 3 | Back end | Done (R112) |
 | 4 | Front end | Done: the small shop (R110, R111, R113), then two large apps (R118, R119, `docs/research/large-app-screens.md`) |
 | 5 | `rekha change` | Done (R120) |
-| 6 | Weekly cleanup | |
+| 6 | Weekly cleanup | Done (R123) |
 | 7 | Growth trials: 10, 50, 100 features | |
 | 8 | The Node pack | |
 | 9 | `/rekha:adopt` | Needs 8 for the second user |
@@ -96,6 +96,8 @@ Then three agents made a real change in an app that was already built: the staff
 2. **The weekly agent:** a prompt in the repo (`docs/cleanup.md` names it) that the owner puts on a schedule in Claude's cloud, or runs by hand. It takes at most five items, removes them, runs `make verify` and `make e2e`, and opens one pull request. It never touches a migration, a decision, data, or anything outside the repo.
 
 Also here: a watchdog that says when the night run stopped, on GitHub too.
+
+**Done (1 Jan 2027, R123).** vulture, deptry and knip were tried and not taken: nearly all they named was in use. Rekha has a finder of its own. In a shop of 45 screens with leftovers planted in it, an agent took out five of them and kept the three things that a page or a parked question still needs, and the package it had doubts about; all 838 back end, 675 front end and 356 browser tests passed. A fresh reviewer then found much code in use that the first finder offered for removal: section 10 says what changed.
 
 **Done when,** in a repo with ten planted leftovers and ten things that only look like one (a view reached by its name in text, a command run by a scheduler), `make cleanup` lists at least nine of the first and none of the second, and the agent's pull request keeps every test green.
 
