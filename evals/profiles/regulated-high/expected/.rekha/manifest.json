@@ -612,7 +612,7 @@
     ".github/workflows/verify.yml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "4ad6a955f09a6a31a75c48916703ff988919a3b57955c7016372ea0abf5de463"
+      "sha256": "2d14c5d79e3eca79ba2372d73e4d605b89b8d845be980899c49dea147c05d04a"
     },
     ".gitignore": {
       "kind": "seeded",
@@ -632,12 +632,12 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "5891ff2f72c39f58dcb2d51b81d89be75c20a2720cb0a1e55914eb70b76bc036"
+      "sha256": "54f4c250e5921d572b176122783d28b1e9f924fa95246c192985b535fa1ab39c"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "4b634bd8dcb303b8434fa91bc3d3a05fd1ec5a9f7df0f44681e3cfc3ee5d1c8f"
+      "sha256": "280c79e9ee880837e86275b798c365ec6aff6855b2ea810ab7cb635f3d8d9c6a"
     },
     "CLAUDE.md": {
       "kind": "owned",

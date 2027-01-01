@@ -258,7 +258,7 @@ def browser_tests(names: list[str], root: Path = ROOT) -> tuple[str, str]:
     if not names:
         raise ScreenMapError(f"no screen is named. Fix: give ids from {NAV.as_posix()}, with commas between them.")
     for name in names:
-        found = find(name, listed)
+        found = find(name, listed) or [s for s in listed if name in {t["id"] for t in s["tabs"]}]  # opened with it
         if not found:
             raise ScreenMapError(
                 f"{NAV.as_posix()} has no screen `{name}`. Fix: give ids from it, with commas between them."
@@ -267,7 +267,7 @@ def browser_tests(names: list[str], root: Path = ROOT) -> tuple[str, str]:
     ids = "|".join(re.escape(i) for i in sorted(wanted))
     # The three ways a test there names its screen. The id alone would also find a role, a file or a word of the
     # title (`menu`, `links`) that is written the same.
-    return RULE_SPECS, rf"(^| )({ids}) as [^ ]+: loads |: ({ids})(,| opens )|: the links on ({ids}) lead "
+    return RULE_SPECS, rf"(^| )({ids}) as [^:]+: loads |: ({ids})(,| opens )|: the links on ({ids}) lead "
 
 
 def uses(root: Path, needles: list[str]) -> list[str]:

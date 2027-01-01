@@ -268,6 +268,15 @@ def test_a_browser_test_that_is_named_runs_in_the_browser_and_alone(tmp_path):
     lines = asked_all("frontend/e2e/rules", "frontend/e2e/shop.spec.ts")
     assert [line[3:4] for line in lines] == [["--no-deps"]] * 2
     assert ["rules" in line[4].rsplit("e2e", 1)[1] for line in lines] == [False, True]
+    (fakes / "pnpm").rename(fakes / "kept")
+    (fakes / "pnpm").write_text(f"#!{sys.executable}\nimport sys\nsys.exit('shop' in sys.argv[5].split('e2e')[1])\n")
+    (fakes / "pnpm").chmod(0o755)
+    env = {**os.environ, "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}"}
+    argv = [sys.executable, "tools/verify.py", "--tests", "frontend/e2e/rules", "frontend/e2e/shop.spec.ts"]
+    done = subprocess.run(argv, cwd=root, env=env, text=True, capture_output=True, timeout=120)
+    last = done.stdout.splitlines()[-1]
+    assert done.returncode == 1 and last.startswith("FAILED   e2e: ") and "shop" in last.split("e2e", 2)[2], done.stdout
+    (fakes / "kept").replace(fakes / "pnpm")
     (everything,) = asked_all("frontend/e2e", "frontend/e2e/rules/roles.spec.ts")
     assert "--no-deps" not in everything  # a folder that holds both: Playwright's own order
     assert asked("frontend/src/shop.test.ts") == ["exec", "vitest", "run", "src/shop.test.ts"]

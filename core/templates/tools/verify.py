@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import importlib
 import io
 import json
 import os
@@ -638,7 +639,8 @@ def only_tests(names: list[str]) -> int:
         what = f"there is no {missing[0]}" if missing else f"{strange[0]} holds no tests"
         print(f"{what}. Fix: name files or folders in {' or '.join(folders)}, from the repo's root.", file=sys.stderr)
         return 2
-    worst, env = 0, base_env()
+    failed: list[str] = []
+    ran, env = 0, base_env()
     for step in steps:
         wanted = [n for n in names if _side(_without_line(n.split("::", 1)[0])[0], steps) == step["id"]]
         if not wanted:
@@ -659,8 +661,12 @@ def only_tests(names: list[str]) -> int:
         with alone(step["id"]) if step.get("alone") else nullcontext():
             for argv in runs:
                 print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
-                worst = run_command(argv, cwd, env) or worst  # pytest's 5, nothing collected, is no pass here
-    return 1 if worst else 0
+                ran += 1
+                if run_command(argv, cwd, env):  # pytest's 5, nothing collected, is no pass here
+                    failed.append(f"{step['id']}: {' '.join(argv)}")
+    for what in failed if ran > 1 else []:  # last, since a run that passed may have come after it
+        print(f"FAILED   {what}", flush=True)
+    return 1 if failed else 0
 
 
 def _browser_parts(names: list[str], last: str | None) -> list[list[str]]:
@@ -674,30 +680,35 @@ def _browser_parts(names: list[str], last: str | None) -> list[list[str]]:
     return [["--no-deps", *map(_browser_filter, part)] for part in (early, late) if part]
 
 
-def only_screens(names: list[str]) -> int:
-    """`make e2e SCREENS=orders,order`: what every screen must hold (its links, its accessibility, who may open it),
-    for these screens only. All of them take a quarter of an hour and more once an app has some hundreds."""
+def screen_tests(names: list[str]) -> tuple[dict[str, Any], list[str]] | None:
+    """`make e2e SCREENS=orders,order`: the step, and the command for what every screen must hold (its links, its
+    accessibility, who may open it), for these screens only. All of them take a quarter of an hour and more once an
+    app has some hundreds. None, with the reason said, when a name is no screen's."""
     try:
-        import screens
+        screens: Any = importlib.import_module("screens")  # a stack without screens has no such tool
     except ModuleNotFoundError:
         print("this app has no screen map, so --screens finds no tests. Fix: leave it out.", file=sys.stderr)
-        return 2
+        return None
     try:
         rules, title = screens.browser_tests(names)
     except screens.ScreenMapError as e:
         print(str(e), file=sys.stderr)
-        return 2
+        return None
     step = next((s for s in load_steps() if s["id"] == "e2e"), None)
     if step is None:
         print("tools/verify_steps.toml has no `e2e` step, so there are no browser tests to run.", file=sys.stderr)
-        return 2
-    db_up, said = ensure_db()
-    if not db_up:
-        print(not_run_message("e2e", said, "the same command"), flush=True)
-        return 1
-    argv = [*step["run"], "--no-deps", _browser_filter(rules), "--grep", title]
-    with alone("e2e"):
-        print(f"running  e2e: {' '.join(argv)}", flush=True)
+        return None
+    return step, [*step["run"], "--no-deps", _browser_filter(rules), "--grep", title]
+
+
+def only_screens(step: dict[str, Any], argv: list[str]) -> int:
+    if step.get("db"):
+        db_up, said = ensure_db()
+        if not db_up:
+            print(not_run_message(step["id"], said, "the same command"), flush=True)
+            return 1
+    with alone(step["id"]) if step.get("alone") else nullcontext():
+        print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
         return 1 if run_command(argv, step.get("cwd", "."), base_env()) else 0
 
 
@@ -725,12 +736,23 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")  # a file's name, or what a step said, may hold any sign
+    if args.without is not None and (args.screens is not None or args.tests or args.evidence is not None):
+        print("--without goes with --full only. Fix: drop it.", file=sys.stderr)
+        return 2
     if args.screens is not None:
         if args.fast or args.full or args.only or args.files is not None or args.base or args.evidence is not None:
             print("--screens goes with --tests only. Fix: drop the other options.", file=sys.stderr)
             return 2
+        found = screen_tests([name for part in args.screens.split(",") if (name := part.strip())])
+        if found is None:
+            return 2
         named = only_tests(args.tests) if args.tests else 0  # first: one of them may sign a role out
-        return only_screens([name for part in args.screens.split(",") if (name := part.strip())]) or named
+        if named == 2:  # a file that isn't there: said before anything runs
+            return 2
+        worst = only_screens(*found)
+        if named:  # last, since the screens' tests came after them
+            print(f"FAILED   {' '.join(args.tests)}  (see above, before the tests of the screens)", flush=True)
+        return worst or named
     if args.tests:
         if args.fast or args.full or args.only or args.files is not None or args.base or args.evidence is not None:
             print("--tests runs only the tests it is given. Fix: drop the other options.", file=sys.stderr)

@@ -609,12 +609,18 @@ def test_the_browser_tests_of_some_screens_are_found_by_their_names(rendered, tm
         return {n for n in written if re.search(title, f"chromium rules/links.spec.ts {n}")}
 
     assert len(found(ids[0], ids[0])) == 5
+    _, title = screens.browser_tests([ids[0]], repo)
+    assert re.search(title, f"chromium rules/a11y.spec.ts {ids[0]} as front desk: loads and has no")  # any role's name
     assert found(f"{ids[0]}-more", ids[0]) == set() == found(f"more-{ids[0]}", ids[0])
     assert "the menu" in " ".join(n for _, n in names)  # a screen called menu, links or owner finds only its own
     nav = tmp_path / "frontend/src/app/nav.ts"
     nav.parent.mkdir(parents=True)
     (tmp_path / "frontend/src/shared").mkdir()
     shutil.copy(repo / "frontend/src/shared/roles.ts", tmp_path / "frontend/src/shared/roles.ts")
+    tab = 'tabs: [{ id: "by-week", label: "By week", to: "/by-week" }],\n    states: ['
+    nav.write_text((repo / "frontend/src/app/nav.ts").read_text().replace("states: [", tab, 1))
+    whose = next(str(s["id"]) for s in screens.read_map(tmp_path)[1] if s["tabs"])
+    assert screens.browser_tests(["by-week"], tmp_path) == screens.browser_tests([whose], tmp_path)
     for odd_id in ("menu", "links", "owner", "roles"):
         nav.write_text((repo / "frontend/src/app/nav.ts").read_text().replace(f'id: "{ids[0]}"', f'id: "{odd_id}"'))
         _, title = screens.browser_tests([odd_id], tmp_path)
@@ -627,6 +633,13 @@ def test_the_browser_tests_of_a_screen_nobody_has_are_refused_before_anything_st
     for asked, words in (("no-such-screen", "no screen `no-such-screen`"), (" , ", "no screen is named")):
         done = tool(repo, "verify.py", "--screens", asked)
         assert done.returncode == 2 and words in done.stderr and "Fix:" in done.stderr, done.stdout + done.stderr
+        named = tool(repo, "verify.py", "--screens", asked, "--tests", "frontend/e2e")  # said before those start
+        assert named.returncode == 2 and words in named.stderr and "running" not in named.stdout, named.stdout
+    home = str(screens_tool().read_map(repo)[1][0]["id"])
+    gone = tool(repo, "verify.py", "--screens", home, "--tests", "frontend/e2e/shpo.spec.ts")
+    assert gone.returncode == 2 and "there is no" in gone.stderr and "running" not in gone.stdout, gone.stdout
+    spare = tool(repo, "verify.py", "--screens", home, "--without", "e2e")
+    assert spare.returncode == 2 and "--full only" in spare.stderr
     both = tool(repo, "verify.py", "--screens", "x", "--fast")
     assert both.returncode == 2 and "drop the other options" in both.stderr
     make = run(repo, "make", "-n", "e2e", "SCREENS=orders,order").stdout

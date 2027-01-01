@@ -26,6 +26,8 @@ A shop's back office that agents built with Rekha (22 features, 45 screens) was 
 - Three tests opened every screen in a slow way: one waited a fixed time for each state, one signed in anew for every screen, one filled the demo data for each test.
 - The browser tests were all or nothing. `make e2e SCREENS=orders,order` runs what every screen must hold, for the screens named.
 
+**On GitHub** the browser tests had 30 minutes, and a runner with two cores would have needed about that for this app (worked out, not run), so the limit is 90 now.
+
 **Still over the aim:** a push takes 92 s, not a minute. Most of it is the front end's tests, which open all 331 screens. An app of 100 features has far fewer screens than this one, since the copied module has eleven.
 
 ## The agents
