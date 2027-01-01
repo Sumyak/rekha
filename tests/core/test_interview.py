@@ -482,7 +482,11 @@ def test_confirm_refuses_missing_core_answers_and_sets_versions_and_created(tmp_
     record_answer(draft, "modules", data["modules"])
     p = confirm(draft, tmp_path / ".rekha/profile.json", pack, created=DAY)
     assert p.versions == pack.versions and p.created == DAY
-    assert p.rekha_version == rekha.__version__ and p.pack == "pack-mini" and p.adapters == ["claude"]
+    assert (
+        p.rekha_version == rekha.__version__
+        and p.pack == "pack-mini"
+        and p.adapters == ["claude", "codex", "cursor", "gemini"]
+    )
     assert p.limits == {"doc_fresh_days": 90}
     assert not draft.exists()  # the draft became the profile
     assert validate_profile(json.loads((tmp_path / ".rekha/profile.json").read_text())) == []
