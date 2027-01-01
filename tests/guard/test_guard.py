@@ -289,7 +289,7 @@ def config(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def refused(tool: str, call: dict, cwd: Path) -> str:
     try:
-        guard.check_call(tool, call, cwd, guard.load_config())
+        guard.check_calls([(tool, call, cwd)], guard.load_config())
     except guard.Refuse as stop:
         return str(stop)
     return ""

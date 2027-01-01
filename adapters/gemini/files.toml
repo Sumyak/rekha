@@ -1,0 +1,13 @@
+schema_version = 1
+# The adapter for Google's two programs, Gemini CLI and Antigravity: the pages, and the same guard. README.md says what
+# it can't do.
+
+[[file]]
+src = "templates/.gemini/settings.json"
+dest = ".gemini/settings.json"
+kind = "owned"
+
+[[file]]
+src = "templates/.agents/hooks.json"
+dest = ".agents/hooks.json"
+kind = "owned"

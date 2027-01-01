@@ -467,6 +467,56 @@ def test_a_symlinked_file_is_refused(tmp_path):
     assert target.read_text() == "keep"
 
 
+def linked(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """A root whose pack writes one link, the profile, and where it was rendered."""
+    root = copy_root(tmp_path)
+    pack = root / "packs/pack-mini"
+    (pack / "templates/link").write_text("../there")
+    append(pack / "files.toml", '\n[[file]]\nsrc = "templates/link"\ndest = "a/link"\nkind = "owned"\nmode = "link"\n')
+    profile = profile_file(tmp_path)
+    return root, profile, render_to(tmp_path / "out", profile, root)
+
+
+def test_a_link_is_written_held_and_removed(tmp_path):
+    root, profile, out = linked(tmp_path)
+    link = out / "a/link"
+    assert os.readlink(link) == "../there"
+    assert Manifest.load(out).files["a/link"].mode == "link"
+    render_to(out, profile, root)  # nothing to do, and no complaint about a symlink
+    link.unlink()
+    link.write_text("../there")  # git's stand-in, where a computer can't make links
+    render_to(out, profile, root)
+    link.unlink()
+    link.symlink_to("../elsewhere")
+    with pytest.raises(OwnedDrift):
+        render_to(out, profile, root)
+    render_to(out, profile, root, overwrite_owned=True)
+    assert os.readlink(link) == "../there"
+    edited = (root / "packs/pack-mini/files.toml").read_text().split('\n[[file]]\nsrc = "templates/link"')[0]
+    (root / "packs/pack-mini/files.toml").write_text(edited)
+    render_to(out, profile, root)
+    assert not link.is_symlink() and not (out / "a").exists()
+
+
+def test_a_folder_of_the_teams_where_a_link_goes_stops_the_render(tmp_path):
+    root, profile, _ = linked(tmp_path)
+    (tmp_path / "theirs/a/link").mkdir(parents=True)
+    (tmp_path / "theirs/a/link/own.md").write_text("theirs")
+    with pytest.raises(RenderError, match="move what is in it"):
+        render_to(tmp_path / "theirs", profile, root)
+    assert (tmp_path / "theirs/a/link/own.md").read_text() == "theirs"
+
+
+def test_where_links_are_refused_gits_stand_in_is_written(tmp_path, monkeypatch):
+    def refuse(self, target):
+        raise OSError("no links here")
+
+    monkeypatch.setattr(Path, "symlink_to", refuse)
+    root, profile, out = linked(tmp_path)
+    assert (out / "a/link").read_text() == "../there" and not (out / "a/link").is_symlink()
+    render_to(out, profile, root)
+
+
 def test_an_out_dir_reached_through_a_symlink_is_fine(tmp_path):
     real = tmp_path / "real"
     real.mkdir()
@@ -561,6 +611,9 @@ def test_unknown_adapter_or_pack(tmp_path):
     data = load("full-high.json") | {"pack": "pack-mini", "adapters": ["nope"]}
     with pytest.raises(RenderError, match="adapter `nope`"):
         render(write_json(tmp_path / "p.json", data), tmp_path / "out", rekha_root=FIXTURES)
+    data["adapters"] = ["codex"]  # hooks with no guard to run would refuse every call
+    with pytest.raises(RenderError, match="add `claude`"):
+        render(write_json(tmp_path / "r.json", data), tmp_path / "out", rekha_root=FIXTURES)
     with pytest.raises(PackError, match="no pack `django-vue`"):
         render(write_json(tmp_path / "q.json", data | {"pack": "django-vue"}), tmp_path / "out", rekha_root=FIXTURES)
 

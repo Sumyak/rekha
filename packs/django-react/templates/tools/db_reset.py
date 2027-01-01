@@ -28,8 +28,17 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import worktree_env  # noqa: E402
 
 # Set by coding agents in the shells they start.
-AGENT_ENV = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "CODEX_SANDBOX", "CURSOR_AGENT")
-AGENT_PROGRAM = re.compile(r"(^|/)(claude|codex)$|/claude/versions/")
+AGENT_ENV = (
+    "CLAUDECODE",
+    "CLAUDE_CODE_SESSION_ID",
+    "AI_AGENT",
+    "CODEX_SANDBOX",
+    "CODEX_THREAD_ID",
+    "CURSOR_AGENT",
+    "GROK_SESSION_ID",
+    "GEMINI_CLI",
+)
+AGENT_PROGRAM = re.compile(r"(^|/)(claude|codex|grok|cursor-agent|agy)$|/claude/versions/")
 THIS_COMPUTER = ("unix://", "npipe://")
 OWNER = "Fix: ask the owner to run `make db-reset` themselves in a terminal, in this folder."
 

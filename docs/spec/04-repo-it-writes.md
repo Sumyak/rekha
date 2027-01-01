@@ -115,6 +115,7 @@ frontend/
     lib/config.ts          only file that reads env
   e2e/                     Playwright: one flow per role, the per-role menu snapshots, screenshot helper
 .claude/                   settings.json · guard/ (guard.py, guard.json) · skills/ (section 09)
+.agents/  .codex/  .cursor/  .gemini/    the same guard and skills for other agent programs (section 06)
 .github/                   workflows/verify.yml · workflows/nightly.yml · ISSUE_TEMPLATE/task.yml · pull_request_template.md
 .pre-commit-config.yaml    the commit and push hooks
 ```

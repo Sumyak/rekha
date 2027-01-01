@@ -277,7 +277,10 @@ def test_resume_lists_a_passing_item_whose_test_now_fails_and_exits_1(rendered, 
     through `tools/verify.py --evidence` and says verified; the test breaks; resume says failed and exits 1."""
     repo = tmp_path / sample_folder_name("plan-resume")
     shutil.copytree(
-        rendered("min-low"), repo, ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules", "dist")
+        rendered("min-low"),
+        repo,
+        symlinks=True,
+        ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules", "dist"),
     )
     module = next(p.name for p in sorted((repo / "backend/modules").iterdir()) if (p / "api.py").exists()
                   and p.name not in ("core", "accounts"))  # fmt: skip

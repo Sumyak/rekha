@@ -501,6 +501,16 @@ def test_setup_ends_by_saying_to_trust_the_folder_in_claude_code(tmp_path):
     assert "the guard may be off here" in cloud and "--here" in cloud  # nobody is asked to trust a folder there
 
 
+def test_setup_says_that_each_other_agent_program_needs_trust(tmp_path):
+    repo = setup_repo(tmp_path)
+    env = fake_bin(tmp_path, docker="exit 0", uv="exit 0", git=f'echo "{repo}"')
+    assert "Codex" not in run_setup(repo, env, "--no-db").stdout  # a repo without that adapter
+    (repo / ".codex").mkdir()
+    (repo / ".codex/hooks.json").write_text("{}")
+    assert "`/hooks`" in run_setup(repo, env, "--no-db").stdout
+    assert "Codex" not in run_setup(repo, env | {"CLAUDE_CODE_REMOTE": "true"}, "--no-db").stdout
+
+
 # --- a database of this folder's own, whatever else is on the computer ---------------------------------------------
 
 

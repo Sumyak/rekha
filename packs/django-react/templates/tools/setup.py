@@ -482,6 +482,10 @@ TRUST = (
     'marked: press the down arrow to "Yes, I trust this folder", then Enter (Enter alone closes it). Until then '
     "Claude Code ignores this repo's settings (.claude/settings.json), so its guard is off."
 )
+OTHERS = (
+    "setup: Codex, Cursor, Gemini CLI and Antigravity run the same guard, each once you trust this folder in it. Codex "
+    "also asks you to trust the guard itself: open `codex` here, then `/hooks`."
+)
 CLOUD = (
     "setup: this is a cloud session. A project's threads, and sessions with several repositories, don't run a repo's "
     "hooks, so the guard may be off here: `python3 .claude/guard/guard.py --here` says. What docs/facts.md keeps for "
@@ -531,6 +535,8 @@ def main(argv: list[str] | None = None) -> int:
     print("setup: done. Next: `make dev`.")
     if (ROOT / ".claude" / "settings.json").exists():
         print(CLOUD if worktree_env.in_cloud() else TRUST)
+    if not worktree_env.in_cloud() and (ROOT / ".codex" / "hooks.json").exists():
+        print(OTHERS)
     return 0
 
 

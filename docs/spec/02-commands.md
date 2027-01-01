@@ -28,6 +28,7 @@ rekha/
                            templates, the repo's health checks (section 06)
   packs/django-react/      the first stack pack (sections 04, 06)
   adapters/claude/         the Claude Code adapter: the guard, settings, the repo's skills (section 06)
+  adapters/codex, cursor, gemini   the same guard and skills for those programs (section 06)
   skills/init, skills/health, skills/change
   evals/                   sample profiles, probes and trials (section 11)
   docs/                    this spec, decisions, research and sources
@@ -139,4 +140,4 @@ The repo's `add-check` skill restates the rule, picks its kind of check and para
 - `/rekha:rule` (v1): `add-check` from the plugin, with the interview's question style.
 - `/rekha:adopt` (v1): an existing repo, from the score above: pin today's violations, then the same interview.
 - `/rekha:upgrade`: the owned files and the tools from a newer Rekha; seeded files stay the team's.
-- More stack packs and agent adapters (section 06).
+- More stack packs (section 06).

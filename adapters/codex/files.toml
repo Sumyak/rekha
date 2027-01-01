@@ -1,0 +1,7 @@
+schema_version = 1
+# The Codex adapter: the same guard, run before its tools. README.md says what it can't do.
+
+[[file]]
+src = "templates/.codex/hooks.json"
+dest = ".codex/hooks.json"
+kind = "owned"

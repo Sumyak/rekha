@@ -58,7 +58,7 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 | `/rekha:rule` | Add a "never" later through the interview, not by editing the profile |
 | `/rekha:upgrade` | Re-render owned files from a newer Rekha; seeded files stay the team's |
 | `/rekha:adopt` | Existing repos: score, then write the setup and pin today's violations in the ratchet (counts that can only go down). The second user is an existing JavaScript repo (React + Node), so adopt needs a Node backend pack too |
-| Adapters for Codex, Cursor and Gemini CLI | `AGENTS.md` already works for them. Add their hook and settings files, calling the same guard |
+| Adapters for Codex, Cursor and Gemini CLI | Built (section 06). Left: one try of each, signed in |
 | Detailed interview questions | The full set from section 03, for teams that want them |
 
 ## After v0, as an add-on: a break-in test (R083)
