@@ -18,6 +18,7 @@ Written by Rekha; standard library only.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -30,6 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(Path(__file__).resolve().parent))
+import stack  # noqa: E402
 import worktree_env  # noqa: E402
 
 HOW = {
@@ -103,12 +105,12 @@ def ensure_database(env: dict[str, str]) -> None:
     step(env, f"starting Postgres on port {port}", "docker", "compose", "up", "-d", "--wait", "db")
 
 
-FRONTEND_PORT_OFFSET = 1000  # the Makefile runs the frontend dev server this far above Django
+FRONTEND_PORT_OFFSET = 1000  # the Makefile runs the frontend dev server this far above the API's server
 
 
 def ensure_dev_ports_free(env: dict[str, str]) -> None:
     web = int(env["APP_WEB_PORT"])
-    ports = [("Django", web)]
+    ports = [("the API's server", web)]
     if (ROOT / "frontend" / "package.json").exists():
         ports.append(("the frontend dev server", web + FRONTEND_PORT_OFFSET))
     for what, port in ports:
@@ -120,12 +122,12 @@ def ensure_dev_ports_free(env: dict[str, str]) -> None:
 
 
 def ensure_node(env: dict[str, str]) -> None:
-    """Node is there and new enough for the frontend; setup installs pnpm itself after that."""
+    """Node is there and new enough for the app; setup installs pnpm itself after that."""
     major = worktree_env.node_needed(ROOT) or 0
     wanted = f"Node {major} or newer" if major else "Node"
     if shutil.which("node", path=env.get("PATH")) is None:
         raise SetupError(
-            f"Node isn't installed, and the frontend needs it. Fix: Install {wanted} "
+            f"Node isn't installed, and the app needs it. Fix: Install {wanted} "
             "(https://nodejs.org/en/download, or `brew install node` on a Mac), then run `make setup` again."
         )
     done = run(env, "node", "--version", capture=True)
@@ -240,14 +242,22 @@ def ensure_pnpm(env: dict[str, str]) -> dict[str, str]:
     return worktree_env.with_tools(env, ROOT)
 
 
-def lockfile_has_frontend() -> bool:
-    """pnpm-lock.yaml resolves the frontend. Any pnpm command run before the first setup leaves one holding
+def node_folders() -> list[str]:
+    """The app's folders with npm packages of their own, as pnpm names them (`.` is the top one)."""
+    found = [side["folder"] for side in stack.SIDES.values() if (ROOT / side["folder"] / "package.json").exists()]
+    listed = json.loads((ROOT / "package.json").read_text(encoding="utf-8")) if (ROOT / "package.json").exists() else {}
+    return found + (["."] if listed.get("dependencies") or listed.get("devDependencies") else [])
+
+
+def unlocked(folders: list[str]) -> list[str]:
+    """The folders pnpm-lock.yaml doesn't resolve. Any pnpm command run before the first setup leaves one holding
     only pnpm's own entry (`importers: .: packageManagerDependencies`), which a locked install refuses."""
     try:
         text = (ROOT / "pnpm-lock.yaml").read_text(encoding="utf-8")
     except OSError:
-        return False
-    return re.search(r"^  frontend:\s*$", text, flags=re.M) is not None
+        return folders
+    own = r"(?:\n    .*)*?\n    (?:devD|d)ependencies:"
+    return [f for f in folders if not re.search(rf"^  '?{re.escape(f)}'?:{own if f == '.' else ''}", text, flags=re.M)]
 
 
 def in_ci() -> bool:
@@ -284,21 +294,16 @@ def install_python(env: dict[str, str]) -> None:
     step(env, "installing Python dependencies (locked)", "uv", "sync", "--locked")
 
 
-def install_frontend(env: dict[str, str]) -> dict[str, str]:
-    if (ROOT / "frontend" / "package.json").exists():
+def install_node(env: dict[str, str]) -> dict[str, str]:
+    if folders := node_folders():
         ensure_node(env)
         env = ensure_pnpm(env)
-        if not lockfile_has_frontend():
-            never_resolve_in_ci("pnpm-lock.yaml", "the frontend's dependencies", "make setup")
-            step(
-                env,
-                "no pnpm-lock.yaml for the frontend yet: resolving the frontend dependencies once",
-                "pnpm",
-                "install",
-                "--lockfile-only",
-            )
-        step(env, "installing frontend dependencies (locked)", "pnpm", "install", "--frozen-lockfile")
-        browser(env)
+        if missing := unlocked(folders):
+            never_resolve_in_ci("pnpm-lock.yaml", f"the npm packages of {', '.join(missing)}", "make setup")
+            step(env, "no pnpm-lock.yaml yet: resolving the npm packages once", "pnpm", "install", "--lockfile-only")
+        step(env, "installing npm packages (locked)", "pnpm", "install", "--frozen-lockfile")
+        if (ROOT / "frontend" / "playwright.config.ts").exists():
+            browser(env)
     return env
 
 
@@ -330,7 +335,7 @@ def ensure_client(env: dict[str, str]) -> None:
     """The generated API client is committed once it exists; a fresh render has none, so make it now."""
     client = ROOT / "frontend" / "src" / "shared" / "api"
     if (ROOT / "frontend" / "package.json").exists() and not (client / "sdk.gen.ts").exists():
-        step(env, "generating the API client from the backend's schema", "uv", "run", "python", "-P", "tools/api.py")
+        step(env, "generating the API client from the API's schema", "uv", "run", "python", "-P", "tools/api.py")
 
 
 # pre-commit's own hook runs this one first, with git's whole list of what is pushed.
@@ -448,8 +453,10 @@ def main(argv: list[str] | None = None) -> int:
         print(str(e), file=sys.stderr)
         return 2
     try:
+        has_db = (ROOT / "docker-compose.yml").exists()
         if args.db_only or args.dev:
-            ensure_database(env)
+            if has_db:
+                ensure_database(env)
             if args.dev:
                 ensure_dev_ports_free(env)
             return 0
@@ -461,12 +468,12 @@ def main(argv: list[str] | None = None) -> int:
                 hooks(env)  # before anything that can fail: work goes on after a failed setup, and the hooks check it
             except SetupError as e:  # git's hooks are set to another folder: said at the end
                 no_hooks = e
-        env = install_frontend(env)
+        env = install_node(env)
         scanners(env)
-        if not args.no_db:
+        if has_db and not args.no_db:
             ensure_database(env)
-            if (ROOT / "backend" / "manage.py").exists():
-                step(env, "applying migrations", "uv", "run", "python", "backend/manage.py", "migrate", "--noinput")
+            if migrate := stack.STACK["run"].get("migrate"):
+                step(env, "applying migrations", *migrate)
         ensure_client(env)
         if no_hooks:
             raise no_hooks

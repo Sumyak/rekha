@@ -57,6 +57,9 @@ browser_database = ["uv", "run", "python", "-m", "config.browser_database"]
 serve = ["uv", "run", "python", "manage.py", "runserver", "127.0.0.1:$APP_WEB_PORT", "--noreload"]
 schema = ["uv", "run", "python", "backend/manage.py", "export_openapi_schema"]
 
+[layout.browser_env]
+DJANGO_SETTINGS_MODULE = "config.settings.local"
+
 [layout.sides.backend]
 folder = "backend"
 language = "python"

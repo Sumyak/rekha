@@ -36,6 +36,7 @@ SAID = (
     "env",  # the one file that reads the environment
     "sign_in",  # the address of the sign-in endpoints, which parts/react/README.md describes
 )
+TABLES = ("browser_env",)  # variables the browser tests' servers always get, whatever the shell says
 SIDE_KEYS = {"folder", "language", "code", "plant", "settings"}
 NAME = re.compile(r"[a-z][a-z0-9-]*")
 
@@ -53,17 +54,19 @@ def _texts(value: Any, where: str) -> list[str]:
 def read_layout(*tables: Any) -> dict[str, Any]:
     """One layout from a pack's table and then its parts': lists are joined, and the first one that says a text or a
     side is the one that counts."""
-    out: dict[str, Any] = {"sides": {}, "run": {}} | {key: [] for key in LISTS}
+    out: dict[str, Any] = {"sides": {}, "run": {}} | {key: {} for key in TABLES} | {key: [] for key in LISTS}
     for table in tables:
         if not isinstance(table, dict):
             raise LayoutError("must be a table. Fix: write [layout].")
-        if extra := sorted(set(table) - {*TEXTS, *LISTS, *SAID, "sides", "run"}):
+        if extra := sorted(set(table) - {*TEXTS, *LISTS, *SAID, *TABLES, "sides", "run"}):
             raise LayoutError(f"has unknown key {', '.join(extra)}. Fix: remove it, or add it to rekha/layout.py.")
         for key in TEXTS:
             if key in table:
                 out.setdefault(key, _folder(table[key], key))
         for key in LISTS:
             out[key] += [v for v in _texts(table.get(key, []), key) if v not in out[key]]
+        for key in TABLES:
+            out[key] = {k: str(v) for k, v in table.get(key, {}).items()} | out[key]
         for key in SAID:
             if key in table:
                 out.setdefault(key, str(table[key]))
@@ -77,7 +80,7 @@ def read_layout(*tables: Any) -> dict[str, Any]:
         for name, side in sides.items():
             out["sides"].setdefault(name, _side(name, side))
     texts = {key: out.get(key, default) for key, default in TEXTS.items()} | {key: out.get(key, "") for key in SAID}
-    return texts | {key: out[key] for key in (*LISTS, "run", "sides")}
+    return texts | {key: out[key] for key in (*LISTS, *TABLES, "run", "sides")}
 
 
 def _folder(value: Any, where: str) -> str:

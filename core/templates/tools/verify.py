@@ -7,10 +7,10 @@ that fails stops the tests after it, not the quick steps: one run names everythi
     tools/verify.py --full         verify plus browser and slow tests, tests in parallel shards
     tools/verify.py --full --without STEP   all of --full but one step
     tools/verify.py --only lint    one step or group by name, whatever the level
-    tools/verify.py --tests A B    only these tests: files, folders or pytest ids (make test ONLY="A B";
+    tools/verify.py --tests A B    only these tests: files, folders or test ids (make test ONLY="A B";
                                    a browser test's file runs in the browser)
     tools/verify.py --fast --only lint --files A B   only these files (the pre-commit hook's staged files)
-    tools/verify.py --evidence <test id> [<test id> ...]   run exactly these pytest ids (tools/plan.py calls it)
+    tools/verify.py --evidence <test id> [<test id> ...]   run exactly these tests (tools/plan.py calls it)
 
 Each step is a command (an argv list, never a shell string). Prints each step's time and appends
 one line per run to .rekha/logs/verify.jsonl. Written by Rekha; standard library only.
@@ -42,6 +42,7 @@ MAX_SHARDS = 4
 TESTS = {"unit", "e2e", "slow"}  # the groups that take long: not started once a step has failed
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import stack  # noqa: E402
 import worktree_env  # noqa: E402
 
 # --- reading the steps ------------------------------------------------------------------------
@@ -150,16 +151,18 @@ def matched_files(files: list[str], patterns: list[str]) -> list[str]:
 
 
 def fast_test_targets(files: list[str]) -> list[str]:
-    """The backend test folders a fast run needs: the changed modules, or everything if shared code changed."""
-    backend = [f for f in files if f.startswith("backend/")]
-    if not backend:
+    """The test folders a fast run needs of the side that holds the modules: the changed modules, or the whole side
+    if its shared code changed."""
+    side = f"{stack.MODULES.split('/')[0]}/"
+    mine = [f for f in files if f.startswith(side)]
+    if not mine:
         return []
     modules: list[str] = []
-    for f in backend:
-        m = re.match(r"backend/modules/([^/]+)/", f)
+    for f in mine:
+        m = re.match(rf"{re.escape(stack.MODULES)}/([^/]+)/", f)
         if not m:
-            return ["backend"]
-        target = f"backend/modules/{m.group(1)}"
+            return [side.rstrip("/")]
+        target = f"{stack.MODULES}/{m.group(1)}"
         if target not in modules:
             modules.append(target)
     return sorted(modules)
@@ -181,18 +184,16 @@ def shard_env(folder: str, index: int) -> dict[str, str]:
     return {"APP_DB_NAME": own.db_name, "APP_DB_PORT": base["APP_DB_PORT"], "APP_WEB_PORT": base["APP_WEB_PORT"]}
 
 
-# The test files pytest collects (pyproject.toml's python_files): test_*.py, and the planted tests.
-SHARD_FILES = ["backend/**/test_*.py", "backend/tests/rules/planted/r_*.py"]
-
-
 def test_files(step: dict[str, Any]) -> list[str]:
-    patterns = step.get("shard_files", SHARD_FILES)
-    found = (
-        [p.relative_to(ROOT).as_posix() for p in (ROOT / "backend").rglob("*.py")]
-        if (ROOT / "backend").is_dir()
-        else []
-    )
-    return sorted(matched_files(found, patterns))
+    """The test files pytest collects (pyproject.toml's python_files) in the step's folders: test_*.py, and the
+    planted tests."""
+    patterns = step.get("shard_files") or [
+        *(f"{folder}**/test_*.py" for folder in step.get("tests", [])),
+        f"{stack.RULE_TESTS}/planted/r_*.py",
+    ]
+    tops = {ROOT / folder for folder in step.get("tests", [])}
+    found = {p.relative_to(ROOT).as_posix() for top in tops if top.is_dir() for p in top.rglob("*.py")}
+    return sorted(matched_files(sorted(found), patterns))
 
 
 # --- running ---------------------------------------------------------------------------------
@@ -316,7 +317,7 @@ def _relative_to(files: list[str], cwd: str) -> list[str]:
     """Paths as the command (run in `cwd`) sees them."""
     if cwd in ("", "."):
         return files
-    return [f[len(cwd) + 1 :] for f in files if f.startswith(cwd + "/")]
+    return [f[len(cwd) + 1 :] or "." for f in files if f"{f}/".startswith(cwd + "/")]
 
 
 def command_for(step: dict[str, Any], level: str, files: list[str] | None) -> list[str]:
@@ -330,7 +331,7 @@ def command_for(step: dict[str, Any], level: str, files: list[str] | None) -> li
         else:
             argv += step.get("targets", [])
     if level == "fast" and files is not None and step.get("scope") == "modules":
-        argv += fast_test_targets(files)
+        argv += _relative_to(fast_test_targets(files), cwd)
     return argv
 
 
@@ -419,59 +420,122 @@ def _results(junit: Path, ids: list[str]) -> dict[str, str]:
     return out
 
 
-def _run_ids(argv: list[str], ids: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, dict[str, str], str]:
+def _named_results(junit: Path, ids: list[str]) -> dict[str, str]:
+    """The same for a test named by its words, `a.test.ts::refuses a late order`, as Vitest and Node write them: with
+    the words of its groups in front or without (`orders > refuses a late order`)."""
+    cases: list[tuple[str, str]] = []
+    try:
+        tree = ElementTree.parse(junit)
+    except (OSError, ElementTree.ParseError):
+        tree = None
+
+    def read(node: ElementTree.Element, groups: list[str]) -> None:
+        for child in node:
+            if child.tag == "testcase":
+                tags = {c.tag for c in child}
+                outcome = "failed" if tags & {"failure", "error"} else "not found" if "skipped" in tags else "passed"
+                cases.append((" > ".join([*groups, child.get("name", "")]), outcome))
+            elif child.tag in ("testsuite", "testsuites"):
+                name = child.get("name", "")
+                read(child, [*groups, name] if name and not name.endswith(FILE_ENDINGS) else groups)
+
+    if tree is not None:
+        read(tree.getroot(), [])
+    out: dict[str, str] = {}
+    for node_id in ids:
+        wanted = node_id.partition("::")[2]
+        mine = [o for name, o in cases if name == wanted or name.endswith(f" > {wanted}")]
+        out[node_id] = "not found" if not mine or "not found" in mine and "failed" not in mine else min(mine)
+    return out
+
+
+FILE_ENDINGS = (".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs")
+
+
+def _junit_args(runner: str, junit: Path) -> list[str]:
+    return {
+        "pytest": [f"--junitxml={junit}"],
+        "vitest": ["--reporter=junit", f"--outputFile={junit}"],
+        "node": ["--test-reporter=junit", f"--test-reporter-destination={junit}"],
+    }[runner]
+
+
+def _run_ids(step: dict[str, Any], ids: list[str], env: dict[str, str]) -> tuple[int, dict[str, str], str]:
+    """Run `ids`, all of this step's: pytest gets the ids, and the others one file, whose results are read by name."""
+    runner, cwd = step.get("runner", "pytest"), step.get("cwd", ".")
+    argv = _without_marker(list(step["run"])) if runner == "pytest" else list(step["run"])
     with tempfile.TemporaryDirectory(prefix="rekha-evidence-") as tmp:
         junit = Path(tmp) / "evidence.xml"
+        asked = ids if runner == "pytest" else sorted({i.partition("::")[0] for i in ids})
+        argv += [*_junit_args(runner, junit), *_relative_to(asked, cwd)]
         try:
-            done = subprocess.run(
-                [*argv, f"--junitxml={junit}", *ids], cwd=cwd, env=env, text=True, capture_output=True, check=False
-            )
+            done = subprocess.run(argv, cwd=ROOT / cwd, env=env, text=True, capture_output=True, check=False)
         except FileNotFoundError:
-            return (
-                127,
-                dict.fromkeys(ids, "not found"),
-                f"Can't run `{argv[0]}`: it isn't installed. Fix: run `make setup`.",
-            )
-        return done.returncode, _results(junit, ids), done.stdout + done.stderr
+            missing = f"Can't run `{argv[0]}`: it isn't installed. Fix: run `make setup`."
+            return 127, dict.fromkeys(ids, "not found"), missing
+        found = _results(junit, ids) if runner == "pytest" else _named_results(junit, ids)
+        return done.returncode, found, done.stdout + done.stderr
 
 
 def evidence(ids: list[str]) -> int:
-    """Run exactly `ids` with the unit step's command, database and settings; print each as passed, failed or
+    """Run exactly `ids` with their step's command, database and settings; print each as passed, failed or
     not found, and exit 0 only when every one passed. pytest's exit 5 (nothing collected) is no pass here."""
-    unit = next((s for s in load_steps() if s["id"] == "unit-py"), None)
+    steps = load_steps()
+    unit = next((s for s in steps if s.get("group") == "unit"), None)
     if unit is None:
-        print("tools/verify_steps.toml has no `unit-py` step. Fix: re-render the repo.", file=sys.stderr)
+        print("tools/verify_steps.toml has no unit tests step. Fix: re-render the repo.", file=sys.stderr)
         return 2
+    by_step: dict[str, list[str]] = {}
+    for node_id in ids:
+        by_step.setdefault(_side(node_id.partition("::")[0], steps) or unit["id"], []).append(node_id)
     env = base_env()
-    db_up, said = ensure_db() if unit.get("db") else (True, "")
-    if not db_up:
-        print(f"evidence: {not_run_message('unit-py', said, 'the same command')}", file=sys.stderr)
-        for node_id in ids:
-            print(f"{'not found':<10} {node_id}")
-        return 1
-    argv, cwd = _without_marker(list(unit["run"])), ROOT / unit.get("cwd", ".")
-    code, found, said = _run_ids(argv, ids, cwd, env)
-    if code == 4 and len(ids) > 1:
-        # a usage error (an id pytest can't find) stops the whole run: run each id alone, so one can't hide the rest
-        found, parts = {}, []
-        for node_id in ids:
-            _, one, text = _run_ids(argv, [node_id], cwd, env)
-            found |= one
-            parts.append(text)
-        said = "\n".join(parts)
+    found: dict[str, str] = {}
+    said: list[str] = []
+    for step in steps:
+        mine = by_step.get(step["id"], [])
+        if not mine:
+            continue
+        if step.get("runner", "pytest") == "playwright":
+            found |= dict.fromkeys(mine, "not found")
+            continue
+        db_up, why = ensure_db() if step.get("db") else (True, "")
+        if not db_up:
+            print(f"evidence: {not_run_message(step['id'], why, 'the same command')}", file=sys.stderr)
+            for node_id in ids:
+                print(f"{'not found':<10} {node_id}")
+            return 1
+        if step.get("runner", "pytest") == "pytest":
+            code, results, text = _run_ids(step, mine, env)
+            # a usage error (an id pytest can't find) stops the whole run: run each id alone, so one can't hide the rest
+            alone_ = [[i] for i in mine] if code == 4 and len(mine) > 1 else []
+        else:  # a file at a time: two files may have a test of the same name
+            results, text = {}, ""
+            files = sorted({i.partition("::")[0] for i in mine})
+            alone_ = [[i for i in mine if i.partition("::")[0] == f] for f in files]
+        found |= results
+        said.append(text)
+        for part in alone_:
+            _, results, text = _run_ids(step, part, env)
+            found |= results
+            said.append(text)
     for node_id in ids:
         print(f"{found[node_id]:<10} {node_id}")
     if any(v != "passed" for v in found.values()):
-        tail = said.strip().splitlines()[-40:]
-        print("\npytest said (the last lines):\n" + "\n".join(f"  {line}" for line in tail))
+        tail = "\n".join(said).strip().splitlines()[-40:]
+        print("\nthe tests said (the last lines):\n" + "\n".join(f"  {line}" for line in tail))
         return 1
     return 0
 
 
-def _side(name: str) -> str | None:
-    """The step that runs this file's tests: the browser tests are in frontend/e2e/, and vitest knows none of them."""
-    sides = (("backend/", "unit-py"), ("frontend/e2e/", "e2e"), ("frontend/", "unit-ts"))
-    return next((step for folder, step in sides if f"{name}/".startswith(folder)), None)
+def _side(name: str, steps: list[dict[str, Any]]) -> str | None:
+    """The step that runs this file's tests: of the steps with `tests`, the one whose folder is the closest."""
+    found = [
+        (len(folder), step["id"])
+        for step in steps
+        for folder in step.get("tests", [])
+        if folder == "./" or f"{name}/".startswith(folder)
+    ]
+    return max(found)[1] if found else None
 
 
 def _browser_filter(name: str) -> str:
@@ -491,15 +555,17 @@ def _without_line(name: str) -> tuple[str, str]:
 def only_tests(names: list[str]) -> int:
     """`make test ONLY=...` and `make e2e ONLY=...`: the tests in these files and folders, or with these pytest ids,
     run as the steps of the ladder run theirs (the same command, database and settings)."""
+    steps = load_steps()
     missing = [n for n in names if not (ROOT / _without_line(n.split("::", 1)[0])[0]).exists()]
-    strange = [n for n in names if n not in missing and _side(n) is None]
+    strange = [n for n in names if n not in missing and _side(_without_line(n.split("::", 1)[0])[0], steps) is None]
     if missing or strange:
+        folders = [folder for step in steps for folder in step.get("tests", [])]
         what = f"there is no {missing[0]}" if missing else f"{strange[0]} holds no tests"
-        print(f"{what}. Fix: name files or folders in backend/ or frontend/, from the repo's root.", file=sys.stderr)
+        print(f"{what}. Fix: name files or folders in {' or '.join(folders)}, from the repo's root.", file=sys.stderr)
         return 2
     worst, env = 0, base_env()
-    for step in load_steps():
-        wanted = [n for n in names if _side(n) == step["id"]]
+    for step in steps:
+        wanted = [n for n in names if _side(_without_line(n.split("::", 1)[0])[0], steps) == step["id"]]
         if not wanted:
             continue
         if step.get("db"):
@@ -509,10 +575,12 @@ def only_tests(names: list[str]) -> int:
                 return 1
         cwd = step.get("cwd", ".")
         by_id = any("::" in n for n in wanted)  # a test named by its id runs, also a slow one
-        if step["id"] == "e2e":  # --no-deps: the rule specs wait for every other one in a whole run only
+        if step.get("runner") == "playwright":  # --no-deps: the rule specs wait for every other one in a whole run only
             argv = [*step["run"], "--no-deps", *map(_browser_filter, wanted)]
-        else:
+        elif step.get("runner", "pytest") == "pytest":
             argv = (_without_marker(step["run"]) if by_id else list(step["run"])) + _relative_to(wanted, cwd)
+        else:  # by file: Vitest and Node take no id, and run the whole file
+            argv = [*step["run"], *_relative_to(list(dict.fromkeys(n.split("::", 1)[0] for n in wanted)), cwd)]
         with alone(step["id"]) if step.get("alone") else nullcontext():
             print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
             worst = run_command(argv, cwd, env) or worst  # pytest's 5, nothing collected, is no pass here

@@ -1,12 +1,14 @@
 # Where this repo's stack keeps things, for Rekha's own tools (tools/stack.py reads it). Written by Rekha from the
 # stack pack (owned); changing a path here moves nothing.
-{% for key, value in layout.items() if key not in ("run", "sides") %}
+{% for key, value in layout.items() if key not in ("run", "sides", "browser_env") %}
 {{ key }} = {{ value | tojson }}
 {% endfor %}
+{% for table in ["run", "browser_env"] %}
 
-[run]
-{% for name, argv in layout.run.items() %}
-{{ name }} = {{ argv | tojson }}
+[{{ table }}]
+{% for name, value in layout[table].items() %}
+{{ name }} = {{ value | tojson }}
+{% endfor %}
 {% endfor %}
 {% for name, side in layout.sides.items() %}
 

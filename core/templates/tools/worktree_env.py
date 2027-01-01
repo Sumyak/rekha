@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The database name and ports for this worktree, from its folder name.
 
-Prints KEY=value lines for the Makefile, which hands them to Docker Compose and Django as plain
+Prints KEY=value lines for the Makefile, which hands them to Docker Compose and the app as plain
 variables (nothing is read from .env files). The same folder name always gives the same values,
 so two worktrees of one repo never share a database or a port. Standard library only.
 
@@ -29,15 +29,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))
+import stack  # noqa: E402
+
 DB_PORTS = range(5500, 5900)
 WEB_PORTS = range(8100, 8500)
 SLUG_LIMIT = 40
 # The browser tests' own database (in the same Postgres) and web port; the page is 1000 above each web port.
-# backend/config/browser_database.py empties a database with this ending, and no other.
+# The stack's `browser_database` command empties a database with this ending, and no other.
 BROWSER_TESTS_ENDING = "_e2e"
 BROWSER_TESTS_PORT_OFFSET = 2000
-# A shell may be set up for another environment; the browser tests migrate and write, so they never follow it there.
-BROWSER_TESTS_SETTINGS = "config.settings.local"
 POSTGRES_NAME_LIMIT = 63  # bytes: Postgres cuts a longer name without an error
 
 
@@ -117,7 +118,8 @@ def browser_tests(values: Mapping[str, str]) -> dict[str, str]:
         **values,
         "APP_DB_NAME": name + BROWSER_TESTS_ENDING,
         "APP_WEB_PORT": str(port),
-        "DJANGO_SETTINGS_MODULE": BROWSER_TESTS_SETTINGS,
+        # A shell may be set up for another environment; the browser tests migrate and write, so they never follow it.
+        **stack.STACK["browser_env"],
     }
 
 
