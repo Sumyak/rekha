@@ -627,10 +627,12 @@ def test_the_browser_tests_of_a_screen_nobody_has_are_refused_before_anything_st
     for asked, words in (("no-such-screen", "no screen `no-such-screen`"), (" , ", "no screen is named")):
         done = tool(repo, "verify.py", "--screens", asked)
         assert done.returncode == 2 and words in done.stderr and "Fix:" in done.stderr, done.stdout + done.stderr
-    both = tool(repo, "verify.py", "--screens", "x", "--tests", "frontend/e2e/shop.spec.ts")
+    both = tool(repo, "verify.py", "--screens", "x", "--fast")
     assert both.returncode == 2 and "drop the other options" in both.stderr
     make = run(repo, "make", "-n", "e2e", "SCREENS=orders,order").stdout
     assert 'tools/verify.py --screens "orders,order"' in make and "--only" not in make, make
+    make = run(repo, "make", "-n", "e2e", "SCREENS=order", "ONLY=frontend/e2e/shop.spec.ts").stdout
+    assert 'tools/verify.py --screens "order" --tests frontend/e2e/shop.spec.ts' in make, make
 
 
 def test_the_browser_tests_server_says_only_what_failed(rendered):

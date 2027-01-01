@@ -650,16 +650,28 @@ def only_tests(names: list[str]) -> int:
                 return 1
         cwd = step.get("cwd", ".")
         by_id = any("::" in n for n in wanted)  # a test named by its id runs, also a slow one
-        if step.get("runner") == "playwright":  # --no-deps: the rule specs wait for every other one in a whole run only
-            argv = [*step["run"], "--no-deps", *map(_browser_filter, wanted)]
+        if step.get("runner") == "playwright":
+            runs = [[*step["run"], *part] for part in _browser_parts(wanted, step.get("last"))]
         elif step.get("runner", "pytest") == "pytest":
-            argv = (_without_marker(step["run"]) if by_id else list(step["run"])) + _relative_to(wanted, cwd)
+            runs = [(_without_marker(step["run"]) if by_id else list(step["run"])) + _relative_to(wanted, cwd)]
         else:  # by file: Vitest and Node take no id, and run the whole file
-            argv = [*step["run"], *_relative_to(list(dict.fromkeys(n.split("::", 1)[0] for n in wanted)), cwd)]
+            runs = [[*step["run"], *_relative_to(list(dict.fromkeys(n.split("::", 1)[0] for n in wanted)), cwd)]]
         with alone(step["id"]) if step.get("alone") else nullcontext():
-            print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
-            worst = run_command(argv, cwd, env) or worst  # pytest's 5, nothing collected, is no pass here
+            for argv in runs:
+                print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
+                worst = run_command(argv, cwd, env) or worst  # pytest's 5, nothing collected, is no pass here
     return 1 if worst else 0
+
+
+def _browser_parts(names: list[str], last: str | None) -> list[list[str]]:
+    """What Playwright is given, run by run. The tests in the step's `last` folder share each role's login and run
+    several at once, so they come after the others: one of those signs a role out, and then they all failed.
+    Otherwise Playwright would run every other test first (--no-deps stops that), however few are named."""
+    late = [n for n in names if last and f"{n}/".startswith(last)]
+    early = [n for n in names if n not in late]
+    if last and any(last.startswith(f"{n.rstrip('/')}/") for n in early):  # a folder that holds them too: in order
+        return [[*map(_browser_filter, names)]]
+    return [["--no-deps", *map(_browser_filter, part)] for part in (early, late) if part]
 
 
 def only_screens(names: list[str]) -> int:
@@ -714,10 +726,11 @@ def main(argv: list[str] | None = None) -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")  # a file's name, or what a step said, may hold any sign
     if args.screens is not None:
-        if args.tests or args.fast or args.full or args.only or args.files is not None or args.base or args.evidence:
-            print("--screens runs only the tests of these screens. Fix: drop the other options.", file=sys.stderr)
+        if args.fast or args.full or args.only or args.files is not None or args.base or args.evidence is not None:
+            print("--screens goes with --tests only. Fix: drop the other options.", file=sys.stderr)
             return 2
-        return only_screens([name for part in args.screens.split(",") if (name := part.strip())])
+        named = only_tests(args.tests) if args.tests else 0  # first: one of them may sign a role out
+        return only_screens([name for part in args.screens.split(",") if (name := part.strip())]) or named
     if args.tests:
         if args.fast or args.full or args.only or args.files is not None or args.base or args.evidence is not None:
             print("--tests runs only the tests it is given. Fix: drop the other options.", file=sys.stderr)
