@@ -38,7 +38,7 @@ One Python file, standard library only, beside its settings (`guard.json`) and s
 
 **It is not a wall** against someone who wants past it: a script an agent writes and then runs isn't read. The wall is branch protection, and keeping production keys off the computer agents work on (section 07).
 
-**It fails open for its own faults and says so:** a crash lets the call through with a note. `make health` sends it planted calls with the same `python3` Claude Code uses, so a guard that is silently off is found.
+**It fails open for its own faults and says so:** a crash lets the call through with a note. Settings it can't read (`guard.json` with the marks of a half-finished merge in it) are no crash: what it stops in every project still holds, no agent merges, and the note says that the project's own stops are unknown. `make health` sends it planted calls with the same `python3` Claude Code uses, so a guard that is silently off is found.
 
 **It doesn't run everywhere (R108).** Claude Code runs a repo's hooks, and its `deny` rules, on a computer and in a cloud session of one repository. A cloud thread of a project, and a cloud session with several repositories, run neither, by design. So:
 

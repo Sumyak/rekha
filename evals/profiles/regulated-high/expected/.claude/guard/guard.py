@@ -69,6 +69,10 @@ class Refuse(Exception):
     """A hard stop, with the reason the agent reads."""
 
 
+class BadSettings(Exception):
+    """guard.json can't be read: the stops every project has still hold, and the owner is told."""
+
+
 def load_config() -> dict:
     config = {
         "protected_branches": ["main", "master"],
@@ -79,9 +83,18 @@ def load_config() -> dict:
         "scratch_databases": ["test_*", "*_test", "*_test_*", "tmp_*", "*_tmp", "*scratch*"],
     }
     try:
-        config.update(json.loads((HERE / "guard.json").read_text()))
+        settings = json.loads((HERE / "guard.json").read_text())
+        if not isinstance(settings, dict):
+            raise TypeError("it holds no settings")
+        for key in config.keys() & settings.keys():
+            if type(settings[key]) is not type(config[key]):
+                raise TypeError(f"{key} can't be {json.dumps(settings[key])}")
+        config.update(settings)
     except FileNotFoundError:
         pass
+    except (OSError, ValueError, TypeError) as error:  # the marks of a merge that stopped half way, for one
+        config["owner_commands"] = ["make merge"]
+        config["unread"] = f"{type(error).__name__}: {error}"
     if not config["owner_merges"] and owner_merges_on_main():
         config["owner_merges"] = True
         config["owner_commands"] = [*config["owner_commands"], "make merge"]
@@ -95,7 +108,10 @@ def owner_merges_on_main() -> bool:
             ["git", "-C", str(HERE), "show", f"{main}:./guard.json"], capture_output=True, text=True, timeout=10
         )
         if run.returncode == 0:
-            return json.loads(run.stdout).get("owner_merges", True) is True
+            try:
+                return json.loads(run.stdout).get("owner_merges", True) is True
+            except (ValueError, AttributeError):
+                return True
     return False
 
 
@@ -159,12 +175,63 @@ def split_heredocs(text: str) -> tuple[str, list[tuple[str, str]]]:
     return "\n".join(kept), bodies
 
 
+def without_comments(text: str) -> str:
+    """The command without its comments: an apostrophe in one (`# don't`) would read as a quote that never closes.
+    As it was when its quotes and brackets don't add up: nothing is left out of what this can't follow."""
+    out, open_, starts, i = "", [], True, 0  # open_: the quotes and brackets around this place; starts: a word may
+    while i < len(text):
+        c, two, inside = text[i], text[i : i + 2], open_[-1] if open_ else ""
+        step, deep = 1, len(open_)
+        if inside == "'":
+            if c == "'":
+                open_.pop()
+        elif c == "\\":
+            out += two
+            i += 2
+            starts = starts and two == "\\\n"  # a line that goes on is still the same word
+            continue
+        elif inside == "$'":
+            if c == "'":
+                open_.pop()
+        elif two in ("$(", "${") or (two == "$'" and inside != '"'):
+            open_.append(two)
+            step = 2
+        elif c == "`":
+            if "`" in open_:
+                del open_[open_.index("`") :]
+            else:
+                open_.append(c)
+        elif inside == '"':
+            if c == '"':
+                open_.pop()
+        elif c == '"' or (c == "'" and not (inside == "${" and '"' in open_)):
+            open_.append(c)
+        elif inside == "${":
+            if c == "}":
+                open_.pop()
+        elif c == "(":
+            open_.append(c)
+        elif c == ")":
+            if inside in ("(", "$("):
+                open_.pop()
+        elif c == "#" and starts:
+            ends = [text.find(end, i) for end in ("\n", "`") if end == "\n" or "`" in open_]
+            i = min((e for e in ends if e >= 0), default=len(text))
+            continue
+        out += text[i : i + step]
+        i += step
+        ended = c in ")`" and len(open_) < deep and inside != "("  # `$(ls)#x` is one word, `(ls)#x` isn't
+        starts = (c in " \t\n;&|()`" or two == "$(") and not ended
+    return text if open_ else out
+
+
 def simple_commands(text: str) -> list[list[str]] | None:
     """Each simple command as its words, substitutions included. None when the text can't be read."""
     out: list[list[str]] = []
     for m in re.finditer(r"\$\(((?:[^()]|\([^()]*\))*)\)|`([^`]*)`", text):
         out += simple_commands(m.group(1) or m.group(2) or "") or []
-    lexer = shlex.shlex(text.replace("\\\n", " ").replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
+    lexer = shlex.shlex(re.sub(r"(\\\\)|\\\n", r"\1", text), posix=True, punctuation_chars=";&|()<>\n")
+    lexer.whitespace = " \t\r"  # a new line ends a command, and stays as it is inside quotes: `bash -c` reads it
     lexer.whitespace_split = True
     lexer.commenters = ""
     try:
@@ -174,7 +241,7 @@ def simple_commands(text: str) -> list[list[str]] | None:
     current: list[str] = []
     skip = False
     for word in words:
-        if word and set(word) <= set(";&|()"):
+        if word and set(word) <= set(";&|()\n"):
             out.append(current)
             current = []
         elif word and set(word) <= set("<>&") and word:
@@ -420,7 +487,8 @@ def check_delete(words: list[str], cwd: Path, config: dict) -> None:
             if not a.startswith("-"):
                 check_folder(a, cwd)
     if program == "find" and "-delete" in args and args and not args[0].startswith("-"):
-        if args[0] in ("/", "~", ".", "..") and not any(x in args for x in ("-name", "-iname", "-path")):
+        above = Path(os.path.normpath(cwd / args[0])) in (START[0], *START[0].parents)
+        if (above or args[0] in ("/", "~", ".", "..")) and not {"-name", "-iname", "-path"} & set(args):
             raise Refuse("This deletes every file under that folder. Name the files you made.")
 
 
@@ -434,7 +502,10 @@ def check_folder(target: str, cwd: Path) -> None:
     temp = [Path(p).resolve() for p in ("/tmp", "/private/tmp", "/var/tmp", os.environ.get("TMPDIR") or "/tmp")]
     inside_temp = any(t in (*path.parents, *path.resolve().parents) for t in temp)
     home = next((p for p in (START[0], *START[0].parents) if (p / ".git").exists()), START[0])
-    if inside_temp and os.path.isabs(expanded) and path not in (home, *home.parents) and home not in path.parents:
+    whole = path.parent if path.name == "*" else path
+    if whole in (home, home / ".git", *home.parents) or home / ".git" in path.parents:  # also from the folder above it
+        raise Refuse("This deletes the project or its history. Name the files you made.")
+    if inside_temp and os.path.isabs(expanded) and home not in path.parents:
         return  # a temporary folder of its own, named in full, even from inside it
     if path == root or path in root.parents or path == root / ".git" or root / ".git" in path.parents:
         if not (inside_temp and path != root and path not in root.parents and ".git" not in path.parts):
@@ -576,6 +647,7 @@ def fill_in(word: str, known: dict[str, str]) -> str:
 
 def check_command(command: str, cwd: Path, config: dict) -> None:
     text, bodies = split_heredocs(command)
+    text = without_comments(text)
     for opener, body in bodies:
         words = unwrap((simple_commands(re.sub(r"<<-?\s*\S+", "", opener).split("|")[-1]) or [[]])[-1])
         program = os.path.basename(words[0]) if words else ""
@@ -606,7 +678,7 @@ def check_command(command: str, cwd: Path, config: dict) -> None:
             if not equals or not name.isidentifier():
                 break
             known[name] = value
-        if words[0] == "cd" and len(words) == 2:
+        if words[0] in ("cd", "pushd") and len(words := [w for w in words if w != "--"]) == 2:
             to = os.path.expandvars(os.path.expanduser(words[1]))
             cwd = START[0] if "$" in to else Path(os.path.normpath(cwd / to))
         check_words(words, cwd, config)
@@ -630,6 +702,12 @@ def check_unreadable(text: str, config: dict) -> None:
 
 
 def check_call(tool: str, call: dict, cwd: Path, config: dict) -> None:
+    judge(tool, call, cwd, config)
+    if "unread" in config:
+        raise BadSettings(config["unread"])
+
+
+def judge(tool: str, call: dict, cwd: Path, config: dict) -> None:
     START[0] = cwd
     if tool in ("Bash", "Monitor"):
         check_command(str(call.get("command") or ""), cwd, config)
@@ -679,6 +757,13 @@ def main() -> int:
         check_call(str(data.get("tool_name")), data.get("tool_input") or {}, cwd, load_config())
     except Refuse as stop:
         refused = str(stop)
+    except BadSettings as error:
+        said = (
+            f"The guard is broken in part: it can't read its settings, .claude/guard/guard.json ({error}). It stops "
+            "what it stops in every project and lets no agent merge, but doesn't know this project's own stops. Put "
+            "the file right, then run guard.py --check."
+        )
+        print(json.dumps({"systemMessage": said}))
     except Exception as error:  # the guard's own fault must not stop the work: say so on the screen, let the call run
         said = f"The guard is broken ({type(error).__name__}: {error}) and stops nothing. Run guard.py --check."
         print(json.dumps({"systemMessage": said}))
