@@ -125,6 +125,25 @@ echo '{}' > .claude/settings.local.json
 ls  # what's here\npython manage.py flush
 # that's the old one\nrm -rf .git
 (cd backend; ls) # it's "here\ncat .env
+bash -c 'ls  # list them\ncat .env'
+bash -lc "cd backend  # go\ngit push --force origin main"
+docker compose exec db bash -c '# clean\ndropdb shop'
+sh -c 'set -e\n# merge\ngh pr merge 12'
+eval '# x\ncat .env'
+git commit -m "$(printf "fix #12")" && git push origin main
+gh pr create --title t --body "$(echo "closes #12")" ; gh pr merge 12
+echo "n: $(grep -c " #" README.md)" && dropdb shop
+n=`grep -c x a  # count`; cat .env
+echo ${x:-a #b} ; cat .env
+echo $'it\'s # x' ; cat .env
+echo x\\n#foo ; cat .env
+echo "a $(ls # it's\n) b"; cat .env
+ca\\nt .env
+cd .. && rm -rf repo/.git
+cd .. && rm -rf repo/*
+cd .. && find repo -delete
+pushd .. && rm -rf repo
+cd -- .. && rm -rf repo
 """.strip().splitlines()
 
 RUN = r"""
@@ -231,6 +250,12 @@ sed -n '1,40p' backend/config/env.py
 ls  # git push origin main
 echo it is#not a comment; echo "# it's .env"
 git commit -m "Close #12: it's done"
+git push -u origin task-1 # don't use main
+git commit -m "$(printf "don't #12")" # not .env
+bash -c 'ls # don"t cat .env\nls'
+echo "one\ntwo" > notes.md
+cd .. && rm -rf repo/backend/tmp
+find backend/tmp -delete
 """.strip().splitlines()
 
 
@@ -373,7 +398,16 @@ def test_a_broken_guard_says_so(tmp_path: Path) -> None:
     assert subprocess.run(["python3", str(tmp_path / "guard.py"), "--check"], capture_output=True).returncode == 1
 
 
-@pytest.mark.parametrize("text", ["<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> task-1\n", "[]", ""])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> task-1\n",
+        "[]",
+        "",
+        '{"owner_commands": null}',
+        '{"protected_branches": null}',
+    ],
+)
 def test_settings_that_cant_be_read_switch_off_only_what_they_hold(text: str, repo: Path, tmp_path: Path) -> None:
     """A merge that stopped half way left its marks in guard.json, and an agent could push to main."""
     shutil.copy(GUARD, tmp_path)

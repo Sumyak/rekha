@@ -86,6 +86,9 @@ def load_config() -> dict:
         settings = json.loads((HERE / "guard.json").read_text())
         if not isinstance(settings, dict):
             raise TypeError("it holds no settings")
+        for key in config.keys() & settings.keys():
+            if type(settings[key]) is not type(config[key]):
+                raise TypeError(f"{key} can't be {json.dumps(settings[key])}")
         config.update(settings)
     except FileNotFoundError:
         pass
@@ -173,25 +176,52 @@ def split_heredocs(text: str) -> tuple[str, list[tuple[str, str]]]:
 
 
 def without_comments(text: str) -> str:
-    """The command without its comments: an apostrophe in one (`# don't`) would read as a quote that never closes."""
-    out, quote, i = "", "", 0
+    """The command without its comments: an apostrophe in one (`# don't`) would read as a quote that never closes.
+    As it was when its quotes and brackets don't add up: nothing is left out of what this can't follow."""
+    out, open_, starts, i = "", [], True, 0  # open_: the quotes and brackets around this place; starts: a word may
     while i < len(text):
-        c = text[i]
-        if c == "\\" and quote != "'":
-            out += text[i : i + 2]
+        c, two, inside = text[i], text[i : i + 2], open_[-1] if open_ else ""
+        step = 1
+        if inside == "'":
+            if c == "'":
+                open_.pop()
+        elif c == "\\":
+            out += two
             i += 2
+            starts = starts and two == "\\\n"  # a line that goes on is still the same word
             continue
-        if quote:
-            quote = "" if c == quote else quote
-        elif c in "'\"":
-            quote = c
-        elif c == "#" and (not out or out[-1] in " \t\n;&|()"):
-            end = text.find("\n", i)
-            i = len(text) if end < 0 else end
+        elif inside == "$'":
+            if c == "'":
+                open_.pop()
+        elif two in ("$(", "${") or (two == "$'" and inside != '"'):
+            open_.append(two)
+            step = 2
+        elif c == "`":
+            if "`" in open_:
+                del open_[open_.index("`") :]
+            else:
+                open_.append(c)
+        elif inside == '"':
+            if c == '"':
+                open_.pop()
+        elif c == '"' or (c == "'" and not (inside == "${" and '"' in open_)):
+            open_.append(c)
+        elif inside == "${":
+            if c == "}":
+                open_.pop()
+        elif c == "(":
+            open_.append(c)
+        elif c == ")":
+            if inside in ("(", "$("):
+                open_.pop()
+        elif c == "#" and starts:
+            ends = [text.find(end, i) for end in ("\n", "`") if end == "\n" or "`" in open_]
+            i = min((e for e in ends if e >= 0), default=len(text))
             continue
-        out += c
-        i += 1
-    return out
+        out += text[i : i + step]
+        i += step
+        starts = c in " \t\n;&|()`" or two == "$("
+    return text if open_ else out
 
 
 def simple_commands(text: str) -> list[list[str]] | None:
@@ -199,7 +229,8 @@ def simple_commands(text: str) -> list[list[str]] | None:
     out: list[list[str]] = []
     for m in re.finditer(r"\$\(((?:[^()]|\([^()]*\))*)\)|`([^`]*)`", text):
         out += simple_commands(m.group(1) or m.group(2) or "") or []
-    lexer = shlex.shlex(text.replace("\\\n", " ").replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
+    lexer = shlex.shlex(text.replace("\\\n", ""), posix=True, punctuation_chars=";&|()<>\n")
+    lexer.whitespace = " \t\r"  # a new line ends a command, and stays as it is inside quotes: `bash -c` reads it
     lexer.whitespace_split = True
     lexer.commenters = ""
     try:
@@ -209,7 +240,7 @@ def simple_commands(text: str) -> list[list[str]] | None:
     current: list[str] = []
     skip = False
     for word in words:
-        if word and set(word) <= set(";&|()"):
+        if word and set(word) <= set(";&|()\n"):
             out.append(current)
             current = []
         elif word and set(word) <= set("<>&") and word:
@@ -455,7 +486,8 @@ def check_delete(words: list[str], cwd: Path, config: dict) -> None:
             if not a.startswith("-"):
                 check_folder(a, cwd)
     if program == "find" and "-delete" in args and args and not args[0].startswith("-"):
-        if args[0] in ("/", "~", ".", "..") and not any(x in args for x in ("-name", "-iname", "-path")):
+        above = Path(os.path.normpath(cwd / args[0])) in (START[0], *START[0].parents)
+        if (above or args[0] in ("/", "~", ".", "..")) and not {"-name", "-iname", "-path"} & set(args):
             raise Refuse("This deletes every file under that folder. Name the files you made.")
 
 
@@ -469,7 +501,8 @@ def check_folder(target: str, cwd: Path) -> None:
     temp = [Path(p).resolve() for p in ("/tmp", "/private/tmp", "/var/tmp", os.environ.get("TMPDIR") or "/tmp")]
     inside_temp = any(t in (*path.parents, *path.resolve().parents) for t in temp)
     home = next((p for p in (START[0], *START[0].parents) if (p / ".git").exists()), START[0])
-    if path == home or path in home.parents:  # also from the folder above it
+    whole = path.parent if path.name == "*" else path
+    if whole in (home, home / ".git", *home.parents) or home / ".git" in path.parents:  # also from the folder above it
         raise Refuse("This deletes the project or its history. Name the files you made.")
     if inside_temp and os.path.isabs(expanded) and home not in path.parents:
         return  # a temporary folder of its own, named in full, even from inside it
@@ -644,7 +677,7 @@ def check_command(command: str, cwd: Path, config: dict) -> None:
             if not equals or not name.isidentifier():
                 break
             known[name] = value
-        if words[0] == "cd" and len(words) == 2:
+        if words[0] in ("cd", "pushd") and len(words := [w for w in words if w != "--"]) == 2:
             to = os.path.expandvars(os.path.expanduser(words[1]))
             cwd = START[0] if "$" in to else Path(os.path.normpath(cwd / to))
         check_words(words, cwd, config)
