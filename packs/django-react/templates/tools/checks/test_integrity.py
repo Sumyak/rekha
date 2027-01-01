@@ -6,6 +6,8 @@ Each [[instance]] in tools/checks/test_integrity.toml has `globs` (where tests l
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -35,6 +37,33 @@ def count(data: bytes | None) -> int:
     return len(MARKERS.findall((data or b"").decode("utf-8", errors="replace")))
 
 
+MANIFEST = ".rekha/manifest.json"
+
+
+def entry(manifest: bytes | None, path: str) -> dict[str, Any]:
+    """What a manifest of Rekha's renders says of a file: empty when it doesn't list it, or can't be read."""
+    try:
+        found = json.loads(manifest or b"{}")["files"][path]
+    except (ValueError, LookupError, TypeError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def rendered(change: against_main.Change, path: str) -> bool:
+    """Whether Rekha's own render wrote this new file just so. One that comes with a changed answer or a new never
+    waits, with a skip, for code that isn't written yet."""
+    listed = entry(change.now(MANIFEST), path)
+    return listed.get("kind") == "owned" and listed.get("sha256") == hashlib.sha256(change.now(path)).hexdigest()
+
+
+def left_with_the_answer(change: against_main.Change, path: str) -> bool:
+    """Whether a changed answer took this file away: it was as Rekha wrote it, and the manifest has dropped it. One
+    that somebody deletes stays listed."""
+    was = entry(change.before(MANIFEST), path).get("sha256")
+    untouched = was == hashlib.sha256(change.before(path) or b"").hexdigest()
+    return untouched and not entry(change.now(MANIFEST), path)
+
+
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
     change = against_main.of(root)
     found = []
@@ -42,11 +71,16 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         globs = against_main.globs(i, CAPABILITY)
         if i.get("deleted"):
             gone = change.touched(globs, "D")
-            found += [Violation(i["rule"], p, None, i["message"], i["fix"], warn=True) for p in gone]
+            found += [
+                Violation(i["rule"], p, None, i["message"], i["fix"], warn=True)
+                for p in gone
+                if not left_with_the_answer(change, p)
+            ]
             continue
         for path in change.touched(globs, "AM"):
-            more = count(change.now(path)) - count(change.before(path))
-            if more > 0:
+            now, before = change.now(path), change.before(path)
+            more = count(now) - count(before)
+            if more > 0 and not (before is None and rendered(change, path)):
                 found.append(Violation(i["rule"], path, None, f"{i['message']} ({more} more than on main)", i["fix"]))
     return found
 

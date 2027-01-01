@@ -127,7 +127,8 @@ Every repo has every rule below. When anything is at stake, four things get stri
 
 - a change that alters or deletes data already stored (adding a table, a column, an index or a protection needs no question);
 - new spending, or a new outside service that gets people's data;
-- messages to real people, and their wording.
+- messages to real people, and their wording;
+- a change to a setup answer (`rekha change`, section 02).
 
 An owner's "never do X without me" joins the list. Merging (when the owner merges), the live system and deleting a database are the owner's own.
 

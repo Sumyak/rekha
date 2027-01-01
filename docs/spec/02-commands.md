@@ -28,7 +28,7 @@ rekha/
                            templates, the repo's health checks (section 06)
   packs/django-react/      the first stack pack (sections 04, 06)
   adapters/claude/         the Claude Code adapter: the guard, settings, the repo's skills (section 06)
-  skills/init, skills/health
+  skills/init, skills/health, skills/change
   evals/                   sample profiles, probes and trials (section 11)
   docs/                    this spec, decisions, research and sources
 ```
@@ -40,6 +40,7 @@ rekha/
 |---|---|
 | `rekha interview next`, `answer`, `playback`, `confirm`, `never` | The interview as data: what to ask next, saving each answer, the one page to confirm (section 03) |
 | `rekha render` | A profile into a repo |
+| `rekha change <id> <answer> [--apply --words "…"]` | One answer changed after the setup: what it changes, then the change itself (below) |
 | `rekha check preflight` | What the folder holds and which tools are missing |
 | `rekha identities (--repository <host>/<owner>/<name> \| --from-origin) [--no-github-checks]` | Records in the profile where the project lives and whether GitHub's automatic checks run there, and nothing else. No login is asked for |
 | `rekha health --repo <path>` | The read-only score of a repo Rekha didn't set up (below) |
@@ -67,7 +68,7 @@ rekha/
    - `empty` and `new-git` go on. `has-draft` (a draft and nothing else) offers to resume. `unfinished-setup` (a confirmed profile, no commit on any branch) offers to carry on from the render. `has-profile` points to `/rekha:health`. Anything else, a link in place of `.rekha`, or a git repo that can't be read, is `not-empty` and stops.
 2. **Look before asking.** Read the folder and any brief. Facts are Rekha's job; only decisions go to the owner.
 3. **The interview** (section 03). Each answer is saved at once to `.rekha/profile.draft.json`.
-4. **Play back, then confirm.** One short page; nothing is rendered until a clear yes. After it, only a never's kind of check can change (`rekha interview never`, before the first commit); any other answer means starting again.
+4. **Play back, then confirm.** One short page; nothing is rendered until a clear yes. After it, only a never's kind of check can change (`rekha interview never`, before the first commit); any other answer changes with `rekha change`, below.
 5. **Render.** Then the agent writes only the prose: the product doc and what the first spec page lacks.
 6. **Say what each never became:** its kind of check, on now, waiting for its code, or prose only with the reason.
 7. **Verify.** `make setup`, then `make verify`, which also proves every planted violation is caught. Three tries, then the agent stops and says exactly what fails.
@@ -89,6 +90,29 @@ People build in Claude Code's cloud sessions and in a project's cloud threads, s
 What the guard does there is in section 05.
 
 **`/rekha:init` from a cloud session** works on a session opened on a new, empty GitHub repo. Preflight knows what a cloud session looks like: another Node beside the default, Docker stopped (setup starts it), and a GitHub login that takes plain calls only (`gh auth status` calls it invalid). Without a GitHub repo to push to it stops before the first question, since only what is pushed is kept. The skill has one part on what differs there: questions in plain chat where there is no question tool, no remote to create, GitHub's own pages where a computer's owner gets a line for their terminal, and `make check-pr` before the owner merges on GitHub. The person turns the plugin on for their Claude account first; a cloud session has none of a computer's plugins. Not tried yet: a real owner's interview there, and whether a session may push the first `main` itself.
+
+## `/rekha:change`: an answer changed later (R120)
+
+The owner says "we will take payments after all". `rekha change B2 '["personal", "payments"]'` prints what follows and writes nothing: the answer before and after, other answers that come, go or are now better otherwise, what is at stake, which rules are checked from now on and which no longer, the files that change, every place a person must change, and the work left. On the owner's yes, `--apply` with their words writes it on a branch.
+
+**How it knows.** It plans the render twice, with the old answer and with the new one. What differs is what the answer decides, and nothing else. It refuses where the files aren't the ones this Rekha writes for the profile as it is, so no upgrade rides along.
+
+| What | What `--apply` does |
+|---|---|
+| Rekha's own files | The render writes them; a file the team made its own stays and is listed |
+| The team's files | **Only the lines Rekha wrote and nobody touched since** change. Any other place that would have to change stays as it is and is listed with its line |
+| A file written for the old answer | Goes if nobody ever changed it, else it is listed |
+| Migrations | Never rewritten and never removed, since a database may have run them. A model that changed gets a new one |
+| Tables whose code goes | Listed: they stay, with what they hold, until somebody deletes them on a yes |
+| A name that is gone (the product's, a role's), and an import of what Rekha's modules no longer offer | Listed, wherever the team's files still have it |
+| The record | A decision with the owner's words, and a plan in `docs/plans/active/` when work is left |
+
+- **On a branch, with nothing uncommitted, never on `main`.** Before the first commit it needs neither words nor a decision.
+- **The work no render can do** is in `core/change.toml`, a few lines for each question: accounts that hold a role that goes, the three migrations that give stored rows an organisation, data that is now sensitive.
+- **Not changed here:** a never (`add-check`), a module (`make new-module`), and an answer v0 can't build, refused in the interview's own words.
+- **Changing an answer is asked first**, like the rest of that list: the owner's own words for it are the yes.
+
+`/rekha:change` finds the question from the owner's sentence, shows the result in plain words, and does the work left.
 
 ## Adding a rule later
 

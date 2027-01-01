@@ -60,6 +60,7 @@ def before_migration(transactional_db: None) -> Iterator[Callable[[str, str], An
         old.get_model("orders", "Order").objects.create(...)  # a row from then, with its organisation_id
         old.migrate()                                         # the later migrations run over it
 
+    A test that needs another module's old rows too goes in backend/tests/, where no module's border is crossed.
     After the test every migration is on again."""
     from django.db import connection
     from django.db.migrations.executor import MigrationExecutor

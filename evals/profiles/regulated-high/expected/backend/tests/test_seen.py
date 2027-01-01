@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from django.apps import apps
 from django.contrib.auth import SESSION_KEY
 from django.core.management import CommandError, call_command
 from django.db import IntegrityError, ProgrammingError, connection, models, transaction
@@ -91,6 +92,7 @@ def clinic(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         visits=visits,
         ours=ours,
     )
+    apps.clear_cache()  # else Organisation still knows the made-up tables, and deleting one in a later test looks there
 
 
 def ask(view: Callable[[], Any], user: Any = 7) -> Any:

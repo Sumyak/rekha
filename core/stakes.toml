@@ -29,6 +29,7 @@ ask_first = [
   "a change that alters or deletes data already stored (adding a table, a column, an index or a protection needs no question)",
   "new spending, or a new outside service that gets people's data",
   "messages to real people, and their wording",
+  "a change to a setup answer, like one on this page",
 ]
 dep = { cooldown_days = 3, audit = "pr", semgrep = false, source_builds = true }
 

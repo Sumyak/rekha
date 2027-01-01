@@ -5,6 +5,7 @@ written only if nothing failed and no owned file drifted."""
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -34,6 +35,7 @@ from rekha.manifest import (
 )
 from rekha.manifest import PATH as MANIFEST_PATH
 from rekha.pack import Pack, load_pack
+from rekha.preflight import has_commit
 from rekha.profile import ProfileError, load_profile, pack_name_problems
 from rekha.shared import rules_tool
 from rekha.templating import make_env
@@ -53,6 +55,10 @@ SKIP_IN_TREES = {"__pycache__", ".DS_Store"}
 NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 RULES_MD = "docs/rules.md"
 _ENTRY_HEAD = re.compile(r"^### (\S+): ", re.M)
+
+
+def is_migration(rel: str) -> bool:
+    return "/migrations/" in rel and rel.endswith(".py")
 
 
 class RenderError(Exception):
@@ -115,6 +121,7 @@ class Planned:
 # --- reading files.toml ----------------------------------------------------------------------
 
 
+@functools.cache  # so that a second render (`rekha change` plans two) compiles no template again
 def _layer(name: str, root: Path) -> Layer:
     return Layer(name=name, root=root, env=make_env(FileSystemLoader(str(root))))
 
@@ -397,6 +404,15 @@ def plan(ctx: dict[str, Any], pack: Pack, adapters: list[str], root: Path) -> li
     return [planned[d] for d in sorted(planned)]
 
 
+def pack_tools(planned: list[Planned]) -> tuple[list[Planned], dict[str, tuple[bytes, str]]]:
+    """The files as they are written, with Rekha's own tools in their one archive, and those tools."""
+    tools = {p.dest: (p.data, p.mode) for p in planned if toolbox.packed(p.dest, p.kind)}
+    if not tools:
+        return planned, {}
+    archive = Planned(unpack.ARCHIVE, "owned", toolbox.build(tools), "644", {}, "Rekha's own tools")
+    return sorted([archive, *(p for p in planned if p.dest not in tools)], key=lambda p: p.dest), tools
+
+
 # --- writing -----------------------------------------------------------------------------------
 
 
@@ -433,6 +449,15 @@ def _entries(text: str) -> dict[str, list[str]]:
         while end < len(lines) and lines[end].startswith("- "):
             end += 1
         out.setdefault(m.group(1), lines[start:end])
+    return out
+
+
+def rules_md_rules(text: str) -> dict[str, list[str]]:
+    """Each rule in a docs/rules.md: what it says, then the lines under it."""
+    out = {}
+    for rule, entry in _entries(text).items():
+        head = next(i for i, line in enumerate(entry) if _ENTRY_HEAD.match(line))
+        out[rule] = [_ENTRY_HEAD.sub("", entry[head]), *entry[head + 1 :]]
     return out
 
 
@@ -491,11 +516,7 @@ def render(
         raise ProfileError(problems)
     ctx = build_context(profile, pack)
     planned = plan(ctx, pack, profile.adapters, root)
-    tools = {p.dest: (p.data, p.mode) for p in planned if toolbox.packed(p.dest, p.kind)}
-    planned = [p for p in planned if p.dest not in tools]
-    if tools:
-        archive = Planned(unpack.ARCHIVE, "owned", toolbox.build(tools), "644", {}, "Rekha's own tools")
-        planned = sorted([*planned, archive], key=lambda p: p.dest)
+    planned, tools = pack_tools(planned)
 
     out = Path(out_dir).resolve()
     _check_target(out, MANIFEST_PATH.as_posix())  # never read or write the manifest through a symlink
@@ -504,6 +525,7 @@ def render(
     except ManifestError as e:
         raise RenderError(str(e)) from None
 
+    committed = has_commit(out)  # then a database may have run the migrations
     writes: list[Planned] = []
     kept_seeded: list[str] = []
     kept_edited: list[str] = []
@@ -522,6 +544,10 @@ def render(
             else:
                 writes.append(p)
             continue
+        if committed and is_migration(p.dest) and target.is_file():
+            if entry is not None and file_drift(target, entry):
+                drift.append(Drift(p.dest, p.kind, "changed"))
+            continue  # never rewritten: a model that changed gets a new migration
         if entry is None:
             if target.exists() and target.read_bytes() != p.data:
                 drift.append(Drift(p.dest, p.kind, "changed"))  # a file Rekha didn't write is in the way
@@ -564,6 +590,7 @@ def render(
         if state == "changed":
             drift.append(Drift(rel, entry.kind, "changed"))
         removals.append(rel)
+    kept = {rel for rel in removals if committed and is_migration(rel)}  # the table is still in the database
 
     drift.sort(key=lambda d: d.path)
     if drift and not overwrite_owned:
@@ -575,7 +602,7 @@ def render(
         manifest.record(p.dest, p.kind, p.data, p.mode, **p.meta)
     for rel in removals:
         target = out / rel
-        if target.is_file() and not target.is_symlink():
+        if rel not in kept and target.is_file() and not target.is_symlink():
             target.unlink()
         manifest.remove(rel)
         _prune_empty_parents(out, rel)

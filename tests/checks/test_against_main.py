@@ -3,6 +3,8 @@ agent worked is refused here, on the finished change, whoever made it and with w
 
 from __future__ import annotations
 
+import hashlib
+import json
 import subprocess
 from pathlib import Path
 
@@ -59,6 +61,36 @@ def test_a_deleted_test_file_is_named_and_does_not_fail(repo):
     done = run_checks(repo, "test-integrity")
     assert done.returncode == 0 and "Worth fixing, and not a failure" in done.stdout, done.stdout + done.stderr
     assert "R-TESTS broken in backend/tests/test_kept.py: a test file is deleted" in done.stdout
+
+
+def listed(repo: Path, path: str, entry: dict[str, str] | None) -> None:
+    """Writes what the manifest says of a file: as a render would leave it, or nothing."""
+    manifest = repo / ".rekha/manifest.json"
+    data = json.loads(manifest.read_text())
+    data["files"].pop(path, None)
+    if entry:
+        data["files"][path] = entry
+    manifest.write_text(json.dumps(data))
+
+
+def test_a_test_rekha_takes_away_with_an_answer_is_no_finding(repo):
+    """`rekha change` drops a file with its entry; whoever deletes one leaves the entry, and is told."""
+    path = "backend/tests/test_seed.py"
+    (repo / path).unlink()
+    assert f"R-TESTS broken in {path}" in run_checks(repo, "test-integrity").stdout
+    listed(repo, path, None)
+    assert "No rule broken." in run_checks(repo, "test-integrity").stdout
+
+
+def test_a_test_rekha_writes_may_wait_with_a_skip(repo):
+    path = "backend/tests/test_waits.py"
+    text = "import pytest\n\n\n@pytest.mark.skip\ndef test_later():\n    assert True\n"
+    (repo / path).write_text(text)
+    assert run_checks(repo, "test-integrity").returncode == 1
+    listed(repo, path, {"kind": "owned", "sha256": hashlib.sha256(text.encode()).hexdigest()})
+    assert run_checks(repo, "test-integrity").returncode == 0
+    (repo / path).write_text(text + "\n\n" + text.split("\n\n\n")[1].replace("later", "never"))
+    assert run_checks(repo, "test-integrity").returncode == 1
 
 
 def test_a_migration_on_main_never_changes(repo):
