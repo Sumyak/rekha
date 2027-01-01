@@ -6,7 +6,7 @@
       "name": "rekha",
       "source": "./",
       "description": "Interviews you, then sets up your repo so coding agents can build in it safely.",
-      "version": "0.3.1"
+      "version": "0.3.2"
     }
   ]
 }

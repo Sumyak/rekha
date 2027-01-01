@@ -1,0 +1,5 @@
+# What this version changes for a person whose repo an older Rekha set up (core/upgrades/0.2.0.toml says how it is read).
+schema_version = 1
+
+[[change]]
+says = "Bringing this app up to date, or changing an answer, names a place for you to look at when your own lines stand right beside the ones that change. Before, a line of yours could end up in the wrong block."
