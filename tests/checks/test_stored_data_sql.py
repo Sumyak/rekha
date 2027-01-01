@@ -141,7 +141,10 @@ def test_a_trigger_made_again_in_the_next_string_is_no_loss():
     assert [line for line, _ in script.changes(up % f"await sql`SELECT 1`;\n{drop}")] == [3]
 
 
-ALEMBIC = "import sqlalchemy as sa\nfrom alembic import op\n\n\ndef upgrade():\n    {up}\n\n\ndef downgrade():\n    op.drop_table('a')\n"
+ALEMBIC = (
+    "import sqlalchemy as sa\nfrom alembic import op\n\n\n"
+    "def upgrade():\n    {up}\n\n\ndef downgrade():\n    op.drop_table('a')\n"
+)
 
 
 @pytest.mark.parametrize(
