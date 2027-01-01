@@ -136,6 +136,22 @@ def test_failing_verify_fails_level_2_with_the_failing_step(ready, fake_make):
     assert time.status == "na"  # a run that stopped early says nothing about the time
 
 
+@pytest.mark.parametrize(("said", "told"), [(["x.ts is not formatted"], "(x.ts is not formatted)"), ([], "step;")])
+def test_a_step_that_ran_beside_others_is_told_with_its_own_words_only(ready, fake_make, said, told):
+    fake_make.says(
+        "running  3 steps, 4 at a time: format-py, format-ts, lint-py",
+        "1 file would be left alone",
+        "ok       format-py  0.1s",
+        *said,
+        "FAILED   format-ts  2.0s  (exit 1). Alone again: x",
+        "ok       lint-py  0.1s",
+        "not run  unit-py  (something before it failed)",
+        code=1,
+    )
+    what = one(ready, "verify.passes").what
+    assert "`format-ts` step" in what and told in what and "0.1s" not in what, what
+
+
 def test_every_failed_step_is_named(ready, fake_make):
     fake_make.says(
         "FAILED   lint-py  0.1s  (exit 1). Alone again: x",
@@ -198,13 +214,20 @@ def test_no_make_on_this_computer_is_said(ready, tmp_path, monkeypatch):
     assert said.status == "unknown" and "`make`" in said.what
 
 
-def test_verify_that_never_ends_is_stopped_and_fails(ready, fake_make, monkeypatch):
+@pytest.mark.parametrize(
+    ("line", "where"),
+    [
+        ("running  unit-py: uv run pytest -q", "in its `unit-py` step"),
+        ("running  17 steps, 4 at a time: format-py, checks", "in its quick steps"),
+    ],
+)
+def test_verify_that_never_ends_is_stopped_and_fails(ready, fake_make, monkeypatch, line, where):
     monkeypatch.setattr(verify, "LIMIT_S", 1)
-    script(fake_make.path, "#!/bin/sh\necho 'running  unit-py: uv run pytest -q'\nsleep 30\n")
+    script(fake_make.path, f"#!/bin/sh\necho '{line}'\nsleep 30\n")
     got = report(ready, "verify.passes", "verify.within-budget")
     said = {f.id: f for f in got.findings}
     assert said["verify.passes"].status == said["verify.within-budget"].status == "fail"
-    assert "`unit-py`" in said["verify.passes"].what
+    assert where in said["verify.passes"].what
 
 
 def test_uncommitted_changes_are_said_beside_a_pass(ready, fake_make):

@@ -597,7 +597,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "fe689dcc7691ceae18175511a5f417bd799ef8e718cee6e037ced54270d2df19"
+      "sha256": "5f1eacbf8273ebbee92944e11a2bbe6ac154aa7510befc9466d3d729e648275c"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1227,7 +1227,7 @@
     "backend/tests/test_seed.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "393887dc4972cd99b47ef9b62937f5f61cc2fa46dc434e9d9ec80661ae2e6264"
+      "sha256": "57a5d2709d0c6c96e0fc0eabe1fc5f9a7a94d05c8c871a16f4ed75223a232cd9"
     },
     "docker-compose.yml": {
       "kind": "seeded",
@@ -1437,7 +1437,7 @@
     "frontend/src/app/routes.test.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "7ef4a78321c05e7d3744739733a4649b81f176a28d1c5733a2ec8f559f5f997a"
+      "sha256": "42a8bfc94e70fde6d5b35e65af6ac11611449840e38e41ff2b1088654ec89250"
     },
     "frontend/src/app/routes/__root.tsx": {
       "kind": "seeded",
@@ -1512,7 +1512,7 @@
     "frontend/src/app/states.test.tsx": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f3c894ff047c8b3f7c9664a378c4867a130e53a04523fadb793a9a581683de3b"
+      "sha256": "7ef956b56d5e73c0d2de86cbe61ddbce6bbecdab2d1a178ec14018b9ce6b3968"
     },
     "frontend/src/features/book_slot/View.test.tsx": {
       "kind": "seeded",
@@ -1832,7 +1832,7 @@
     "tools/verify_steps.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d64570277d4b50d6d945d00dff297cc6d20f2d75c35f871a049865444bfaaa11"
+      "sha256": "ad4cfdbcc24f677d41c578e4d4e85e0dde96d4408ac1a7d1deebbbad8aab842e"
     }
   },
   "profile_sha256": "e5bb341344d8cd604f17757d723de9f0ab22fe48c2464c6e9445dc125d92ec8a",

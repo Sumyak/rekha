@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -113,6 +114,85 @@ def test_a_failing_test_step_stops_the_ones_after_it(tmp_path):
     )
     done = verify(repo)
     assert done.returncode == 1 and "MARK-S" not in done.stdout and "not run  slow" in done.stdout
+
+
+def test_the_quick_steps_run_side_by_side_and_each_ones_output_stays_whole(tmp_path):
+    """On an app of 100 features the quick steps one after another took most of three minutes."""
+    meet = (
+        "import pathlib, sys, time\n"
+        "me, other = sys.argv[1:]\n"
+        "print(me + '-first', flush=True); pathlib.Path(me + '.here').touch()\n"
+        "end = time.time() + 30\n"
+        "while not pathlib.Path(other + '.here').exists():\n"
+        "    time.sleep(0.05)\n"
+        "    assert time.time() < end, 'the other step never started'\n"
+        "print(me + '-last'); sys.exit(4 if me == 'a' else 0)\n"
+    )
+    repo = write_repo(
+        tmp_path,
+        [
+            step("a", [sys.executable, "-c", meet, "a", "b"]),
+            step("b", [sys.executable, "-c", meet, "b", "a"]),
+            step("unit-py", say("print('MARK-T')"), group="unit"),
+        ],
+    )
+    tool = load_tool("tools/verify.py")
+    if tool.at_once() < 2:
+        pytest.skip("one step at a time on this computer")
+    done = verify(repo)
+    lines = [line.split("  ")[0] for line in done.stdout.splitlines()]
+    assert lines[1:6] == ["a-first", "a-last", "FAILED", "b-first", "b-last"], done.stdout
+    assert done.returncode == 1 and "MARK-T" not in done.stdout and done.stdout.splitlines()[-1].endswith(": a")
+
+
+def test_steps_that_need_the_database_or_their_turn_never_run_beside_another():
+    tool = load_tool("tools/verify.py")
+    assert tool.is_quick({"group": "lint"})
+    for other in ({"group": "unit"}, {"group": "e2e"}, {"group": "x", "db": True}, {"group": "x", "alone": True}):
+        assert not tool.is_quick(other)
+
+
+def test_a_long_step_starts_first_and_the_answers_keep_the_jobs_order(tmp_path):
+    tool = load_tool("tools/verify.py")
+    log = tmp_path / "log"
+    job = f"import sys; open({str(log)!r}, 'a').write(sys.argv[1]); print(sys.argv[1]); sys.exit(int(sys.argv[1]))"
+    jobs = [([sys.executable, "-c", job, str(i)], str(tmp_path), dict(os.environ), i == 2) for i in range(3)]
+    jobs.append((["no-such-tool-here"], str(tmp_path), dict(os.environ), False))
+    got = [(code, said.strip()) for code, _, said in tool.side_by_side(jobs, 1)]
+    assert got[:3] == [(0, "0"), (1, "1"), (2, "2")] and log.read_text() == "201"
+    assert got[3][0] == 127 and "make setup" in got[3][1]
+
+
+@pytest.mark.parametrize(
+    ("cpus", "gigabytes", "expected"), [(8, 32, 4), (4, 15.6, 4), (8, 8, 2), (2, 7, 2), (1, 64, 1), (8, 1, 1)]
+)
+def test_how_many_run_at_once_follows_the_computer(monkeypatch, cpus, gigabytes, expected):
+    tool = load_tool("tools/verify.py")
+    monkeypatch.setattr(tool.os, "cpu_count", lambda: cpus)
+    monkeypatch.setattr(tool.os, "sysconf", lambda name: 4096 if name == "SC_PAGE_SIZE" else gigabytes * 2**30 / 4096)
+    assert tool.at_once() == expected
+
+
+@pytest.mark.parametrize("level", ["verify", "full"])
+def test_the_test_files_are_split_and_a_failing_part_fails_the_step(tmp_path, level):
+    run = (
+        "import os, sys\n"
+        "print(os.environ['APP_DB_NAME'], *sys.argv[1:])\n"
+        "sys.exit(any('test_bad' in a for a in sys.argv) or 5 * (len(sys.argv) == 2))"
+    )
+    repo = write_repo(tmp_path, [step("unit-py", say(run), group="unit", shard=True, ok_codes=[0, 5])])
+    (repo / "backend").mkdir()
+    for name in "abcdefg":
+        (repo / f"backend/test_{name}.py").touch()
+    args = ["--full"] if level == "full" else []
+    good = verify(repo, *args)
+    assert good.returncode == 0, good.stdout + good.stderr
+    assert all(good.stdout.count(f"test_{name}.py") == 1 for name in "abcdefg")
+    (repo / "backend/test_bad.py").touch()
+    bad = verify(repo, *args)
+    assert bad.returncode == 1
+    lines = bad.stdout.splitlines()
+    assert re.match(r"part \d failed: .*test_bad.py", lines[-3]), lines  # last, whichever part came last
 
 
 def test_fast_mode_skips_steps_whose_paths_did_not_change(tmp_path):

@@ -30,6 +30,7 @@ import time
 import tomllib
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
@@ -247,30 +248,80 @@ def not_run_message(step_id: str, said: str, command: str) -> str:
     )
 
 
+def _missing(tool: str) -> str:
+    what = " (it installs the pinned pnpm, and says what's missing if it can't)" if tool == "pnpm" else ""
+    return f"Can't run `{tool}`: it isn't installed. Fix: run `make setup`{what}, then try again.\n"
+
+
 def run_command(argv: list[str], cwd: str, env: dict[str, str]) -> int:
     try:
         return subprocess.run(argv, cwd=ROOT / cwd, env=env, check=False).returncode
     except FileNotFoundError:
-        what = " (it installs the pinned pnpm, and says what's missing if it can't)" if argv[0] == "pnpm" else ""
-        print(
-            f"Can't run `{argv[0]}`: it isn't installed. Fix: run `make setup`{what}, then try again.", file=sys.stderr
-        )
+        print(_missing(argv[0]), end="", file=sys.stderr)
         return 127
+
+
+def at_once() -> int:
+    """How many commands run side by side: one for each processor, with 4 GB of memory each, and four at most."""
+    try:
+        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    except (AttributeError, OSError, ValueError):
+        memory = 8.0
+    return max(1, min(MAX_SHARDS, os.cpu_count() or 1, round(memory / 4)))
+
+
+Job = tuple[list[str], str, dict[str, str], bool]  # the command, its folder, its environment, whether it goes first
+
+
+def side_by_side(jobs: list[Job], workers: int) -> Iterator[tuple[int, float, str]]:
+    """Run the jobs, `workers` at a time, and give each one's exit code, seconds and output in the jobs' order, as
+    soon as it and the ones before it are done. Each job's output is kept whole, so two failures never mix."""
+
+    def one(job: Job) -> tuple[int, float, str]:
+        argv, cwd, env, _ = job
+        began = time.monotonic()
+        with tempfile.TemporaryFile() as out:
+            try:
+                code = subprocess.run(argv, cwd=ROOT / cwd, env=env, check=False, stdout=out, stderr=out).returncode
+            except FileNotFoundError:
+                code = 127
+                out.write(_missing(argv[0]).encode())
+            out.seek(0)
+            said = out.read().decode(errors="replace")
+        return code, time.monotonic() - began, said
+
+    pool = ThreadPoolExecutor(workers)
+    try:
+        order = sorted(range(len(jobs)), key=lambda i: not jobs[i][3])
+        running = {i: pool.submit(one, jobs[i]) for i in order}
+        for i in range(len(jobs)):
+            yield running[i].result()
+    finally:
+        pool.shutdown(cancel_futures=True)  # Ctrl-C: what hasn't started never does
 
 
 def run_sharded(step: dict[str, Any], env: dict[str, str]) -> int:
     files = test_files(step)
-    count = max(1, min(MAX_SHARDS, os.cpu_count() or 1, len(files)))
+    count = min(at_once(), len(files))
     if count <= 1:
         return run_command(step["run"], step.get("cwd", "."), env)
-    folder = ROOT.name
-    procs = []
-    for i, part in enumerate(split_shards(files, count)):
-        shard = {**env, **shard_env(folder, i)}
-        procs.append(subprocess.Popen([*step["run"], *part], cwd=ROOT / step.get("cwd", "."), env=shard))
-    codes = [p.wait() for p in procs]
-    ok = step.get("ok_codes", [0])
-    return next((c for c in codes if c not in ok), 0)
+    jobs: list[Job] = [
+        ([*step["run"], *part], step.get("cwd", "."), {**env, **shard_env(ROOT.name, i)}, False)
+        for i, part in enumerate(split_shards(files, count))
+    ]
+    bad, why = 0, ""
+    for i, (code, took, said) in enumerate(side_by_side(jobs, count), 1):
+        print(f"part {i} of {count} of {step['id']}  {took:.1f}s\n{said.rstrip()}", flush=True)
+        if code not in step.get("ok_codes", [0]) and not bad:
+            bad, why = code, f"part {i} failed: {(said.strip().splitlines() or ['it said nothing'])[-1]}"
+    if bad:  # last, since a part that passed may have come after it
+        print(why, flush=True)
+    return bad
+
+
+def is_quick(step: dict[str, Any]) -> bool:
+    """A step that only reads the code: no tests, no database, no servers of its own."""
+    return step.get("group") not in TESTS and not step.get("db") and not step.get("alone")
 
 
 def in_ci() -> bool:
@@ -590,7 +641,34 @@ def main(argv: list[str] | None = None) -> int:
     started = time.monotonic()
     db_ready = False
     ok, ended, failed = True, "FAILED", []
+
+    def ended_step(step: dict[str, Any], code: int, took: float) -> bool:
+        if code in step.get("ok_codes", [0]):
+            print(f"ok       {step['id']}  {took:.1f}s", flush=True)
+            return True
+        failed.append(step["id"])
+        print(
+            f"FAILED   {step['id']}  {took:.1f}s  (exit {code}). "
+            f"Alone again: uv run --no-project python tools/verify.py --only {step['id']}",
+            flush=True,
+        )
+        return False
+
+    # The quick steps change nothing and need nothing of each other, so they run side by side.
+    quick = [s for s, why in chosen if why is None and is_quick(s)]
+    workers = at_once()
+    if len(quick) > 1 and workers > 1:
+        print(f"running  {len(quick)} steps, {workers} at a time: {', '.join(s['id'] for s in quick)}", flush=True)
+        jobs: list[Job] = [(command_for(s, name, files), s.get("cwd", "."), env, bool(s.get("long"))) for s in quick]
+        for step, (code, took, said) in zip(quick, side_by_side(jobs, workers), strict=True):
+            print(said, end="" if said.endswith("\n") or not said else "\n")
+            ok = ended_step(step, code, took) and ok
+        done = {s["id"] for s in quick}
+    else:
+        done = set()
     for step, why in chosen:
+        if step["id"] in done:
+            continue
         if why is not None:
             print(f"skipped  {step['id']}  ({why})", flush=True)
             continue
@@ -609,21 +687,14 @@ def main(argv: list[str] | None = None) -> int:
         with alone(step["id"]) if step.get("alone") else nullcontext():
             began = time.monotonic()
             print(f"running  {step['id']}: {' '.join(cmd)}", flush=True)
-            if name == "full" and step.get("shard"):
+            if name in ("verify", "full") and step.get("shard"):
                 code = run_sharded({**step, "run": cmd}, env)
             else:
                 code = run_command(cmd, step.get("cwd", "."), env)
         took = time.monotonic() - began
-        if code in step.get("ok_codes", [0]):
-            print(f"ok       {step['id']}  {took:.1f}s", flush=True)
+        if ended_step(step, code, took):
             continue
         ok = False
-        failed.append(step["id"])
-        print(
-            f"FAILED   {step['id']}  {took:.1f}s  (exit {code}). "
-            f"Alone again: uv run --no-project python tools/verify.py --only {step['id']}",
-            flush=True,
-        )
         if step["id"] == "e2e":  # playwright.config.ts: the rule specs wait for the others
             print(
                 'Where it says "did not run": `make e2e ONLY=frontend/e2e/rules` runs the rule specs alone.', flush=True

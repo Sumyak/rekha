@@ -74,10 +74,12 @@ describe("screens", () => {
   }
 
   for (const s of screens) {
-    it(`${s.id}: someone who is signed out is sent to the sign-in page`, async () => {
-      const router = renderAt(addressOf(s.to));
+    it(`${s.id}: someone who is signed out is sent to the sign-in page, which knows what they asked for`, async () => {
+      const asked = `${addressOf(s.to)}?saved=yes`;
+      const router = renderAt(asked);
       expect(await heading()).toHaveTextContent("Sign in");
       expect(router.state.location.pathname).toBe("/sign-in");
+      expect(router.state.location.state.next).toBe(asked);
     });
   }
 
@@ -174,9 +176,17 @@ describe("signing in", () => {
     }
   });
 
-  // A test for each screen and role: the time one test may take doesn't shrink as the app grows.
+  // Signing in opens the address the sign-in page was given, and that it is given the right one is tested for
+  // every screen above. So here one screen of each kind is enough for a role, however many the app has.
   for (const role of roles) {
-    for (const s of screens) {
+    const mine = screensFor(role);
+    const kinds = [
+      mine.find((s) => inMenu(s) && s !== homeScreenFor(role)),
+      mine.find((s) => !inMenu(s) && !isDetail(s)),
+      mine.find(isDetail),
+      screens.find((s) => !s.roles.includes(role)),
+    ];
+    for (const s of kinds.filter((x) => x !== undefined)) {
       const theirs = s.roles.includes(role);
       it(`${s.id}: ${role} lands on ${theirs ? "it" : "their own home"} when they asked for it`, async () => {
         server.use(

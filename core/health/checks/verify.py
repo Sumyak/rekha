@@ -39,7 +39,7 @@ COMMANDS = {"fast": "make verify-fast", "verify": "make verify", "full": "make v
 _OK = re.compile(r"^ok\s+(\S+)\s+([\d.]+)s$")
 _FAILED = re.compile(r"^FAILED\s+(\S+)\s+([\d.]+)s\s+\(exit (-?\d+)\)")
 _NOT_RUN = re.compile(r"^not run\s+(\S+)\s+\(")
-_RUNNING = re.compile(r"^running\s+(\S+): ")
+_RUNNING = re.compile(r"^running\s+(\S+|\d+ steps, \d+ at a time): ")
 
 
 def finding(id_: str, status: Status, what: str, where: str, fix: str, level: int | None = 2) -> Finding:
@@ -170,7 +170,9 @@ def _why_failed(done: Completed) -> Finding:
     lines = done.stdout.splitlines()
     started = [m.group(1) for x in lines if (m := _RUNNING.match(x))]
     if done.timed_out:
-        at = f" in its `{started[-1]}` step" if started else ""
+        at = ""
+        if started:  # several side by side, or one
+            at = " in its quick steps" if " " in started[-1] else f" in its `{started[-1]}` step"
         return finding(
             VERIFY_PASSES,
             "fail",
@@ -181,7 +183,9 @@ def _why_failed(done: Completed) -> Finding:
     failed = [(n, m.group(1)) for n, x in enumerate(lines) if (m := _FAILED.match(x))]
     if failed:
         n, step = failed[0]
-        since = max((i for i, x in enumerate(lines[:n]) if _RUNNING.match(x)), default=-1)
+        # What it said stands after the line that started it, or after the step printed before it.
+        starts = (_RUNNING, _OK, _FAILED)
+        since = max((i for i, x in enumerate(lines[:n]) if any(s.match(x) for s in starts)), default=-1)
         spoke = _spoke(lines[since + 1 : n], done.stderr.splitlines())
         others = f", and at {', '.join(f'`{s}`' for _, s in failed[1:])}" if failed[1:] else ""
         unrun = "; the tests after it didn't run" if any(_NOT_RUN.match(x) for x in lines) else ""

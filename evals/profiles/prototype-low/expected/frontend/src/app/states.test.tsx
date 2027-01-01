@@ -70,8 +70,12 @@ function failing() {
 /** The first role that has the screen: the states don't depend on who is looking. */
 const roleOf = (s: Screen) => s.roles[0] ?? roles[0];
 
-/** Gives the first request a moment to leave: the heading is on screen before the query has asked. */
-const settle = () => new Promise((done) => setTimeout(done, 100));
+/** Gives the first request a moment to leave: the heading is on screen before the query has asked. Only a
+ *  screen that asks for nothing waits the whole moment, so that an app of 300 screens is checked in seconds. */
+async function settle() {
+  const end = performance.now() + 100;
+  while (asked.length === 0 && performance.now() < end) await delay(5);
+}
 
 function stateShown(state: "loading" | "empty" | "error") {
   return waitFor(() => {
