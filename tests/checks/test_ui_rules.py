@@ -1188,6 +1188,7 @@ export function usePlaceOrder() {
   };
 }
 """
+ROW_LINK = '<ul><li><a href="/teas/7">Mint tea</a>, 12 left</li></ul>'
 BROWSER_CASES = [
     # (what, the edits, the spec, its test, words the failure must hold)
     (
@@ -1214,6 +1215,24 @@ BROWSER_CASES = [
         "e2e/rules/roles.spec.ts",
         "staff: owner-home, a screen of another role",
         "toHaveURL",
+    ),
+    (
+        "a row's link leads to no page",
+        {"frontend/src/app/shell/Home.tsx": lambda t: t.replace("</h1>", "</h1>" + ROW_LINK, 1)},
+        "e2e/rules/links.spec.ts",
+        "owner: the links on owner-home",
+        '"Mint tea" on owner-home leads to /teas/7',
+    ),
+    (
+        "a row's link leads to a page that says nothing of it",
+        {
+            "frontend/src/app/shell/Home.tsx": lambda t: t.replace(
+                "</h1>", "</h1>" + ROW_LINK.replace("/teas/7", "/teas/7/../../place-order"), 1
+            )
+        },
+        "e2e/rules/links.spec.ts",
+        "staff: the links on staff-home",
+        "the wrong page, or the wrong id?",
     ),
     (
         "an image with no alt",

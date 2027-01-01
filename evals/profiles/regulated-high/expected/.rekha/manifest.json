@@ -48,7 +48,7 @@
     ".claude/skills/add-screen/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "0bbbbf1f93e4a45f2d2cc30333b2117a2ac5379d1978753f38f72fd445a96a16"
+      "sha256": "b47f11124fba52044aa476b42acfaacda75a297915a60b6eac07ec45ac9246e4"
     },
     ".claude/skills/add-workflow/SKILL.md": {
       "kind": "seeded",
@@ -1722,7 +1722,7 @@
     "docs/rules.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "699d9425f1caac915f203cf853320d8e8099b81e2967c0ee0d264b37f9d01297"
+      "sha256": "b74e273d64974a867e97f325d02fd7c59e420ddb4add2e558f23b5c35b20793a"
     },
     "docs/spec/orders.md": {
       "kind": "seeded",
@@ -1798,6 +1798,11 @@
       "kind": "owned",
       "mode": "644",
       "sha256": "e99d66bc165aa7662cea4078ab47fa35be209cc114a909c7e61196d975c729c0"
+    },
+    "frontend/e2e/rules/links.spec.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "49ef8ad55de613ea1dff8324686c651cc2289f52c2441ec9dfa676b48ae9c0af"
     },
     "frontend/e2e/rules/roles.spec.ts": {
       "kind": "owned",
