@@ -34,6 +34,7 @@ def test_a_rekha_repo_nobody_recorded_here_never_takes_the_normal_path(tmp_path,
     assert code == 4 and data["kind"] == "rekha-setup" and data["setup"] == "profile" and data["mine"] is False
     message = str(data["message"])
     assert "health --mine" in message and "own terminal" in message and "make health" not in message
+    assert Path(message.split(" health --mine")[0].split()[-1].strip("`'")).is_file(), message  # the command is there
 
 
 def test_a_recorded_rekha_repo_takes_the_normal_path(tmp_path, capsys):

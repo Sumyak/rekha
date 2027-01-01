@@ -632,7 +632,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "3c540294b60b5b41bfe68d3e03e5db6084e44bafc369fde52e6a52b74dbcc39c"
+      "sha256": "e4542caf98d0e5db175d324d5fda25da549f9a2e140d1bb590ccf0b6c7a23497"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1997,7 +1997,7 @@
     "frontend/src/features/place_order/View.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d15dd718b695e9f25c736cf16cce22fa44b0503ab34fbd1f06874079669ae75a"
+      "sha256": "848333bc5a24b4864f41f551b7c9a407fadd83b6ed458040d94285750ac70cdd"
     },
     "frontend/src/features/place_order/logic.test.ts": {
       "kind": "seeded",
@@ -2346,6 +2346,6 @@
     }
   },
   "profile_sha256": "febaf3f32f07ca82134fc52a08294629cf25f4719f00d91f5a33ceb8cc1ef183",
-  "rekha_version": "0.3.6",
+  "rekha_version": "0.3.7",
   "schema_version": 1
 }

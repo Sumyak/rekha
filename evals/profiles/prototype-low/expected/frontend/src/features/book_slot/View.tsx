@@ -20,7 +20,7 @@ export function BookSlotView(props: Props) {
       {status === "loading" ? <LoadingState /> : null}
       {status === "error" ? <ErrorState onRetry={onRetry} /> : null}
       {status === "empty" ? (
-        <EmptyState title="Nothing here yet">Add the first one to see it in this list.</EmptyState>
+        <EmptyState title="Nothing here yet">The first one shows in this list.</EmptyState>
       ) : null}
       {status === "ready" ? (
         <>

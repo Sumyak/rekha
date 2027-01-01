@@ -453,10 +453,10 @@ def test_cli_commands_named_in_skills_exist(name):
         assert {("rekha", "check", "preflight"), ("rekha", "render"), ("rekha", "identities")} <= cmds
     for cmd in sorted(cmds):
         words = [w for w in cmd[1:] if w.islower() and w.replace("-", "").isalpha()]
-        r = subprocess.run([str(ROOT / "bin/rekha"), *words, "--help"], capture_output=True, text=True, timeout=120)
+        r = subprocess.run([str(ROOT / "scripts/rekha"), *words, "--help"], capture_output=True, text=True, timeout=120)
         assert r.returncode == 0, (cmd, r.stderr[-300:])
     # `rekha --version` is real too
-    r = subprocess.run([str(ROOT / "bin/rekha"), "--version"], capture_output=True, text=True, timeout=120)
+    r = subprocess.run([str(ROOT / "scripts/rekha"), "--version"], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0
 
 
@@ -471,8 +471,11 @@ def test_skills_name_only_things_the_rendered_repo_has():
         for path in named_paths(text):
             if path.startswith("/rekha:"):  # a slash command, not a path
                 continue
+            if path.startswith('"${CLAUDE_PLUGIN_ROOT}/'):  # the plugin's own, not the repo's
+                assert (ROOT / path.strip('"').split("/", 1)[1]).is_file(), (name, path)
+                continue
             if (
-                path.startswith((".claude/", "skills/", "core/", "bin/")) or path == ".rekha/profile.draft.json"
+                path.startswith((".claude/", "skills/", "core/", "scripts/")) or path == ".rekha/profile.draft.json"
             ):  # the draft is the interview's own, gone after confirm
                 continue
             assert exists(path, patterns), (name, path)

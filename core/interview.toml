@@ -94,7 +94,7 @@ derives = { files = ["docs/data-safety.md"], note = "R083, R084: the page agents
 [[question]]
 id = "B3"
 header = "Never"
-text = "What must never happen? Include any record that, once written, must never change or be deleted. The init skill proposes 3-5 from your answers for you to edit, remove or add to (the `rekha interview` command alone proposes none)."
+text = "What must never happen? Include any record that, once written, must never change or be deleted."
 open = true
 tier = "core"
 depends_on = ["A1", "B2", "E3"]  # E3 first: the commonest never keeps one organisation's data from another
@@ -105,10 +105,10 @@ id = "B4"
 header = "AI"
 text = "Will the product itself call AI models?"
 options = ["Yes", "No"]
-descriptions = ["One module is the only caller of AI providers, and a prompt goes live only after evals.", "No AI module and no eval rules are added."]
+descriptions = ["One part of the app calls AI, and what it is told to do goes live only after it passes its own tests.", "Nothing for AI is added."]
 values = [true, false]
 recommend = "Yes"
-why = "If yes, one module is the only caller of AI providers, and a prompt goes live only after evals."
+why = "If yes, one part of the app calls AI, and what it is told to do goes live only after it passes its own tests."
 tier = "core"
 depends_on = []
 derives = { rules = ["R-AI"], flags = ["has_ai"] }
@@ -150,10 +150,10 @@ id = "E3"
 header = "Orgs"
 text = "Do many organisations share one app, each seeing only its own data?"
 options = ["No", "Yes"]
-descriptions = ["One organisation's data, so no scoping rule is added.", "Every query is scoped to one organisation, enforced, with a leak test."]
+descriptions = ["One organisation uses it. Who may see what inside it is for your \"nevers\" to say.", "Every page and list shows one organisation's data only, and a test tries to get at another's."]
 values = [false, true]
 recommend = "No"
-why = "If yes, every query is scoped to one organisation, enforced, with a leak test."
+why = "If yes, every page and list shows one organisation's data only, and a test tries to get at another's."
 tier = "core"
 only_if = "has_db"
 depends_on = []
@@ -164,10 +164,10 @@ id = "E4"
 header = "Jobs"
 text = "Any work that runs later or on a schedule?"
 options = ["Yes", "No"]
-descriptions = ["The repo gets a job queue and a worker.", "No job queue or worker: everything runs when someone asks for it."]
+descriptions = ["The app gets a part that works in the background.", "Everything runs when someone asks for it."]
 values = [true, false]
 recommend = "Yes"
-why = "If yes, the repo gets a job queue and a worker."
+why = "If yes, the app gets a part that works in the background, like a reminder sent every morning."
 tier = "core"
 depends_on = []
 derives = { flags = ["has_jobs"] }

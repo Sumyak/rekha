@@ -10,6 +10,7 @@ disable-model-invocation: true
 The owner says what changed (`$ARGUMENTS`, or ask). You find the answer it belongs to, show what follows from it, and after a clear yes write it as one pull request.
 
 Rules:
+- `rekha` in this skill, and in what its commands print, is `"${CLAUDE_PLUGIN_ROOT}/scripts/rekha"`: call it by that path, in quotes.
 - Work in the repo Rekha set up, as its own `AGENTS.md` says. Never edit `.rekha/profile.json` or `docs/facts.md` by hand, and never pass `--overwrite-owned` to anything.
 - The command decides what changes. Never leave out a part of what it prints, and never call an answer changed while work is left.
 - Plain words to the owner: what they will see, what is checked from now on, what is no longer checked.
