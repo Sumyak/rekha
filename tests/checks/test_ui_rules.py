@@ -352,6 +352,40 @@ def test_the_map_says_where_the_page_of_one_thing_is_reached_from(orders, old, n
 
 
 @pytest.mark.parametrize(
+    ("screen", "old", "words"),
+    [
+        ("orders", '["/sales", "/orders/late"]', None),
+        ("order", '["/sales/$orderId", "/sales/$orderId/more"]', None),
+        ("orders", '["/owner/home"]', "is a page now"),
+        ("order", '["/orders/$id"]', "is a page now (`/orders/$orderId`)"),
+        ("orders", '["/sign-in"]', "is a page now"),
+        ("orders", '["/sales", "/sales"]', "is in `movedFrom` of `orders` already"),
+        ("orders", '["/sales/$orderId"]', "hasn't the same `$` parts as `/orders`"),
+        ("order", '["/sales"]', "hasn't the same `$` parts as `/orders/$orderId`"),
+        ("order", '["/sales/$saleId"]', "hasn't the same `$` parts"),
+        ("orders", '["sales"]', "isn't an address"),
+        ("orders", '["/sales?late=1"]', "isn't an address"),
+        ("orders", '["/caf%C3%A9"]', "isn't an address"),
+        ("order", '["/$orderId"]', "fits `/sign-in` too"),
+    ],
+)
+def test_an_old_address_leads_to_one_screen_that_can_open_it(orders, screen, old, words):
+    nav = orders / NAV
+    text = nav.read_text()
+    assert text.count(f'    id: "{screen}",\n') == 1
+    nav.write_text(text.replace(f'    id: "{screen}",\n', f'    id: "{screen}",\n    movedFrom: {old},\n'))
+    done = run_checks(orders, "nav-map")
+    if words is None:
+        assert done.returncode == 0, done.stdout + done.stderr
+        said = subprocess.run(
+            [sys.executable, "tools/screens.py", screen], cwd=orders, text=True, capture_output=True
+        ).stdout
+        assert "old addresses that lead here: /sales" in said, said
+    else:
+        assert done.returncode == 1 and words in done.stdout and "Fix:" in done.stdout, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(
     ("helper", "words"),
     [
         (
@@ -1156,6 +1190,7 @@ export function usePlaceOrder() {
   };
 }
 """
+ROW_LINK = '<ul><li><a href="/teas/7">Mint tea</a>, 12 left</li></ul>'
 BROWSER_CASES = [
     # (what, the edits, the spec, its test, words the failure must hold)
     (
@@ -1169,15 +1204,37 @@ BROWSER_CASES = [
         "a screen in the menu fails to get its data",
         {"frontend/src/features/place_order/usePlaceOrder.ts": lambda t: FAILING_DATA},
         "e2e/rules/roles.spec.ts",
-        "staff: the menu",
+        "staff: place-order opens from the menu",
         'main [role="alert"]',
     ),
     (
         "a role gets into another role's screen",
-        {"frontend/src/app/routes/owner.home.tsx": lambda t: re.sub(r"\n\s*beforeLoad:[^\n]*", "", t)},
+        {
+            "frontend/src/app/routes/owner.home.tsx": lambda t: re.sub(
+                r"\n  beforeLoad:.*?(?=\n  component)", "", t, flags=re.S
+            )
+        },
         "e2e/rules/roles.spec.ts",
-        "staff: a screen of another role",
+        "staff: owner-home, a screen of another role",
         "toHaveURL",
+    ),
+    (
+        "a row's link leads to no page",
+        {"frontend/src/app/shell/Home.tsx": lambda t: t.replace("</h1>", "</h1>" + ROW_LINK, 1)},
+        "e2e/rules/links.spec.ts",
+        "owner: the links on owner-home",
+        '"Mint tea" on owner-home leads to /teas/7',
+    ),
+    (
+        "a row's link leads to a page that says nothing of it",
+        {
+            "frontend/src/app/shell/Home.tsx": lambda t: t.replace(
+                "</h1>", "</h1>" + ROW_LINK.replace("/teas/7", "/teas/7/../../place-order"), 1
+            )
+        },
+        "e2e/rules/links.spec.ts",
+        "staff: the links on staff-home",
+        "the wrong page, or the wrong id?",
     ),
     (
         "an image with no alt",
@@ -1198,7 +1255,8 @@ def test_the_browser_specs_fail_on_what_they_guard(rendered):
         make_setup(repo)
         for what, edits, spec, title, words in BROWSER_CASES:
             with edited(repo, edits):
-                done = in_repo(repo, "pnpm", "--dir", "frontend", "exec", "playwright", "test", spec, "--grep", title)
+                playwright = ("pnpm", "--dir", "frontend", "exec", "playwright", "test", "--no-deps")
+                done = in_repo(repo, *playwright, spec, "--grep", title)
             out = done.stdout + done.stderr
             assert done.returncode != 0 and "1 failed" in out, f"{what}: the spec passed\n{out[-3000:]}"
             assert words in out, f"{what}: failed, but not for the stated reason\n{out[-3000:]}"

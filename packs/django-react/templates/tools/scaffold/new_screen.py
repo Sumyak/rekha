@@ -29,7 +29,6 @@ import argparse
 import importlib
 import json
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from glob import escape as glob_escape
@@ -40,6 +39,7 @@ from scaffold_common import ROOT, ScaffoldError, check_free, check_name, fail, f
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 sys.path.append(str(Path(__file__).resolve().parents[1] / "checks"))
+import routes  # noqa: E402
 import screens  # noqa: E402
 
 uilib = importlib.import_module("uilib")  # tools/checks/: how the checks read the routes
@@ -384,24 +384,11 @@ def name_the_index(root: Path, stem: str) -> list[str]:
 
 
 def regenerate_route_tree(root: Path) -> str | None:
-    """Let the router's plugin rewrite routeTree.gen.ts (a build does it); a message if it couldn't."""
-    if not (root / "frontend" / "node_modules").is_dir():
-        return (
-            "The frontend isn't installed yet, so the route tree wasn't rewritten. "
-            "Fix: run `make setup`, then `pnpm --dir frontend build`."
-        )
-    done = subprocess.run(
-        ["pnpm", "--dir", "frontend", "exec", "vite", "build", "--logLevel", "error"],
-        cwd=root,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        return (
-            "The route tree wasn't rewritten: `pnpm --dir frontend build` failed:\n"
-            + (done.stderr + done.stdout).strip()[:1500]  # what is wrong comes first, then the builder's own trail
-        )
+    """Let the router's plugin rewrite routeTree.gen.ts; a message if it couldn't."""
+    try:
+        routes.write(root)
+    except routes.RoutesError as e:
+        return str(e)
     return None
 
 

@@ -29,6 +29,9 @@ INSTALLED_APPS = [
     "procrastinate.contrib.django",
 {% endif %}
     "modules.core.files",  # a part of core with a table of its own
+{% if 'health-children' in (answers.B2 | default([])) %}
+    "modules.core.seen",  # another: who looked at which sensitive record
+{% endif %}
     # modules:begin (the product's modules and the pack's own, top to bottom as in architecture/layers.toml)
 {% for name in modules.layers | sum(start=[]) %}
     "modules.{{ name }}",
@@ -49,6 +52,9 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+{% if 'health-children' in (answers.B2 | default([])) %}
+    "modules.core.seen.sensitive.SeenMiddleware",  # stays last: it writes down who read which sensitive record
+{% endif %}
 ]
 
 ROOT_URLCONF = "config.urls"

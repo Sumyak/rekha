@@ -375,13 +375,13 @@ def test_a_renamed_page_is_named_anew_where_its_search_is_read(copy, rendered):
     )
 
 
-def test_a_failed_build_shows_what_is_wrong_first(tmp_path, monkeypatch):
+def test_a_route_tree_that_was_not_written_shows_what_is_wrong_first(tmp_path, monkeypatch):
     tool_ = load_tool("tools/scaffold/new_screen.py")
     (tmp_path / "frontend/node_modules").mkdir(parents=True)
     failed = subprocess.CompletedProcess(
         [], 1, stdout="", stderr="Unexpected token in links.ts\n" + "at somewhere\n" * 500
     )
-    monkeypatch.setattr(tool_.subprocess, "run", lambda *a, **k: failed)
+    monkeypatch.setattr(tool_.routes.subprocess, "run", lambda *a, **k: failed)
     said = tool_.regenerate_route_tree(tmp_path)
     assert "Unexpected token in links.ts" in said and len(said) < 2000
 

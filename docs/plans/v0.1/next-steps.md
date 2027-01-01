@@ -24,7 +24,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 1 | Cloud support | Done (R108) |
 | 2 | `/rekha:init` from the cloud | Built; three things to try on a real repo (below) |
 | 3 | Back end | Done (R112) |
-| 4 | Front end | The small shop is done (R110, R111, R113); next, the same on a large app |
+| 4 | Front end | Done: the small shop (R110, R111, R113), then two large apps (R118, R119, `docs/research/large-app-screens.md`) |
 | 5 | `rekha change` | |
 | 6 | Weekly cleanup | |
 | 7 | Growth trials: 10, 50, 100 features | |
@@ -66,14 +66,9 @@ The plan had the jobs run without Rekha as well. That was left out: earlier tria
 
 **Done on the small shop.** The first trial ([its outcome](../../../evals/probes/screens/README.md), R110) found three faults, now fixed, and an open screen keeps itself up to date (R111). The second ([its outcome](../../../evals/probes/frontend/README.md), R113) took three jobs that fail in real use: an order found among 50,000, an order taken while the wifi drops, money given back by two owners at once. Opus 5.6 got all three right, so the work went into what stood in its way: the screen map had no place for the page of one thing. It has one now, and the checks name what a change leaves behind: a page nobody can get to, a file no page uses, a link that goes nowhere, a list that hides the page under it.
 
-**Left: a large app.** The owner's own case is one that grew: "when the app became bigger. The changes were not correctly followed". No trial has reproduced it yet. What it has to look at:
+**Done on two large apps** ([the outcome](../../research/large-app-screens.md), R118, R119). Pages merged, renamed and removed, a change shown everywhere, and three such changes joined: Opus 5.6 left no dead link, no leftover page and no place out, with Rekha or without. The owner's own trouble was another one: links and Back that were alive and led to the wrong place. A browser test holds that now. R-LINKS, R-TOKENS and R-STATES keep warning only.
 
-- **Pages that belong together.** The first user's worst experience: a change fixed one page and missed the ones linked to it. The screen map (`make screens`) and the `nav-map` check exist for this; the first trial had a job for it, on two screens.
-- **The screen rules that only warn** since R106 (R-LINKS, R-TOKENS, R-STATES): each goes back to failing only if the trial shows an agent ignoring the warning.
-
-**Jobs still open:** a page replaced by a new one, with nothing of the old left; a page renamed that other pages and saved links point to; a form that keeps what was typed after an error; a list that is empty, loading, failed and very long; the same screen on a phone; a role that may see the page and not its button.
-
-**Done when** those jobs pass their hidden browser tests in the rendered repo, twice.
+**For a later trial, when something points to it:** a form that keeps what was typed after an error; a list that is empty, loading, failed and very long; the same screen on a phone; a role that may see the page and not its button.
 
 ## 5. `rekha change`: an answer changed after setup
 
@@ -104,7 +99,7 @@ The plan had the jobs run without Rekha as well. That was left out: earlier tria
 **Build, in two parts**
 
 1. **`make cleanup`, no AI:** one list, each item with where and what to do.
-   - rows in `docs/cleanup.md` past their date (and a check of the page's shape, which nothing checks today);
+   - rows in `docs/cleanup.md` past their date and helpers written twice (`make health` lists both since R117);
    - code nothing uses, and packages nothing imports, back end and front end. Candidates: vulture and deptry for Python, knip for TypeScript. Tried first on the two sample repos: a tool that reports the scaffolds, migrations, settings or test fixtures as dead gets a list of what to leave out, or isn't taken;
    - TODOs whose date has passed or whose task is closed (R-TODO already asks each to have one);
    - branches and preview databases left behind on this computer: listed, never removed.

@@ -313,3 +313,19 @@ def test_later_tests_pass_without_organisations(jobs_without_organisations):
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
     finally:
         compose_down(repo)
+
+
+def test_who_looked_at_a_record_is_kept_only_where_there_is_health_data(rendered, tmp_path):
+    """R116: the module, its middleware (last, so it sees everything the request read), names and command."""
+    from tests.pack.conftest import render_variant, sample_folder_name
+
+    folder = sample_folder_name("health")
+    health = render_variant(tmp_path, folder, lambda data: data["answers"].update(B2=["health-children"]))
+    for repo, wanted in ((health, True), (rendered("full-high"), False)):
+        settings = (repo / "backend/config/settings/base.py").read_text()
+        middleware = settings.split("MIDDLEWARE = [")[1].split("]")[0].strip().splitlines()
+        assert ("SeenMiddleware" in middleware[-1]) is wanted
+        assert ('"modules.core.seen"' in settings) is wanted
+        assert (repo / "backend/modules/core/seen/sensitive.py").is_file() is wanted
+        assert ("SensitiveModel" in (repo / "backend/modules/core/api.py").read_text()) is wanted
+        assert ("\nseen:" in (repo / "Makefile").read_text()) is wanted

@@ -189,6 +189,14 @@ A new release wipes a server's own disk, and an app looks fine while its worker 
 - **Two addresses for an uptime checker.** `/api/health` fails when the app can't reach its database. `/api/health/jobs` *(if E4)* fails when no worker has been seen for 2 minutes, or a job waits more than 15 minutes past its time. Anyone may ask, so they answer with a word. Which checker, and whom it writes to, is the owner's (`docs/deploy.md`).
 - **A queue that stays small** *(if E4)*. Each night the worker deletes finished jobs older than 10 days and failed ones older than 90. A later action's own row stays. Unused files, expired sessions and old AI answers go the same night; without background jobs, unused files go with the day's first upload.
 
+## Who looked at a sensitive record
+
+*(if B2 has health or children's data; R116.)* A table about a person is a `SensitiveModel`, and the app writes down by itself who was shown which of its rows, when and through which route, before the answer leaves. If it can't be written, nothing is shown. The lines hold ids only, and the database refuses to change or delete one. `make seen` reads them.
+
+- **No feature has to remember it.** It is written where Django makes a row, so a row reached through another table, a prefetch or a streamed answer is noted too. A query that gives back loose columns, which can't be tied to a record, is refused; so are the least and the greatest of a column, which are somebody's own. Counts, sums and ids pass. For numbers about a group there is `unnamed("why")`, which leaves one line with the reason.
+- **A forgotten table is found.** Django's own checks and `make verify` stop a table that links to a sensitive one, is one user's own, or has a column such as a date of birth, and isn't marked. It may say `not_sensitive = "why"`.
+- **Not seen:** jobs, commands and the database's own console; a thread a request starts; rows cached for the next request; database views, a `RawSQL()` part and raw SQL with the table's name in quotes; a streamed answer from an `async` generator. A line says what the app read for somebody, not what they looked at on the screen.
+
 ## The screen map (fixes the pilot's UI breakage)
 
 The pilot's 60 link, tab and stale-label fixes came from having no single source of truth.
@@ -200,6 +208,7 @@ The pilot's 60 link, tab and stale-label fixes came from having no single source
 - **One canonical page per entity,** reached only through `links.ts`.
 - **Every page can be reached** (R113). The check walks the app as a person would: from the shell, the public pages and the screens in a menu, through the links that the files of each page really use, to the next. A page it never gets to fails, and the message says where its only link sits: in a component no page shows, on the page itself, or on a page nobody reaches either. A page that opens from outside, such as from an email, says so: `openedFrom: "the order email"`.
 - **Nothing is left over** (R113). A file of `src/features` or `src/shared` that no page uses, a link helper that goes to no page or that nothing uses, and a route file that isn't in the map each fail. So does a list whose route file hides the pages under it, `orders.tsx` beside `orders.$orderId.tsx`: the scaffold writes `orders.index.tsx`.
+- **An old address still opens** (R118). A screen that moved, or that took another's place, names the addresses people may have saved: `movedFrom: ["/stock/$productId"]`. They lead on with their numbers, search and hash as they were, also for somebody who signs in first. The check fails when an old address is a page now, is named twice, or hasn't the same `$` parts as the new one.
 - **`make screens <name>`** lists every screen and link that points to a screen, and the pages under it, for the impact list in the task flow.
 - **The server enforces the same role map.** Hiding a menu item isn't protection.
 - **A saved address opens its own screen.** Somebody who is signed out signs in first and then lands there, or on their own home if the screen isn't one of theirs.

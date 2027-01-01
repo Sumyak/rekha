@@ -44,6 +44,7 @@ class Screen(TypedDict):
     canonicalFor: str | None
     under: str | None
     openedFrom: str | None
+    movedFrom: list[str]
     tabs: list[Tab]
 
 
@@ -133,6 +134,7 @@ def parse_screens(text: str, roles: list[str]) -> list[Screen]:
                 canonicalFor=_strings(obj["canonicalFor"])[0] if "canonicalFor" in obj else None,
                 under=_strings(obj["under"])[0] if "under" in obj else None,
                 openedFrom=_strings(obj["openedFrom"])[0] if "openedFrom" in obj else None,
+                movedFrom=_strings(obj.get("movedFrom", "[]")),
                 tabs=[Tab(id=_strings(t["id"])[0], to=_strings(t["to"])[0]) for t in tabs],
             )
         )
@@ -277,6 +279,8 @@ def describe(name: str, root: Path = ROOT) -> str:
             out.append(f"  {kind}, reached from {s['under']} (its breadcrumb leads back there)")
         if s["openedFrom"]:
             out.append(f"  opened from outside the app's pages: {s['openedFrom']}")
+        if s["movedFrom"]:
+            out.append(f"  old addresses that lead here: {', '.join(s['movedFrom'])}")
         if s["homeFor"]:
             out.append(f"  home screen for: {', '.join(map(str, s['homeFor']))}")
         helper = helper_name(str(s["canonicalFor"] or s["id"]))

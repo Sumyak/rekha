@@ -11,8 +11,8 @@ A booking page for one shop: customers pick a time to collect an order.
 ## Commands
 
 - `make setup` once, then `make dev` runs the app and prints a demo login for each role.
-- `make verify` checks everything a change needs, `make verify-fast` the quick part, `make e2e` the browser tests, `make fix` the formatting.
-- `make new-module`, `make new-feature`, `make new-screen`, `make new-migration`, `make new-adapter` and `make new-workflow` write the shape the checks expect; run one without arguments for an example. After an API change, `make api` rebuilds the client.
+- `make verify` checks everything a change needs, `make verify-fast` the quick part, `make fix` the formatting. `make verify` opens no browser: after you change a screen, run its browser tests too, `make e2e ONLY=frontend/e2e/<name>.spec.ts`, and all of them (`make e2e`) after you move or remove a page or change what many pages share.
+- `make new-module`, `make new-feature`, `make new-screen`, `make new-migration`, `make new-adapter` and `make new-workflow` write the shape the checks expect; run one without arguments for an example. After an API change, a change to `nav.ts` or the route files, or a merge, `make api` rebuilds what is generated.
 
 ## How to work
 

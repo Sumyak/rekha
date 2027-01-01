@@ -81,6 +81,23 @@ describe("screens", () => {
     });
   }
 
+  it("opens the page that took an old address's place, with the search it had", async () => {
+    const [role] = roles;
+    const home = homeScreenFor(role);
+    if (!home) throw new Error("the role has no home");
+    const before = home.movedFrom;
+    home.movedFrom = ["/old-start"];
+    try {
+      signedInAs(role);
+      const router = renderAt("/old-start?saved=yes");
+      expect(await heading()).toHaveTextContent(home.label);
+      expect(router.state.location.href).toBe(`${home.to}?saved=yes`);
+    } finally {
+      if (before) home.movedFrom = before;
+      else delete home.movedFrom;
+    }
+  });
+
   it("answers an unknown path with a plain 'doesn't exist' page", async () => {
     signedInAs(roles[0]);
     renderAt("/no-such-page");
@@ -182,6 +199,32 @@ describe("signing in", () => {
       });
     }
   }
+
+  it("lands on the page that took the place of the old address they asked for", async () => {
+    const [role] = roles;
+    const home = homeScreenFor(role);
+    if (!home) throw new Error("the role has no home");
+    const before = home.movedFrom;
+    home.movedFrom = ["/old-start"];
+    try {
+      server.use(
+        http.post("*/_allauth/browser/v1/auth/login", () => {
+          signedInAs(role);
+          return HttpResponse.json({ status: 200 });
+        }),
+      );
+      document.cookie = "csrftoken=t; path=/";
+      const router = renderAt("/old-start?saved=yes");
+      await userEvent.type(await screen.findByLabelText("Email"), `${role}@example.test`);
+      await userEvent.type(screen.getByLabelText("Password"), "pw");
+      await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+      expect(await screen.findByRole("heading", { level: 1, name: home.label })).toBeVisible();
+      expect(router.state.location.href).toBe(`${home.to}?saved=yes`);
+    } finally {
+      if (before) home.movedFrom = before;
+      else delete home.movedFrom;
+    }
+  });
 
   it("says so in words when the email and password don't match", async () => {
     document.cookie = "csrftoken=t; path=/";

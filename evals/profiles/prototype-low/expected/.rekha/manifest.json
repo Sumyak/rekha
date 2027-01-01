@@ -38,7 +38,7 @@
     ".claude/skills/add-screen/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "043c4e870f22da63528090d54379a910a931856abe659dd4977236cc2e4f1b0b"
+      "sha256": "b47f11124fba52044aa476b42acfaacda75a297915a60b6eac07ec45ac9246e4"
     },
     ".claude/skills/add-workflow/SKILL.md": {
       "kind": "seeded",
@@ -592,12 +592,12 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7c843d87de05e13f69a581e396bc1ba9686b19267a7ef3b87ef5d275ba627ad7"
+      "sha256": "3e0859b601a55779d09ffcecaddf093386b9e863815a6e27a4256412965e537f"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1e0506638814984268a206321063d72191828cedb4a68c83f6b1db967437f25f"
+      "sha256": "7207f14c1a6bb31081c28b38b1aceb742ac8aa85b0e2d490a746f6149e44f4c1"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -607,7 +607,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "b2deb6a2715e75b825747172cca645e80eb4f5a94bdf59bd8ed0269388f8d6fb"
+      "sha256": "7808d2545d97166ad557bdd803efd48a1862c80d03cbf58135504ce5df397d08"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -912,7 +912,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "f4edfa0d416466af97d796b319e540e3aab41af5b9bbbb013e0d17a519c9a1bf"
+      "sha256": "3985c12fa8fa2e75d6a2c98352012c657f3e4556db66ca19667c4d44b4969a4c"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",
@@ -1217,7 +1217,7 @@
     "backend/tests/rules/test_registry.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "703ddf784b5d188f20c72ff6f0b5bfe739ec8b0f43280676a4610fe2250c7a6e"
+      "sha256": "13979c729264931dd6ba2e27a802e9ced5ead497041913bb3124256b0e8d8d1c"
     },
     "backend/tests/test_seed.py": {
       "kind": "seeded",
@@ -1232,7 +1232,7 @@
     "docs/cleanup.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "148f5ca0fc2f5d652cfa14ec497fdb81ca4a198abbc06851e01c1e4cae96cb33"
+      "sha256": "ca437fdef070bc0840a3d98c7107d8cfdb5f4099b5313bb977419381e6a03844"
     },
     "docs/decisions/0001-initial-setup.md": {
       "kind": "seeded",
@@ -1297,7 +1297,7 @@
     "docs/rules.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "b47d15752998648e77a41c88434515ff2e30d73f326c95feae5ca36a58240fcc"
+      "sha256": "08813db1e874e7ef6bf83ca7b32ddabc0012fbfc49b0f8685c86b6e1d487bddf"
     },
     "docs/spec/bookings.md": {
       "kind": "seeded",
@@ -1327,7 +1327,7 @@
     "frontend/e2e/fixtures.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "0d108482213b22a009f11ab93026ab122b096fc0fbd4ab8b36699ae3715e6b34"
+      "sha256": "f751770927c73cb0d7f976479a1e5f07d93745a79c6db088d9401695f719edb8"
     },
     "frontend/e2e/global-setup.ts": {
       "kind": "seeded",
@@ -1347,17 +1347,22 @@
     "frontend/e2e/rules/a11y.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "76ccf020c9276604813608de529a76d44d32d76fd01e9da5742900f17f999c61"
+      "sha256": "63d5f79aae2cd0c0f20ea637b37a8ada86f869b3c7fc6356021121cf24d023e6"
     },
     "frontend/e2e/rules/keyboard.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "67c8a458ee67d87c3338dd0c8bcda771f238792966e02ced4d98c0ebfd35def9"
+      "sha256": "e99d66bc165aa7662cea4078ab47fa35be209cc114a909c7e61196d975c729c0"
+    },
+    "frontend/e2e/rules/links.spec.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d6d48d53c2b7118476e3e2c617183255aee9d929cc1a4577df2abed32bcfa269"
     },
     "frontend/e2e/rules/roles.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "a9be446460ca89ddb82a1059d9c8ca2a546cb4473ee92fa21f2133be724dd7fb"
+      "sha256": "346e37ee94105498bb72d87e53180097b62dec23d318e9c6a7ac0e89fdca36cd"
     },
     "frontend/e2e/screenshot.ts": {
       "kind": "seeded",
@@ -1387,7 +1392,7 @@
     "frontend/playwright.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "761384029c09aa94b848ca56471f30461f9c6013e9255dffaec028b07f793ebc"
+      "sha256": "6050646ceaf0eec15cef2e6496891809d0a9c7014b6223bff72fd5f5886d8511"
     },
     "frontend/src/app/context.ts": {
       "kind": "seeded",
@@ -1397,12 +1402,12 @@
     "frontend/src/app/nav.test.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "9108ee86ab3f727cd859af38ab589568ace3d2c8b898a55c4ea5147bd31b43b2"
+      "sha256": "089674bd1bff62953993f9c59e5ed1138da2a28f3bfbebaaca67ea2b5a2a7684"
     },
     "frontend/src/app/nav.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "2a49bae77aab105653f0c7a3c6a056f42e294b6b86794e994a58a26e43ced96c"
+      "sha256": "f885bbd074fc5d0db0b5793d061e13e93e0eb2f1173fdff4f774c5858764ce4b"
     },
     "frontend/src/app/queryClient.test.tsx": {
       "kind": "seeded",
@@ -1427,12 +1432,12 @@
     "frontend/src/app/routes.test.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ae017cac6993910d5cfcd18b8182a30d60e36c7f8aa5e8b5bdbf2f979794d43d"
+      "sha256": "7ef4a78321c05e7d3744739733a4649b81f176a28d1c5733a2ec8f559f5f997a"
     },
     "frontend/src/app/routes/__root.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "74a373a90d7666d5b94d50a31b76676a708f46865ce9ec4ce90c8799084fcc73"
+      "sha256": "2a8ab0357cfbd5658ca93939e1d94b165a27ee336770f5e2dde705b9c629f52e"
     },
     "frontend/src/app/routes/book-slot.tsx": {
       "kind": "seeded",
@@ -1672,7 +1677,7 @@
     "frontend/vite.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "e2c8d7a5e4acd1c94c979b0dcddb529559e48ff09f181ffa814b33ea9828af52"
+      "sha256": "3a32c60e2dad9f029380b10ce98e8ceecc8f598e2c63109f3b5d80c57f4be12b"
     },
     "frontend/vitest.config.ts": {
       "kind": "seeded",
@@ -1752,7 +1757,7 @@
     "tools/checks/generated_path.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "9e75715d39ef27582fc0554f3eebe0c5fd827ef60ac4ce978af444b736d5f581"
+      "sha256": "f447d35522de9e9b37e1f758e8261cf892bab53141ceff6a20b444fdc090e6c1"
     },
     "tools/checks/immutable_path.toml": {
       "kind": "owned",

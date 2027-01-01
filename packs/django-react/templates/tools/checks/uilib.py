@@ -204,6 +204,7 @@ class Screen:
     states: list[str] | None = None
     under: str | None = None  # for a page no menu shows: the id of the screen it is reached from
     opened_from: str | None = None  # where it opens from when no page links to it: "the order email"
+    moved_from: list[str] = field(default_factory=list)  # old addresses that lead here
     line: int = 1
 
     @property
@@ -265,6 +266,7 @@ def read_map(root: Path) -> ScreenMap:
                 states=_list_of_text(entry["states"], f"{where} `states`") if "states" in entry else None,
                 under=entry.get("under"),
                 opened_from=entry.get("openedFrom"),
+                moved_from=_list_of_text(entry.get("movedFrom", []), f"{where} `movedFrom`"),
                 line=line,
             )
         )

@@ -201,13 +201,69 @@ def test_only_the_tests_that_are_named_run(tmp_path):
     assert whole.returncode == 1 and "2 failed" in whole.stdout and "1 deselected" in whole.stdout  # not the slow one
 
 
+E2E_STEP = """
+[[step]]
+id = "unit-ts"
+run = ["pnpm", "exec", "vitest", "run"]
+levels = ["fast"]
+paths = ["frontend/**"]
+cwd = "frontend"
+
+[[step]]
+id = "e2e"
+run = ["pnpm", "exec", "playwright", "test"]
+levels = ["full"]
+paths = ["frontend/**"]
+cwd = "frontend"
+alone = true
+"""
+
+
+def test_a_browser_test_that_is_named_runs_in_the_browser_and_alone(tmp_path):
+    """Two trial agents asked for one browser test. vitest found none, and Playwright, which reads a name as a pattern
+    for the whole path, ran all 148, since `shop` was in the folder's name too."""
+    root = repo_with_tests(tmp_path / "shop")
+    with (root / "tools/verify_steps.toml").open("a") as steps:
+        steps.write(E2E_STEP)
+    for name in ("shop.spec.ts", "orders.spec.ts", "rules/roles.spec.ts"):
+        (root / "frontend/e2e" / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / "frontend/e2e" / name).write_text("")
+    (root / "frontend/src").mkdir()
+    (root / "frontend/src/shop.test.ts").write_text("")
+    fakes = tmp_path / "bin"
+    fakes.mkdir()
+    (fakes / "pnpm").write_text(
+        f"#!{sys.executable}\nimport json, sys\nopen({str(tmp_path / 'argv')!r}, 'a').write(json.dumps(sys.argv[1:]))\n"
+    )
+    (fakes / "pnpm").chmod(0o755)
+
+    def asked(*names: str) -> list[str]:
+        (tmp_path / "argv").unlink(missing_ok=True)
+        env = {**os.environ, "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}"}
+        argv = [sys.executable, "tools/verify.py", "--tests", *names]
+        done = subprocess.run(argv, cwd=root, env=env, text=True, capture_output=True, timeout=120)
+        assert done.returncode == 0, done.stdout + done.stderr
+        found: list[str] = json.loads((tmp_path / "argv").read_text())
+        return found
+
+    command, only_these = ["exec", "playwright", "test", "--no-deps"], asked("frontend/e2e/shop.spec.ts")
+    assert only_these[:4] == command and len(only_these) == 5
+    files = [p.as_posix() for p in (root.resolve() / "frontend/e2e").rglob("*.spec.ts")]
+    assert [f.rsplit("/", 1)[1] for f in files if re.search(only_these[4], f)] == ["shop.spec.ts"]
+    two = asked("frontend/e2e/orders.spec.ts:40", "frontend/e2e/rules/")[4:]
+    assert two[0].endswith("$:40") and re.search(two[0][:-3], f"{root.resolve()}/frontend/e2e/orders.spec.ts")
+    assert [f.rsplit("/", 1)[1] for f in files if re.search(two[1], f)] == ["roles.spec.ts"]
+    assert asked("frontend/src/shop.test.ts") == ["exec", "vitest", "run", "src/shop.test.ts"]
+
+
 def test_only_the_tests_that_are_named_needs_tests_that_exist(tmp_path):
     root = repo_with_tests(tmp_path / "shop")
     (root / "docs").mkdir(exist_ok=True)
     for paths, words in (
         ([f"{TESTS}::test_nothing_of_that_name"], ""),
         (["backend/modules/nope"], "there is no backend/modules/nope. Fix:"),
-        (["docs"], "docs holds no unit tests. Fix:"),
+        (["frontend/e2e/nope.spec.ts:4"], "there is no frontend/e2e/nope.spec.ts:4. Fix:"),
+        (["docs"], "docs holds no tests. Fix:"),
         ([TESTS, "--fast"], "Fix: drop the other options"),
     ):
         done = only(root, *paths)
