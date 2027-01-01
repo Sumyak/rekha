@@ -116,7 +116,7 @@ def without(root: Path, capability: str) -> None:
 
 
 def test_a_check_a_rule_needs_cannot_be_taken_off_the_stacks_list(ready):
-    assert not Repo(ready).can_check("log-shape")
+    assert not Repo(ready).can_check("no-such-check")
     without(ready, "immutable-record")
     assert Repo(ready).can_check("immutable-record")
 

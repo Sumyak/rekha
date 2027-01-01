@@ -56,6 +56,7 @@ lib: Any = importlib.import_module("checklib")
 RECORDED = (
     ".rekha/tools.pyz",  # the checks themselves
     "tools/checks/",  # and their data
+    "tools/stack.toml",  # where they look
     f"{lib.stack.RULE_TESTS}/",
     *lib.stack.STACK["guards"],
 )

@@ -632,7 +632,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "a75166aa5e2d0ce7c16c162639d2a3ac6f2d255a5a19db0065184529c6845b07"
+      "sha256": "e20810f165f2be275d6fda62adc8f288d63a614331f94ff5583ae42cac14e5d3"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1647,7 +1647,7 @@
     "backend/tests/rules/test_registry.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "a2097257a4669e0332ffde68c31c23109d077f2176c97622edcff79a428c7939"
+      "sha256": "318008775010a92d6bf4102c3f17b9bc107038dbf2719f3217af9cad00d33f4c"
     },
     "backend/tests/rules/test_tenant_leak.py": {
       "kind": "owned",

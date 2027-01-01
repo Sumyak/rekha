@@ -104,3 +104,7 @@ def test_it_runs_from_nothing_to_the_top_health_level(toy):
     logic = toy / "src/greetings/logic.js"
     logic.write_text(logic.read_text("utf-8") + 'export const page = () => fetch("/x");\n', encoding="utf-8")
     assert "R-NEVER-1 broken in src/greetings/logic.js" in make("verify", code=1)
+    git("checkout", ".")
+    settings = toy / "tools/stack.toml"  # an edit that would take a check off the stack's list
+    settings.write_text(settings.read_text("utf-8").replace('"banned-api", ', ""), encoding="utf-8")
+    assert "tools/stack.toml" in make("verify", code=1)
