@@ -74,7 +74,7 @@ Merge it only once every check passed. Read the release notes below first{% if "
       "matchManagers": ["npm"],
       "matchFileNames": ["pnpm-workspace.yaml"],
       "enabled": false
-    },
+    }{% if "postgres" in images %},
     {
       "matchManagers": ["docker-compose"],
       "matchPackageNames": ["postgres"],
@@ -82,5 +82,6 @@ Merge it only once every check passed. Read the release notes below first{% if "
       "additionalBranchPrefix": "postgres-",
       "automerge": {{ unattended }}
     }
+{% endif %}
   ]
 }

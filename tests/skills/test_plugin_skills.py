@@ -480,7 +480,7 @@ def test_skills_name_only_things_the_rendered_repo_has():
 def test_init_gives_the_module_map_in_the_order_the_repo_reads_it():
     """The skill and the playback said "lowest layer first", and the repo reads the same list top to bottom, so an
     agent that did as told turned the product's architecture upside down."""
-    template = (ROOT / "packs/django-react/templates/architecture/layers.toml.j2").read_text()
+    template = (ROOT / "core/templates/architecture/layers.toml.j2").read_text()
     assert "# The layer map, top to bottom" in template and "modules.layers +" in template  # copied in the order given
     s = step(3)
     assert "lowest layer first" not in INIT

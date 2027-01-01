@@ -527,7 +527,7 @@ def test_an_event_the_flow_start_sends_and_the_module_hears_confirms_it(grown):
 
 # --- the 08-T4 review ------------------------------------------------------------------------------------------------
 
-# The lines `docs/spec/<module>.md` gets from the render (packs/django-react/templates/docs/spec/module.md.j2 on the
+# The lines `docs/spec/<module>.md` gets from the render (core/templates/docs/spec/module.md.j2 on the
 # try-fixes branch, R067 and R070), word for word.
 RENDERED_START = (
     "- Starts the first flow: a shop places an order and pays for it. Its first feature is `place_order` "

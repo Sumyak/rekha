@@ -89,7 +89,7 @@ def test_the_owners_documents_promise_no_weekly_cleanup():
     ):
         text = (ROOT / path).read_text(encoding="utf-8")
         assert "nightly" not in text and "weekly" not in text, path
-    ledger = (ROOT / "packs/django-react/templates/docs/cleanup.md.j2").read_text(encoding="utf-8")
+    ledger = (ROOT / "core/templates/docs/cleanup.md.j2").read_text(encoding="utf-8")
     assert "nightly" not in ledger and "To get that every week, the owner makes a scheduled task" in ledger
 
 

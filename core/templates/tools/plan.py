@@ -219,7 +219,7 @@ def test_exists(root: Path, node_id: str) -> bool:
             said = QUOTED.findall((root / path).read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             return False
-        return any(rest.endswith(text) for _, text in said if text)
+        return any(rest == text or rest.endswith(f" > {text}") for _, text in said)
     try:
         tree = ast.parse((root / path).read_text(encoding="utf-8"))
     except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
