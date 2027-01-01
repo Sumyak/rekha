@@ -51,7 +51,7 @@ Run `make new-workflow MODULE=<module> NAME=<name> KIND=<kind> STEPS=<module.fun
 ### 7. Build
 - The service calls the workflow. The workflow calls each lower module's `<module>/api.py`, never its internals.
 - A step that changes something outside takes an idempotency key (`idempotency_key`) and is safe to run twice.
-- `@later(..., gave_up=<function>)` is told when no more tries come: after the last try, `Permanent`, an unclear outcome or a dead worker. It writes what the customer or staff see then, so never count tries or hours yourself. Test it with a handler that fails and `tries=1`.
+- `@later(..., gave_up=<function>)` is told when no more tries come: after the last try, `Permanent`, an unclear outcome or a dead worker. It writes what the customer or staff see then, so never count tries or hours yourself. Test it on the action itself: `monkeypatch` the step it calls so that it fails, then `run_job("later:<name>")` once for each try, with the clock two hours on each time (`time_machine`). A person's retry in a test: `call_command("later_actions", retry=<its id>)`, then `run_job` again.
 - No later action records another: chains are not built in v0.
 - Business decisions stay in `<feature>/logic.py` as pure functions.
 

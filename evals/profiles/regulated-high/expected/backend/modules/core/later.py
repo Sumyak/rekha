@@ -26,9 +26,9 @@ again for a waiting action that has none.
   failed, `Permanent`, an unclear outcome, or a claim that ran out with no tries left. It is called once each
   time that happens, as `refund_stuck(key=..., error=<last_error>, **payload)`, for local writes only (what a
   customer or staff see then). Its writes commit together with the action's mark; if it fails, they are
-  rolled back, the mark stays and the error is logged. A person may still retry the action, so its handler
-  must be able to finish what `gave_up` marked. Not called for `no_handler` (this worker has neither), nor by
-  `make later DONE=<id>`.
+  rolled back, the mark stays and the error is logged. A person may still retry the action (not after
+  `Permanent`), so its handler must be able to finish what `gave_up` marked. Not called by a worker that
+  has no handler for the action (it has no `gave_up` either), nor by `make later DONE=<id>`.
 - The `key` a handler is given is the action's whole address, `<name>:<key>`
   (`orders.cancel_order.refund:order:12`), so two actions never reach a provider under one idempotency
   key. With organisations (E3) the organisation it was recorded in goes in front: `org7:<name>:<key>`, or
@@ -143,6 +143,11 @@ class Later:
                 f"{self.name}.record() doesn't fit its handler: {error}. The worker would fail every try, "
                 "after the change has committed. Fix: record exactly the arguments the handler takes after `key`."
             ) from None
+        if self.gave_up is not None and "error" in payload:
+            raise ValueError(
+                f"{self.name} has an argument called `error`, and its gave_up is given the action's last error under "
+                "that name. Fix: give the handler's argument another name."
+            )
         try:
             if self.gave_up is not None:
                 inspect.signature(self.gave_up).bind(key=key, error="", **payload)
@@ -202,10 +207,11 @@ def later(
             f"@later({name!r}, idempotent=False) is for a provider that takes no idempotency key. "
             "Fix: add outside=True if the handler calls an outside service; a local handler leaves it out."
         )
-    if gave_up is not None and (inspect.iscoroutinefunction(gave_up) or not _takes(gave_up, "key", "error")):
+    if gave_up is not None and (_does_nothing(gave_up) or not _takes(gave_up, "key", "error")):
+        called = getattr(gave_up, "__name__", "gave_up")
         raise ValueError(
             f"@later({name!r}) needs a plain `gave_up` function that takes `key` and `error`. "
-            f"Fix: def {gave_up.__name__}(*, key: str, error: str, ...) -> None, with the handler's other arguments."
+            f"Fix: def {called}(*, key: str, error: str, ...) -> None, with the handler's other arguments."
         )
 
     def declare(fn: Callable[..., None]) -> Later:
@@ -235,6 +241,14 @@ def later(
         return action
 
     return declare
+
+
+def _does_nothing(fn: Any) -> bool:
+    """Whether calling it, and not waiting, does nothing: an `async def`, a generator, another later action (which
+    would be called, not recorded), or no function at all."""
+    body = fn if inspect.isroutine(fn) else vars(type(fn)).get("__call__")
+    waits = (inspect.iscoroutinefunction, inspect.isgeneratorfunction, inspect.isasyncgenfunction)
+    return not callable(fn) or isinstance(fn, Later) or any(test(body) for test in waits)
 
 
 def _takes(fn: Callable[..., None], *names: str) -> bool:

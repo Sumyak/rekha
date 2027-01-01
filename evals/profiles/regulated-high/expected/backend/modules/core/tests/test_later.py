@@ -7,6 +7,7 @@ the row locks and claims are the real ones; a worker that dies loses its connect
 
 from __future__ import annotations
 
+import functools
 import importlib
 import json
 import subprocess
@@ -788,6 +789,28 @@ def test_a_gave_up_the_runner_cannot_call_is_refused_before_the_worker_needs_it(
     refund = declare("orders.cancel_order.refund", nothing, gave_up=other_ids)
     with pytest.raises(ValueError, match="gave_up.*Fix: "), transaction.atomic():
         refund.record(key="order:1", order_id=1)
+
+
+def test_a_gave_up_that_would_be_taken_and_do_nothing_is_refused():
+    """Each of these was accepted once, and the feature never heard."""
+
+    def takes_all(**given: Any) -> None: ...
+
+    def waits(**given: Any) -> Any:
+        yield
+
+    class Waits:
+        async def __call__(self, **given: Any) -> None: ...
+
+    def no_error(*, key: str) -> None: ...
+
+    other_action = declare("orders.cancel_order.stuck", takes_all)
+    for gave_up in (other_action, waits, Waits(), functools.partial(no_error, key="a"), "stuck"):
+        with pytest.raises(ValueError, match="needs a plain `gave_up` function.*Fix: "):
+            declare("orders.cancel_order.refund", takes_all, gave_up=gave_up)
+    refund = declare("orders.cancel_order.refund", takes_all, gave_up=takes_all)
+    with pytest.raises(ValueError, match="argument called `error`.*another name"), transaction.atomic():
+        refund.record(key="order:1", error=3)
 
 
 # --- Outside services ----------------------------------------------------------------------------------------

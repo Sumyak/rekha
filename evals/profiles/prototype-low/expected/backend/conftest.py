@@ -141,13 +141,13 @@ def run_job(db) -> Callable[..., Any]:
 @pytest.fixture
 def later_actions(db) -> Callable[[str], list[dict[str, Any]]]:
     """`later_actions("orders.cancel_order.refund")` -> each action recorded under that name, oldest first, as
-    `make later` shows it: {"key", "status", "tries", "last_error"}. The key is the one recorded, not the one a
+    `make later` shows it: {"id", "key", "status", "tries", "last_error"}. The key is the one recorded, not the one a
     handler is given (`<name>:<key>`, see modules/core/later.py). For a flow's tests (`make new-workflow`)."""
     import importlib
 
     def read(name: str) -> list[dict[str, Any]]:
         # By name: a repo without background jobs has no later actions.
         actions = importlib.import_module("modules.core.models").LaterAction.objects.filter(name=name)
-        return [dict(row) for row in actions.order_by("pk").values("key", "status", "tries", "last_error")]
+        return [dict(row) for row in actions.order_by("pk").values("id", "key", "status", "tries", "last_error")]
 
     return read

@@ -365,15 +365,19 @@ class ScopedModel(models.Model):
                     id="rekha.E001",
                 )
             )
-        plain = cls._meta.managers_map.get("objects")
-        if isinstance(plain, ScopedManager) and not type(plain).get_queryset.__module__.startswith("modules.core."):
-            name = type(plain).__name__
+        # What a manager's get_queryset leaves out can't be read from it, so none of these may have its own.
+        used = (cls._meta.base_manager, cls._meta.default_manager)
+        for manager in {m.name: m for m in used if m is not None}.values():
+            if getattr(type(manager), "get_queryset", None) is ScopedManager.get_queryset:
+                continue
+            name = type(manager).__name__
             errors.append(
                 checks.Error(
-                    f"{cls._meta.label}.objects has a get_queryset of its own ({name}). Django saves, refreshes and "
-                    f"follows keys through `objects`, so a row that it leaves out can't be saved, and a link to it "
-                    f"fails.\nFix: take `objects` out of the class (it inherits a plain one) and give this one "
-                    f"another name, like `active = {name}()`; who uses it then sees that some rows are left out.",
+                    f"{cls._meta.label}.{manager.name} has a get_queryset of its own ({name}), and it is the manager "
+                    f"Django itself saves, refreshes and follows keys with: a row that it leaves out can't be saved, "
+                    f"and a link to it fails.\nFix: leave `objects` as {cls.__name__} inherits it, give this one "
+                    f"another name, like `active = {name}()`, and write `class Meta(ScopedModel.Meta)` with no "
+                    f"manager named in it. Who uses `active` then sees that some rows are left out.",
                     obj=cls,
                     id="rekha.E004",
                 )

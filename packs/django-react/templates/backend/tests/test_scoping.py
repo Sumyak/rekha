@@ -470,12 +470,32 @@ def test_a_manager_that_leaves_rows_out_has_a_name_of_its_own():
             app_label = "core"
             managed = False
 
+    class ScopeNames(ScopedModel):
+        name = models.CharField(max_length=10)
+        open = OpenOnly()
+
+        class Meta(ScopedModel.Meta):
+            app_label = "core"
+            managed = False
+            base_manager_name = "open"
+
+    class ScopePlainMeta(ScopedModel):
+        name = models.CharField(max_length=10)
+        open = OpenOnly()
+
+        # Without ScopedModel.Meta the first manager here is what a link from another table uses.
+        class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
+            app_label = "core"
+            managed = False
+
     try:
         found = [e.msg for e in ScopeHides.check() if e.id == "rekha.E004"]
         assert len(found) == 1 and "core.ScopeHides.objects" in found[0] and "`active = OpenOnly()`" in found[0]
         assert [e for e in ScopeShows.check() if e.id == "rekha.E004"] == []
+        for model in (ScopeNames, ScopePlainMeta):
+            assert [f"{model._meta.label}.open has" in e.msg for e in model.check() if e.id == "rekha.E004"] == [True]
     finally:
-        for name in ("scopehides", "scopeshows"):
+        for name in ("scopehides", "scopeshows", "scopenames", "scopeplainmeta"):
             apps.all_models["core"].pop(name)
         apps.clear_cache()
 
