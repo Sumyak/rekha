@@ -187,11 +187,13 @@ The playback says the likely ones to the owner (section 03).
 
 | Rule | It refuses |
 |---|---|
-| R-SECRETS | a key or password written down |
-| R-TESTS | a test switched off; a test file deleted without a word about why |
+| R-SECRETS | a key whose shape is known, a password inside an address, a filled-in `.env`. A plain password it can't tell, and the facts page says so |
+| R-TESTS | a test switched off, in the way of its language (Python, JavaScript and TypeScript, Go, Ruby, Java and Kotlin, C#, PHP, Rust, Swift, Elixir, Dart). One that depends on where it runs (`skipif`, `if testing.Short()`) is fine; a deleted test file is named and fails nothing |
 | R-MIGR | a change to a migration that is on the main branch |
-| R-ASK | a migration that may change or delete stored data, without a decision that quotes the owner and names the file. Read: Django, Alembic, SQL, and JavaScript or TypeScript (Knex, Sequelize, TypeORM). One in another language always asks |
-| R-NEVER-n | what its check says: a name used outside its places (any language), a file that never changes, a file that needs a yes, a command the guard refuses, or a test that carries the rule's id |
+| R-ASK | a migration that may change or delete stored data, without a decision that quotes the owner and names the file. Read: Django, Alembic, SQL, and JavaScript or TypeScript (Knex, Sequelize, TypeORM). One in another language always asks; a way back (`.down.sql`, `-- +goose Down`) never does |
+| R-NEVER-n | what its check says: a name used outside its places (any language, settings files too, an import under another name too; tests may name it), a file that never changes, a file that needs a yes, a command the guard refuses, or a test that carries the rule's id |
+
+**The owner's yes** opens a key, a skip, a migration, a name outside its places and a file that waits for it, and never a file that is frozen: a decision in the same change that quotes them and names the file. A never keeps its number for good, so a test that names it never vouches for another one.
 
 `sh .rekha/check prove` plants one violation of each and must catch it, so a rule that can't fire shows at setup and not later. A never that no check fits says so on the facts page and to the owner.
 

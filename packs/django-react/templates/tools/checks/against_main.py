@@ -31,10 +31,10 @@ OWNER_WORDS = re.compile(r"^- The owner's words:[ \t]*\S", re.MULTILINE)
 ASK_FIX = "ask the owner, then add a decision that quotes their answer and names the file (`make decision`)"
 
 
-def git(root: Path, *args: str) -> bytes | None:
+def git(root: Path, *args: str, given: bytes | None = None) -> bytes | None:
     """git's answer in `root`, or None. Its own GIT_* variables stay out: a commit hook sets them for another folder."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    done = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, timeout=60, check=False)
+    done = subprocess.run(["git", *args], cwd=root, env=env, input=given, capture_output=True, timeout=60, check=False)
     return done.stdout if done.returncode == 0 else None
 
 
@@ -55,7 +55,9 @@ class Change:
     moved: dict[str, str] = field(default_factory=dict)  # new path -> its path on main
 
     def before(self, path: str) -> bytes | None:
-        return git(self.root, "show", f"{self.base}:{path}") if self.base else None
+        if path in _blobs(self):
+            return _blobs(self)[path]
+        return git(self.root, "show", f"{self.base}:{path}") if self.base and self.paths.get(path) != "A" else None
 
     def was(self, path: str) -> bytes | None:
         return self.before(self.moved.get(path, path))
@@ -72,6 +74,32 @@ class Change:
         return [p for p, kind in self.paths.items() if kind in kinds and checklib.matches(p, wanted)]
 
 
+@functools.lru_cache(maxsize=2)
+def _blobs_of(root: Path, base: str, paths: tuple[str, ...]) -> dict[str, bytes]:
+    """These files as they are in `base`, read by one git: a change of thousands of files is one question."""
+    asked = "".join(f"{base}:{p}\n" for p in paths if "\n" not in p).encode("utf-8", "surrogateescape")
+    said, found, at = git(root, "cat-file", "--batch", given=asked) or b"", {}, 0
+    for path in (p for p in paths if "\n" not in p):
+        end = said.find(b"\n", at)
+        kind = said[at:end].rsplit(b" ", 2)
+        at = end + 1
+        if len(kind) == 3 and kind[1] == b"blob":
+            found[path] = said[at : at + int(kind[2])]
+        if len(kind) == 3 and kind[2].isdigit():
+            at += int(kind[2]) + 1
+    return found
+
+
+def _blobs(change: Change) -> dict[str, bytes]:
+    wanted = {p for p, kind in change.paths.items() if kind != "A"} | set(change.moved.values())
+    return _blobs_of(change.root, change.base, tuple(sorted(wanted))) if change.base and wanted else {}
+
+
+def _names(said: bytes | None) -> list[str]:
+    """git's list of names; one that isn't UTF-8 keeps its bytes."""
+    return (said or b"").decode("utf-8", "surrogateescape").split("\0")
+
+
 def _base(root: Path) -> str | None:
     """The commit this work left main at. On main itself that is the last commit, so what isn't committed counts."""
     for name in MAIN:
@@ -86,12 +114,14 @@ def of(root: Path) -> Change:
     base = _base(root)
     if base is None:
         return Change(root, None, {})
-    listed = (git(root, "diff", "--name-status", "--no-renames", "-z", base) or b"").decode().split("\0")
+    listed = _names(git(root, "diff", "--name-status", "--no-renames", "-z", base))
     paths = {path: kind[0] if kind[0] in "AD" else "M" for kind, path in zip(listed[::2], listed[1::2], strict=False)}
-    new = (git(root, "ls-files", "--others", "--exclude-standard", "-z") or b"").decode().split("\0")
+    new = _names(git(root, "ls-files", "--others", "--exclude-standard", "-z"))
     paths |= {path: "A" for path in new if path}
     texts = [
-        (root / p).read_text(encoding="utf-8") for p, kind in paths.items() if kind == "A" and DECISION.fullmatch(p)
+        (root / p).read_text(encoding="utf-8", errors="replace")
+        for p, kind in paths.items()
+        if kind == "A" and DECISION.fullmatch(p)
     ]
     asked = [t for t in texts if OWNER_WORDS.search(t)]
     return Change(root, base, dict(sorted(paths.items())), asked, _moved(root, base, paths))
@@ -102,9 +132,10 @@ def _moved(root: Path, base: str, paths: dict[str, str]) -> dict[str, str]:
     same bytes left another name."""
     if "D" not in paths.values():
         return {}
-    said = (git(root, "diff", "--name-status", "-M", "--diff-filter=R", "-z", base) or b"").decode().split("\0")
+    said = _names(git(root, "diff", "--name-status", "-M", "--diff-filter=R", "-z", base))
     found = dict(zip(said[2::3], said[1::3], strict=False))
-    gone = {git(root, "show", f"{base}:{p}"): p for p, kind in paths.items() if kind == "D" and p not in found.values()}
+    left = tuple(p for p, kind in paths.items() if kind == "D" and p not in found.values())
+    gone = {data: p for p, data in _blobs_of(root, base, left).items()}
     for path in [p for p, kind in paths.items() if kind == "A" and p not in found] if gone else []:
         if (root / path).is_file() and (old := gone.get((root / path).read_bytes())):
             found[path] = old

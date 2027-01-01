@@ -1,15 +1,17 @@
 """What a change adds to the lines of an app that already existed when Rekha came: its checks compare with main, so
 what was there before is never reported, and only what a change brings in is.
 
-    changed(change) -> [path]                 the files it adds or changes that a rule looks at
-    lines(change, path) -> [(line, text)]     the lines of a file that weren't in it on main
+    changed(change) -> [path]                     the files it adds or changes that a rule looks at
+    lines(change, path) -> [(line, text)]         the lines of a file that weren't in it on main
+    more(change, looked_at, find) -> [(path, line)]   what `find` sees in a file now and didn't on main
 
 Written by Rekha; standard library only.
 """
 
 from __future__ import annotations
 
-import difflib
+from collections import Counter
+from collections.abc import Callable
 
 import against_main
 import checklib
@@ -33,13 +35,45 @@ def lines(change: against_main.Change, path: str) -> list[tuple[int, str]]:
     now = text_of(change.now(path))
     if now is None:
         return []
-    new, old = now.splitlines(), (text_of(change.was(path)) or "").splitlines()
-    if not old:
-        return list(enumerate(new, 1))
-    steps = difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes() if len(new) < 5000 else None
-    if steps is None:  # too long to line up: a line that wasn't anywhere in the old file
-        there = set(old)
-        return [(n, line) for n, line in enumerate(new, 1) if line not in there]
-    return [
-        (n + 1, new[n]) for kind, _, _, start, end in steps if kind in ("insert", "replace") for n in range(start, end)
-    ]
+    there = set((text_of(change.was(path)) or "").splitlines())
+    return [(n, line) for n, line in enumerate(now.splitlines(), 1) if line not in there]
+
+
+Find = Callable[[str, str], list[int]]  # (path, text) -> the lines where it is
+
+
+def _rows(path: str, data: bytes | None, find: Find) -> list[tuple[int, str]]:
+    text = text_of(data)
+    if text is None:
+        return []
+    rows = text.splitlines()
+    return [(n, rows[n - 1].strip() if n <= len(rows) else "") for n in find(path, text)]
+
+
+def more(change: against_main.Change, looked_at: Callable[[str], bool], find: Find) -> list[tuple[str, int]]:
+    """Each place where there is more of it than before. What left another file this looks at, and turns up here word
+    for word, only moved. A file that comes from a place nobody looks at (`git mv`) is new here."""
+    here = [p for p in changed(change) if looked_at(p)]
+    now = {p: _rows(p, change.now(p), find) for p in here}
+    before = {p: _rows(p, change.was(p), find) if looked_at(change.moved.get(p, p)) else [] for p in here}
+    gone = Counter[str]()
+    for path, kind in change.paths.items():
+        if kind in "MD" and looked_at(path) and path not in change.moved.values():
+            left = Counter(text for _, text in _rows(path, change.before(path), find))
+            gone += left - Counter(text for _, text in now.get(path, []))
+    found = []
+    for path in here:
+        extra = len(now[path]) - len(before[path])
+        old = Counter(text for _, text in before[path])
+        for line, text in now[path]:
+            if extra <= 0:
+                break
+            if old[text] > 0:
+                old[text] -= 1
+            elif gone[text] > 0:
+                gone[text] -= 1
+                extra -= 1
+            else:
+                extra -= 1
+                found.append((path, line))
+    return found

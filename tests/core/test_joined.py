@@ -77,6 +77,14 @@ def test_an_older_hook_of_rekhas_makes_way_and_the_apps_stays():
     assert join("s.json", old, part) == old
 
 
+def test_each_line_keeps_its_own_end_and_a_doubled_key_is_refused():
+    out = join("AGENTS.md", b"one\r\ntwo\nthree\n", PART)
+    assert out.startswith(b"one\r\ntwo\nthree\n\n<!--") and out.count(b"\r\n") == 1
+    assert b"\n" not in join("a.json", b'{\r\n  "a": 1\r\n}\r\n', b'{"b": 2}').replace(b"\r\n", b"")
+    with pytest.raises(JoinError, match="has `a` twice"):
+        join("a.json", b'{"a": {"x": 1}, "a": {}}', b'{"b": 2}')
+
+
 def test_json_that_holds_all_of_it_is_not_touched():
     text = json.dumps(SETTINGS).encode()  # on one line: not written in another shape either
     assert join(".claude/settings.json", text, text) == text

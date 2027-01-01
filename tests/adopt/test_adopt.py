@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from rekha import adopt, cli
-from tests.adopt.test_checks import SETUP, Repo
+from tests.adopt.test_checks import PLACES, SETUP, Repo
 
 MINE = ["docs/facts.md", ".claude/guard/guard", ".rekha/check", ".github/workflows/rekha.yml"]
 
@@ -18,7 +18,7 @@ MINE = ["docs/facts.md", ".claude/guard/guard", ".rekha/check", ".github/workflo
 @pytest.fixture
 def app(tmp_path: Path) -> Repo:
     repo = Repo(tmp_path)
-    repo.write({"AGENTS.md": "# Shop\n\nRun it with npm.\n", "src/a.ts": "gateway.refund()\n"})
+    repo.write({**PLACES, "AGENTS.md": "# Shop\n\nRun it with npm.\n", "src/a.ts": "gateway.refund()\n"})
     repo.git("add", "-A")
     repo.git("commit", "-q", "-m", "x")
     repo.git("switch", "-q", "-c", "work")
@@ -84,6 +84,75 @@ def test_a_file_that_is_no_longer_needed_goes_unless_it_was_changed(app: Repo) -
     assert text and not workflow.exists()
 
 
+def test_what_the_app_has_in_rekhas_folders_or_behind_a_link_is_never_lost(app: Repo) -> None:
+    hook = {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 .claude/guard/guard.py"}]}
+    app.write({".claude/guard/guard.py": "ours\n", "config/claude.json": json.dumps({"hooks": {"PreToolUse": [hook]}})})
+    (app.root / ".claude/settings.json").symlink_to("../config/claude.json")
+    with pytest.raises(adopt.AdoptError, match=r"\.claude/guard/ is the app's own"):
+        write(app)
+    (app.root / ".claude/guard/guard.py").unlink()
+    write(app)
+    hooks = json.loads((app.root / "config/claude.json").read_text())["hooks"]["PreToolUse"]
+    assert hooks[0] == hook and len(hooks) == 2 and (app.root / ".claude/settings.json").is_symlink()
+    assert write(app) == []
+
+
+def test_it_stops_before_the_first_file_where_one_has_no_place(app: Repo) -> None:
+    (app.root / "CLAUDE.md").symlink_to("gone.md")
+    with pytest.raises(adopt.AdoptError, match="CLAUDE.md is a link to a file that isn't there"):
+        write(app)
+    (app.root / "CLAUDE.md").unlink()
+    app.write({"docs": "a file\n"})
+    with pytest.raises(adopt.AdoptError, match="docs is a file"):
+        write(app)
+    (app.root / "docs").unlink()
+    app.write({"docs/.git": "gitdir: x\n"})
+    with pytest.raises(adopt.AdoptError, match="docs is a repo of its own"):
+        write(app)
+    assert not (app.root / ".rekha").exists()
+
+
+def test_a_place_with_no_file_stops_it(app: Repo) -> None:
+    app.write({"app/[slug]/page.tsx": "x\n", "src/b.tsx": "x\n"})
+    app.git("add", "-A")
+    ask = [{"text": "x", "checks": [{"ask": ["app/[slug]/page.tsx", "src/*.{ts,tsx}"]}]}]
+    write(app, nevers=ask)
+    checks = json.loads((app.root / ".rekha/checks.json").read_text())["checks"]
+    assert checks[-1]["globs"] == ["app/[slug]/page.tsx", "src/*.ts", "src/*.tsx"]
+    with pytest.raises(adopt.AdoptError, match="- R-NEVER-2: `src/price.ts`"):
+        write(app, nevers=[*ask, {"text": "y", "checks": [{"frozen": ["src/price.ts"]}]}])
+
+
+def test_a_never_keeps_its_number_and_a_new_one_gets_its_own(app: Repo) -> None:
+    write(app)
+    kept = SETUP["nevers"][1:]
+    write(app, nevers=[*kept, {"text": "New", "checks": [], "why_unchecked": "x"}])
+    numbers = [n["n"] for n in json.loads((app.root / ".rekha/setup.json").read_text())["nevers"]]
+    assert numbers == [2, 3, 4, 5]
+    write(app, nevers=kept)
+    write(app, nevers=[*kept, {"text": "Newer", "checks": [], "why_unchecked": "x"}])
+    assert "**R-NEVER-6** Newer" in (app.root / "docs/facts.md").read_text()
+
+
+def test_line_ends_and_a_formatter_change_nothing(app: Repo) -> None:
+    write(app)
+    for rel in ("docs/facts.md", ".rekha/check", ".claude/guard/guard"):
+        file = app.root / rel
+        file.write_bytes(file.read_bytes().replace(b"\n", b"\r\n"))
+    facts = app.root / "docs/facts.md"
+    facts.write_text(facts.read_text().replace(" the ", "\n  the "))
+    assert write(app) == []
+    assert (app.root / ".rekha/.gitattributes").read_text() == "* -text\n"
+
+
+def test_the_plan_says_what_nothing_checks(app: Repo) -> None:
+    app.write({"spec/a.feature": "x\n"})
+    app.git("add", "-A")
+    nevers = SETUP["nevers"][:1]
+    said = adopt.page(app.root, {**SETUP, "tests": ["spec/*.feature"], "migrations": [], "nevers": nevers})
+    assert "a change to the database: no migrations were found" in said and "in a .feature file" in said
+
+
 def test_it_never_writes_on_the_main_branch(app: Repo) -> None:
     app.git("switch", "-q", "trunk")
     with pytest.raises(adopt.AdoptError, match="git switch -c rekha-setup"):
@@ -128,6 +197,19 @@ def test_the_other_programs_run_the_guard_and_read_the_pages(app: Repo) -> None:
 def test_claude_runs_the_guard_for_the_same_tools_as_in_a_new_repo() -> None:
     new = (adopt.ADAPTERS / "claude/templates/.claude/settings.json.j2").read_text()
     assert f'"matcher": "{adopt.MATCHER}"' in new
+
+
+def test_pages_it_made_itself_are_no_words_of_the_apps(app: Repo) -> None:
+    (app.root / "AGENTS.md").unlink()
+    write(app)
+    assert write(app) == [] and "Read it first.\n\n##" not in (app.root / "AGENTS.md").read_text()
+
+
+def test_a_page_in_dot_claude_leads_out_of_its_folder(app: Repo) -> None:
+    app.write({".claude/CLAUDE.md": "Ours.\n"})
+    write(app)
+    text = (app.root / ".claude/CLAUDE.md").read_text()
+    assert "@../AGENTS.md\n@../docs/facts.md\n" in text and not (app.root / "CLAUDE.md").exists()
 
 
 def test_its_decisions_go_on_from_the_apps_own(app: Repo) -> None:

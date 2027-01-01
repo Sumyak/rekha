@@ -173,7 +173,7 @@ What it writes, and why so little: section 04, "An app that exists". The steps a
 4. **Show.** The answers go into `.rekha/setup.json`; `rekha adopt plan` says what will be added, what stays, how each never is kept or that nothing checks it, and how often each is broken today. Only the owner's clear yes goes on.
 5. **Write.** `rekha adopt write`, the app's own formatter and checks, `sh .rekha/check prove`, one pull request, which the owner merges whatever they answered.
 
-- `write` refuses on the main branch, and writes nothing when a file of the app's stands where one of Rekha's goes, or when somebody changed one of Rekha's by hand. Each stop names its fix.
+- `write` refuses on the main branch, and writes nothing when a file of the app's stands where one of Rekha's goes, or when somebody changed one of Rekha's by hand. It also stops when an answer names a place that holds no file, since a rule on one would never say a word. Each stop names its fix.
 - **To change an answer,** run it again: it rewrites only what follows from that answer. A newer Rekha comes in the same way. A second run with nothing changed writes nothing.
 - A repo Rekha made from the start is refused: that is `/rekha:change`.
 

@@ -103,7 +103,9 @@ def _operations(data: bytes) -> list[ast.expr] | None:
         targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
         if any(isinstance(t, ast.Name) and t.id == "operations" for t in targets):
             found.append(getattr(node, "value", None))
-    return found[0].elts if len(found) == 1 and isinstance(found[0], ast.List) else None
+    # `operations.append(...)` further down would add to the list unseen.
+    named = [n for n in ast.walk(tree) if "operations" in (getattr(n, "id", ""), getattr(n, "attr", ""))]
+    return found[0].elts if len(found) == 1 == len(named) and isinstance(found[0], ast.List) else None
 
 
 def _name(node: ast.AST) -> str:

@@ -35,7 +35,7 @@ def _holds(root: Path, rule: str, tests: list[str]) -> bool:
     """git reads the files: a large app has thousands of tests, and this runs at every check."""
     words = rule.replace("-", "[-_]")
     found = against_main.git(root, "grep", "--untracked", "-lizE", words) or b""
-    files = [f for f in found.decode().split("\0") if f and checklib.matches(f, tests)]
+    files = [f for f in found.decode("utf-8", "surrogateescape").split("\0") if f and checklib.matches(f, tests)]
     return any(_named(rule).search((root / f).read_text(encoding="utf-8", errors="replace")) for f in files)
 
 

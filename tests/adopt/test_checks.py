@@ -6,7 +6,9 @@ from __future__ import annotations
 import importlib.util
 import os
 import subprocess
+import sys
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -25,6 +27,16 @@ SETUP: dict[str, Any] = {
         {"text": "Prices change by my yes", "checks": [{"ask": ["src/prices.ts"]}, {"commands": ["npm run prices"]}]},
     ],
 }  # fmt: skip
+
+
+# A file at each place SETUP names: a place with none stops the setup.
+PLACES = dict.fromkeys(
+    (
+        "old/x.test.ts", "old/test_x.py", "db/0000_x.sql", "api/migrations/0000_x.py", "src/payments/x.ts",
+        "invoices/x.json", "src/prices.ts",
+    ),
+    "\n",
+)  # fmt: skip
 
 
 class Repo:
@@ -48,7 +60,8 @@ class Repo:
 
     def main(self, files: dict[str, str | None]) -> None:
         """The files and the setup, on the main branch; the work goes on in a branch."""
-        self.write(files)
+        self.write({**PLACES, **files})
+        self.git("add", "-A")
         self.git("switch", "-q", "-c", "work")
         adopt.write(self.root, SETUP)
         self.merge()
@@ -107,6 +120,24 @@ def test_a_copy_and_a_move_out_of_the_allowed_place_are_new(repo: Repo) -> None:
     assert repo.places("R-NEVER-1") == ["src/a2.ts:3", "src/b.ts:1"]
 
 
+def test_a_file_git_moves_out_of_the_allowed_place_is_new_and_a_test_may_name_it(repo: Repo) -> None:
+    repo.main({"src/payments/job.ts": "a();\nb();\n" + USE})
+    repo.git("mv", "src/payments/job.ts", "src/job.ts")
+    repo.write({"src/job.test.ts": USE})
+    assert repo.places("R-NEVER-1") == ["src/job.ts:3"]
+    repo.write({"docs/decisions/0002-job.md": "- The owner's words: yes, there\n\nsrc/job.ts\n"})
+    assert repo.places("R-NEVER-1") == []
+
+
+def test_a_name_that_is_not_utf8_stops_nothing(repo: Repo) -> None:
+    repo.main({})
+    with open(os.fsencode(repo.root) + b"/caf\xe9.ts", "w") as f:
+        f.write(USE)
+    repo.write({"docs/decisions/0002-x.md": "x"})
+    (repo.root / "docs/decisions/0002-x.md").write_bytes(b"caf\xe9")
+    assert "R-NEVER-1 in caf" in repo.run()
+
+
 def test_on_main_itself_what_is_not_committed_counts(repo: Repo) -> None:
     repo.main({"src/a.ts": USE})
     repo.git("switch", "-q", "trunk")
@@ -141,6 +172,30 @@ def test_a_new_key_is_caught_and_never_printed(repo: Repo) -> None:
     assert repo.places("R-SECRETS") == []
 
 
+@pytest.mark.parametrize(
+    ("text", "caught"),
+    [
+        ("url = 'postgres://app:S3cr3tWord@db.shop-host.io/a'", True),
+        ("url = 'postgres://app:S3cr3tWord@localhost/a'", False),
+        ("url = 'postgres://app:${PASSWORD}@db.shop.io/a'", False),
+        ("url = 'postgres://user:password@db.shop.io/a'", False),
+        ("t = 'glpat-" + "a1" * 10 + "'", True),
+        ("AWS_SECRET_ACCESS_KEY='" + "aB3/" * 10 + "'", True),
+    ],
+)
+def test_the_shapes_of_keys(repo: Repo, text: str, caught: bool) -> None:
+    repo.main({})
+    repo.write({"a.py": text + "\n"})
+    assert (repo.places("R-SECRETS") == ["a.py:1"]) is caught
+
+
+def test_a_filled_in_env_file(repo: Repo) -> None:
+    repo.main({})
+    repo.write({".env": "DEBUG=1\nDB_PASSWORD=hunter22\n", ".env.example": "DB_PASSWORD=change-me\n"})
+    repo.write({"web/.env.production": "VITE_NAME=shop\n"})
+    assert repo.places("R-SECRETS") == [".env"]
+
+
 SQL = "CREATE TABLE a (id int);\n"
 
 
@@ -157,6 +212,13 @@ def test_migrations(repo: Repo) -> None:
     assert repo.places("R-ASK") == ["api/migrations/3_a.py", "api/migrations/4_b.py", "db/4.sql"]
 
 
+def test_the_way_back_of_a_migration_needs_no_yes_and_a_new_apps_first_one_is_read(repo: Repo) -> None:
+    repo.main({})
+    repo.write({"db/2.up.sql": SQL, "db/2.down.sql": "DROP TABLE a;\n"})
+    repo.write({"api/migrations/0001_x.py": "", "db/3.sql": f"-- +goose Up\n{SQL}-- +goose Down\nDROP TABLE a;\n"})
+    assert repo.places("R-ASK") == ["api/migrations/0001_x.py"]
+
+
 def test_what_is_kept_and_what_waits_for_a_yes(repo: Repo) -> None:
     repo.main({"invoices/1.json": "{}", "src/prices.ts": "1\n"})
     repo.write({"invoices/1.json": "{ }", "invoices/2.json": "{}", "src/prices.ts": "2\n"})
@@ -170,7 +232,7 @@ def test_a_skipped_test_fails_and_a_deleted_one_is_said(repo: Repo) -> None:
     repo.write({"a.test.ts": "\n" + skipped, "b.test.ts": None})
     assert repo.run().endswith("No rule broken.\n") and repo.places("R-TESTS") == ["b.test.ts"]
     repo.write({"b.test.ts": skipped})
-    assert repo.places("R-TESTS") == ["b.test.ts"] and "switched off" in repo.run()
+    assert repo.places("R-TESTS") == ["b.test.ts:1"] and "switched off" in repo.run()
 
 
 def test_a_test_that_moves_takes_its_old_skip_along(repo: Repo) -> None:
@@ -179,6 +241,47 @@ def test_a_test_that_moves_takes_its_old_skip_along(repo: Repo) -> None:
     repo.write({"a.test.ts": None, "new/a.test.ts": body + "it('more', f)\n"})
     repo.git("add", "-A")
     assert "switched off" not in repo.run()
+
+
+SWITCHED_OFF = {
+    "a.test.ts": [
+        "it.skip('a', f)", "it('a', { skip: true }, f)", "describe.only('a', f)",
+        "it('a', function () { this.skip() })",
+    ],
+    "test_a.py": ["@pytest.mark.skip\ndef test_a(): ...", "def test_a():\n    pytest.skip('x')"],
+    "a_test.go": ["func TestA(t *testing.T) {\n\tt.Skip()\n}"],
+    "a_spec.rb": ["xit 'a' do\nend", "it 'a' do\n  skip 'flaky'\nend", "it 'a', skip: true do\nend"],
+    "ATest.java": ["@Disabled\nvoid a() {}"],
+    "a.rs": ["#[ignore]\nfn a() {}"],
+}  # fmt: skip
+STILL_ON = {
+    "a.test.ts": [
+        "test.skip(isMobile, 'why')", "it.skipIf(win)('a', f)", "const m = fit(x);", "// it.skip('a', f)",
+        "context.fail();",
+    ],
+    "test_a.py": [
+        "@pytest.mark.skipif(sys.platform == 'win32', reason='x')\ndef test_a(): ...",
+        "x = pytest.importorskip('x')", "def test_a():\n    if not net:\n        pytest.skip('x')",
+    ],
+    "a_test.go": ["func TestA(t *testing.T) {\n\tif testing.Short() {\n\t\tt.Skip()\n\t}\n}"],
+    "a_spec.rb": ["skip_before_action :login", "it 'a' do\n  skip 'x' if windows?\nend"],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("cases", "off"), [(SWITCHED_OFF, True), (STILL_ON, False)])
+def test_a_switched_off_test_in_each_language(monkeypatch: pytest.MonkeyPatch, cases: dict, off: bool) -> None:
+    marks = loaded(monkeypatch, "test_integrity").marks
+    assert [(p, t) for p, texts in cases.items() for t in texts if bool(marks(p, t)) is not off] == []
+
+
+def test_a_skip_that_is_an_old_one_from_a_split_file_or_has_a_yes(repo: Repo) -> None:
+    repo.main({"a.test.ts": "it('a', f)\nit.skip('b', f)\n"})
+    repo.write({"a.test.ts": "it('a', f)\n", "b.test.ts": "it.skip('b', f)\n"})
+    assert repo.places("R-TESTS") == []
+    repo.write({"c.test.ts": "it.skip('c', f)\n"})
+    assert repo.places("R-TESTS") == ["c.test.ts:1"]
+    repo.write({"docs/decisions/0002-c.md": "- The owner's words: later\n\nc.test.ts\n"})
+    assert repo.places("R-TESTS") == []
 
 
 def test_without_the_main_branch_nothing_passes_quietly(repo: Repo) -> None:
@@ -194,13 +297,33 @@ def test_every_check_catches_its_own_example(repo: Repo) -> None:
     assert said.startswith("Each check caught its example: ") and said.count("R-NEVER-") == 4
 
 
-def test_the_kinds_of_key_are_the_readiness_scores(monkeypatch: pytest.MonkeyPatch) -> None:
-    from rekha.readiness import checks
-
-    for folder in (adopt.HERE / "checks", *adopt.SHARED_FROM):
+def loaded(monkeypatch: pytest.MonkeyPatch, name: str) -> ModuleType:
+    for folder in (*adopt.SHARED_FROM, adopt.HERE / "checks"):
         monkeypatch.syspath_prepend(str(folder))
-    spec = importlib.util.spec_from_file_location("adopt_secret_scan", adopt.HERE / "checks/secret_scan.py")
+    before = set(sys.modules)
+    spec = importlib.util.spec_from_file_location(f"adopt_{name}", adopt.HERE / f"checks/{name}.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    for other in set(sys.modules) - before:  # the repos' own checks have modules of the same names
+        del sys.modules[other]
+    return module
+
+
+def test_the_kinds_of_key_are_the_readiness_scores(monkeypatch: pytest.MonkeyPatch) -> None:
+    from rekha.readiness import checks
+
+    module = loaded(monkeypatch, "secret_scan")
     assert [(k, p.pattern) for k, p in module.SECRETS] == [(k, p.pattern) for k, p in checks.SECRETS]
+
+
+def test_the_plan_knows_which_tests_the_check_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert set(loaded(monkeypatch, "test_integrity").KINDS) == adopt.READ_TESTS
+
+
+def test_a_folder_named_in_brackets_and_a_class() -> None:
+    from rekha.nevers import _load
+
+    matches = _load(adopt.HERE / "checks/checklib.py").matches
+    assert matches("app/[slug]/page.tsx", ["app/[slug]/**"]) and matches("a/0001.py", ["a/[0-9]*.py"])
+    assert not matches("a/x.py", ["a/[0-9]*.py"]) and matches("a/[...all]/x.ts", ["a/[...all]/x.ts"])

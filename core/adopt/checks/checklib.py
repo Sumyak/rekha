@@ -26,11 +26,14 @@ class DataError(Exception):
 
 @functools.cache
 def glob_regex(pattern: str) -> re.Pattern[str]:
-    """`**` crosses folders, `*` and `?` stay inside one, `[0-9]` is one of them; `**/` may match nothing."""
+    """`**` crosses folders, `*` and `?` stay inside one, `[0-9]` is one of them; `**/` may match nothing. `[slug]` is
+    also a folder's own name, as Next.js and others write it."""
     out = ""
     for part in re.findall(r"\*\*/|\*\*|\*|\?|\[[^\]/]+\]|.", pattern):
         if part.startswith("[") and len(part) > 2:
-            out += part.replace("[!", "[^")
+            one = re.escape(part[1:-1].replace("!", "^", 1) if part[1] == "!" else part[1:-1])
+            one = f"[{one.replace(chr(92) + '-', '-').replace(chr(92) + '^', '^')}]"
+            out += f"(?:{one}|{re.escape(part)})"
         else:
             out += {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}.get(part, re.escape(part))
     return re.compile(out + r"\Z")

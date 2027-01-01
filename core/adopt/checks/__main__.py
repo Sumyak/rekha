@@ -45,7 +45,8 @@ def shown(v: Violation) -> str:
         text = " ".join(text.split())
         return text if text.endswith((".", "!", "?")) else text + "."
 
-    where = v.path if v.line is None else f"{v.path}:{v.line}"
+    path = v.path.encode("utf-8", "replace").decode()  # a name that isn't UTF-8 can't be printed as it is
+    where = path if v.line is None else f"{path}:{v.line}"
     return f"{v.rule} in {where}: {sentence(v.what)}\nFix: {sentence(v.fix)}"
 
 

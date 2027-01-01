@@ -11,6 +11,8 @@ Tried on 1 January 2027, in the cloud, on separate copies of three open source a
 
 What the apps taught, each fixed: Plane checks a copyright line in every `*.py`, so Rekha's files don't carry that ending; formatters lay JSON and Markdown out their own way, so JSON is compared by what it says; Plane's git ignores `CLAUDE.md`, so the plan names what nobody else would get; a team's main branch is often not `main`.
 
+**A fresh reviewer then tried to break it** and did, in 20 ways, each reproduced and fixed with a test: an import under another name went by, so did a file moved out of its allowed place, a data change through an ORM session, and a skip in Go or Ruby; the way back of a SQL migration was refused; and a guard of the app's own lost its hook. What stays open: an app's `settings.json` may come out laid out another way (its values stay), a plain password is not seen, and so is a migration in a new folder that isn't Django's.
+
 ## A real change, with and without the setup
 
 One commit that each project made in December 2026 was given as a request in plain words, to a new Opus 5.6 agent in a copy from just before it: once as it was, once with the setup. The project's own tests from that commit were hidden and run afterwards.

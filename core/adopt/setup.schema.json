@@ -41,6 +41,7 @@
         "required": ["text", "checks"],
         "properties": {
           "text": {"$ref": "#/$defs/line"},
+          "n": {"type": "integer", "minimum": 1},
           "why_unchecked": {"$ref": "#/$defs/line"},
           "checks": {
             "type": "array",

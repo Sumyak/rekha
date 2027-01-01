@@ -1,8 +1,13 @@
 """Does each rule's check still catch what it is for? Each is given an example that breaks its rule, in a repo made for
-it in a temporary folder, and must report it there and nothing else. Written by Rekha; standard library only."""
+it in a temporary folder, and must report it there and nothing else. The guard is asked for each command the owner keeps
+to themselves. Written by Rekha; standard library only."""
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from types import ModuleType
@@ -10,6 +15,8 @@ from typing import Any
 
 import against_main
 import checklib
+
+GUARD = ".claude/guard"
 
 
 def _write(root: Path, path: str, text: str | None) -> None:
@@ -49,6 +56,23 @@ def missed(check: ModuleType, instance: dict[str, Any], n: int, branch: str) -> 
     return None
 
 
+def _guarded(root: Path) -> list[str]:
+    """The commands only the owner runs: the guard keeps those, not the checks here."""
+    try:
+        return list(json.loads((root / GUARD / "guard.json").read_text(encoding="utf-8"))["owner_commands"])
+    except (OSError, ValueError, LookupError, TypeError):
+        return []
+
+
+def _refuses(root: Path, command: str) -> bool:
+    call = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(root)})
+    env = {**os.environ, "GUARD_CHECK": "1"}  # it keeps no note of this one
+    run = subprocess.run(
+        [sys.executable, str(root / GUARD / "guard")], input=call, capture_output=True, text=True, env=env, check=False
+    )
+    return run.returncode == 2
+
+
 def main(checks: list[tuple[ModuleType, dict[str, Any]]], branch: str) -> int:
     wrong, caught = [], []
     for n, (check, instance) in enumerate(checks, 1):
@@ -58,6 +82,11 @@ def main(checks: list[tuple[ModuleType, dict[str, Any]]], branch: str) -> int:
             wrong.append(f"{name}: {why}")
         else:
             caught.append(name)
+    for command in _guarded(checklib.ROOT):
+        if not _refuses(checklib.ROOT, command):
+            wrong.append(f"the guard: it lets `{command}` through, or python3 can't run it here")
+        else:
+            caught.append(f"the guard on `{command}`")
     if wrong:
         print("These checks don't catch what they are for:\n" + "\n".join(wrong))
         return 1

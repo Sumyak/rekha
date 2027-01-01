@@ -79,6 +79,16 @@ def _statements(found: list[Token]) -> list[list[Token]]:
 
 
 ROUTINES = {"TRIGGER", "FUNCTION", "PROCEDURE"}
+# The way down, in a tool that keeps both ways in one file: goose, sql-migrate, dbmate, Rambler and node-pg-migrate.
+WAY = r"^--[ \t]*(?:\+goose|\+migrate|migrate:|rambler)[ \t]*"
+DOWN = re.compile(rf"(?:{WAY}down\b|^-- Down Migration\b).*?(?={WAY}up\b|^-- Up Migration\b|\Z)", re.I | re.M | re.S)
+# A SELECT reads, unless a function it calls does more: these are known to change no row.
+READS = frozenset(
+    "ABS ALL ANY ARRAY_AGG AS AVG CAST COALESCE CONCAT COUNT CURRVAL DATE_TRUNC EXISTS EXTRACT FILTER FORMAT FROM "
+    "GREATEST IN JSON_AGG JSON_BUILD_OBJECT JSONB_AGG JSONB_BUILD_OBJECT LEAST LENGTH LOWER MAX MIN NEXTVAL NOT NOW "
+    "NULLIF ON OR AND OVER PG_GET_SERIAL_SEQUENCE ROUND ROW_NUMBER SELECT SET_CONFIG SETVAL STRING_AGG SUBSTRING SUM "
+    "TO_CHAR TRIM UPPER USING VALUES WHEN WHERE THEN ELSE".split()
+)
 
 
 def _plain(statement: list[Token]) -> str:
@@ -129,16 +139,14 @@ def _remade(statement: list[Token]) -> tuple[str, str] | None:
 
 
 def changes(text: str) -> list[tuple[int, str]]:
+    text = DOWN.sub(lambda m: re.sub(r"[^\n]", "", m.group()), text)
     statements = _statements(tokens(text))
     protected: set[str] = set()  # tables it gives a protection
     remade: set[tuple[str, str] | None] = set()  # triggers and policies it makes
     for s in statements:
         plain = _plain(s)
-        if plain.startswith("ALTER TABLE"):
-            table, rest = _table(s)
-            if any(ADDS_PROTECTION.match(_plain(p)) for p in _parts(s[rest:])):
-                protected.add(table)
-        elif plain.startswith("CREATE"):
+        protected |= _given(s)
+        if plain.startswith("CREATE"):
             remade.add(_remade(s))
     found = []
     made: set[str] = set()  # tables made further up in this file: nothing was stored in them before
@@ -178,7 +186,40 @@ def _why(
         if re.search(r"\bON (?:CONFLICT\b.* DO UPDATE|DUPLICATE KEY UPDATE)\b", plain):
             return "`INSERT` that updates the rows already there can change stored data"
         return None
+    if plain.startswith("DO $$"):
+        return _why_body(s[1], made, protected, remade)
+    if plain.startswith("SELECT") and not {"INTO", "DELETE", "UPDATE", "INSERT"} & {t[1] for t in s}:
+        called = [a[1] for a, b in zip(s, s[1:], strict=False) if b[1] == "(" and a[0] in ("word", "name")]
+        unknown = [name for name in called if name not in READS]
+        return f"`SELECT` calls `{unknown[0].lower()}`, and nobody can tell from here what that does" if unknown else None
     return None if LEAVES_DATA.match(plain) else f"`{first}` can change or delete stored data"
+
+
+def _why_body(
+    body: Token, made: set[str], protected: set[str], remade: set[tuple[str, str] | None]
+) -> str | None:
+    """What a `DO $$ ... $$` runs, statement by statement, behind its BEGIN, IF ... THEN and EXCEPTION WHEN ... THEN."""
+    inner = tokens(re.sub(r"\A\$\w*\$|\$\w*\$\Z", "", body[1]))
+    if inner and inner[0][1] == "DECLARE":
+        return "`DO` runs code that nobody can tell from here"
+    for s in _statements(inner):
+        while s and s[0][1] in ("BEGIN", "EXCEPTION", "ELSE", "WHEN", "IF", "ELSIF"):
+            then = next((n for n, t in enumerate(s) if t[1] == "THEN"), len(s) - 1)
+            s = s[then + 1 :] if s[0][1] in ("WHEN", "IF", "ELSIF") else s[1:]
+        if not s or s[0][1] in ("END", "NULL", "RAISE"):
+            continue
+        why = _why(s, _plain(s), made, protected | _given(s), remade)
+        if why:
+            return f"`DO`: {why}"
+    return None
+
+
+def _given(s: list[Token]) -> set[str]:
+    """The table this statement gives a protection."""
+    if not _plain(s).startswith("ALTER TABLE"):
+        return set()
+    table, rest = _table(s)
+    return {table} if any(ADDS_PROTECTION.match(_plain(p)) for p in _parts(s[rest:])) else set()
 
 
 VERBS = {"DROP", "ALTER", "COLUMN", "SET", "TYPE", "DATA", "MODIFY", "CHANGE", "CONVERT", "DETACH", "PARTITION"}

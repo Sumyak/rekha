@@ -9,6 +9,7 @@ Written by Rekha; standard library only."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -24,6 +25,7 @@ CAPABILITY = "ask-gate"
 SCRIPTS = (".js", ".ts", ".mjs", ".cjs", ".mts", ".cts")
 DJANGO = "from django.db import migrations\n\n\nclass Migration(migrations.Migration):\n    operations = [x]\n"
 EXAMPLES = {".sql": "DELETE FROM a;\n", ".py": DJANGO}
+DOWN = re.compile(r"(?:^|[/._-])(?:down|undo)\.sql$|/U\d[\d._]*__[^/]*\.sql$", re.I)
 SCRIPT = "export async function up(db) {\n  await db.dropTable('a');\n}\n"
 
 
@@ -31,6 +33,8 @@ def why_ask(path: str, data: bytes, earlier: list[bytes]) -> str | None:
     """Why this new migration waits for the owner, or None when it leaves what is stored alone. `earlier`: the
     folder's migrations before it (Django's are read to see how a column was)."""
     suffix = PurePosixPath(path).suffix.lower()
+    if DOWN.search(path):  # the way back, in a file of its own: it takes away what its pair made
+        return None
     text = data.decode("utf-8", errors="replace")
     if suffix == ".py" and "def upgrade(" not in text:
         return None if stored_data.needs_nothing(path, data) else stored_data.why_ask(data, earlier)

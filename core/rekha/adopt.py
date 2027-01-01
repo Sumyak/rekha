@@ -58,7 +58,7 @@ SHARED_FROM = (
 )
 SHARED = (
     "against_main.py", "alembic_changes.py", "immutable_path.py", "report.py", "script_changes.py", "sql_changes.py",
-    "stored_data.py", "test_integrity.py",
+    "stored_data.py",
 )  # fmt: skip
 MERGING = {
     "person": "The owner merges every pull request; an agent never does.",
@@ -72,6 +72,13 @@ STAGING = {
     "production": "The product is live. A new feature goes out switched off, the way the app switches things, with a "
     "plan for turning it on. A repair needs no switch.",
 }
+
+
+# The test files whose skips the check can read (core/adopt/checks/test_integrity.py, KINDS; a test compares them).
+READ_TESTS = frozenset(
+    ".py .js .jsx .mjs .cjs .ts .tsx .mts .cts .vue .svelte .astro .mdx .go .rb .java .kt .groovy .scala .cs .php .rs "
+    ".swift .exs .dart".split()
+)
 
 
 class AdoptError(Exception):
@@ -133,9 +140,43 @@ def _how(check: dict[str, Any]) -> str:
     return "kept by a test that names this rule's id"
 
 
+def numbered(setup: dict[str, Any], before: dict[int, str] | None = None) -> dict[str, Any]:
+    """Each never with its number. Tests name a rule by it, so it stays when another never goes, and is never given to
+    a new one. `before`: every number given so far, with the never's words."""
+    given = {text: n for n, text in (before or {}).items()}
+    last: int = max([0, *(before or {}), *(n.get("n", 0) for n in setup["nevers"])])
+    out = []
+    for never in setup["nevers"]:
+        number = never.get("n") or given.get(never["text"])
+        if number is None:
+            number = last = last + 1
+        out.append({**never, "n": number})
+    return {**setup, "nevers": out}
+
+
+def _given(root: Path) -> dict[int, str]:
+    try:
+        said = json.loads((root / SETTINGS).read_text(encoding="utf-8"))["nevers"]
+        return {int(n): str(text) for n, text in said.items()}
+    except (OSError, ValueError, LookupError, TypeError, AttributeError):
+        return {}
+
+
+def _spelled(globs: list[str]) -> list[str]:
+    """Each glob with its `{a,b}` written out, one for each."""
+    out = []
+    for glob in globs:
+        if m := re.search(r"\{([^{}]*,[^{}]*)\}", glob):
+            out += _spelled([glob[: m.start()] + one + glob[m.end() :] for one in m.group(1).split(",")])
+        else:
+            out.append(glob)
+    return out
+
+
 def nevers(setup: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
-    for n, never in enumerate(setup["nevers"], 1):
+    for never in numbered(setup)["nevers"]:
+        n = never["n"]
         how = "; ".join(map(_how, never["checks"])) or f"no check: {never['why_unchecked'].rstrip('.')}"
         out.append({"id": f"R-NEVER-{n}", "text": never["text"], "how": how, "checks": never["checks"]})
     return out
@@ -150,23 +191,24 @@ def checks(setup: dict[str, Any]) -> list[dict[str, Any]]:
             "fix": "take it out and read it from the environment; if it was real, tell the owner to replace it",
         }
     ]  # fmt: skip
-    if setup["tests"]:
-        common = {"check": "test-integrity", "rule": "R-TESTS", "globs": setup["tests"]}
+    tests, migrations = _spelled(setup["tests"]), _spelled(setup["migrations"])
+    if tests:
+        common = {"check": "test-integrity", "rule": "R-TESTS", "globs": tests}
         out += [
-            {**common, "message": "a test is switched off", "fix": "make it pass, or ask the owner"},
+            {**common, "message": "a test is switched off", "fix": f"make it pass, or {ask}"},
             {
                 **common, "deleted": True, "message": "a test file is deleted",
                 "fix": "say in your report what it tested, and why that is gone",
             },
         ]  # fmt: skip
-    if setup["migrations"]:
+    if migrations:
         out += [
             {
-                "check": "immutable-path", "rule": "R-MIGR", "globs": setup["migrations"],
+                "check": "immutable-path", "rule": "R-MIGR", "globs": migrations,
                 "message": "a migration that is on the main branch", "fix": "put it back, and write a new migration",
             },
             {
-                "check": "ask-gate", "rule": "R-ASK", "migrations": setup["migrations"], "fix": ask,
+                "check": "ask-gate", "rule": "R-ASK", "migrations": migrations, "fix": ask,
                 "message": "this migration may change or delete data that is stored",
             },
         ]  # fmt: skip
@@ -179,24 +221,37 @@ def checks(setup: dict[str, Any]) -> list[dict[str, Any]]:
                 fix = f"move it into {' or '.join(allowed)}" if allowed else "do it another way"
                 out.append(
                     {
-                        "check": "banned-api", "rule": rule, "pattern": c["uses"], "allowed": allowed,
+                        # A test may name what it replaces or calls.
+                        "check": "banned-api", "rule": rule, "pattern": c["uses"],
+                        "allowed": [*_spelled(allowed), *tests],
                         "message": f"a new use of `{c['uses']}`{places}. {text[0].upper()}{text[1:]}",
-                        "fix": f"{fix}, or ask the owner",
+                        "fix": f"{fix}, or {ask}",
                     }
                 )  # fmt: skip
             elif "frozen" in c:
                 fix = "put it back; to change it, ask the owner to change the rule"
-                out.append({"check": "immutable-path", "rule": rule, "globs": c["frozen"], "message": text, "fix": fix})
+                out.append(
+                    {
+                        "check": "immutable-path",
+                        "rule": rule,
+                        "globs": _spelled(c["frozen"]),
+                        "message": text,
+                        "fix": fix,
+                    }
+                )
             elif "ask" in c:
-                out.append({"check": "ask-gate", "rule": rule, "globs": c["ask"], "message": text, "fix": ask})
+                out.append(
+                    {"check": "ask-gate", "rule": rule, "globs": _spelled(c["ask"]), "message": text, "fix": ask}
+                )
             elif "test" in c:
                 fix = f"test what it allows and what it doesn't, with {rule} in the test's name or a comment"
-                out.append({"check": "rule-test", "rule": rule, "tests": setup["tests"], "message": text, "fix": fix})
+                out.append({"check": "rule-test", "rule": rule, "tests": tests, "message": text, "fix": fix})
     return out
 
 
 RULES = {
-    "R-SECRETS": "No key or password is written down in the repo.",
+    "R-SECRETS": "No key or password is written down in the repo. The check knows keys by their shape, a password in "
+    "an address and a filled-in `.env`; another password it can't tell.",
     "R-TESTS": "No test is switched off to get green.",
     "R-MIGR": "A migration that is on the main branch never changes.",
     "R-ASK": "A migration that may change or delete stored data waits for the owner's yes.",
@@ -210,6 +265,13 @@ def _read(root: Path, rel: str) -> bytes | None:
     path = root / rel
     if not path.resolve().is_relative_to(root.resolve()):
         raise AdoptError(f"{rel} is a link that leaves this folder. Fix: make it a file of the repo.")
+    if path.is_symlink() and not path.exists():
+        raise AdoptError(f"{rel} is a link to a file that isn't there. Fix: put that file back, or take the link out.")
+    for folder in path.relative_to(root).parents:
+        if folder != Path(".") and (root / folder / ".git").exists():
+            raise AdoptError(f"{folder} is a repo of its own, so {rel} would land there. Fix: ask the owner.")
+        if (root / folder).exists() and not (root / folder).is_dir():
+            raise AdoptError(f"{folder} is a file, and Rekha writes {rel}. Fix: ask the owner to give it another name.")
     return path.read_bytes() if path.is_file() else None
 
 
@@ -292,20 +354,31 @@ def _instructions(root: Path, setup: dict[str, Any]) -> list[File]:
     """Rekha's lines in the page agents read: AGENTS.md, or the app's CLAUDE.md where that is its only page. A page that
     is a link to the other is written once. Claude Code reads CLAUDE.md, so that one leads to AGENTS.md."""
     block = _render("agents.md.j2", main=setup["main"], commands=setup["commands"])
-    claudes = [p for p in ("CLAUDE.md", ".claude/CLAUDE.md") if (root / p).is_file()]
+    claudes = [p for p in ("CLAUDE.md", ".claude/CLAUDE.md") if _holds_theirs(root, p)]
     others = bool(setup.get("agents"))  # they read AGENTS.md, and not what a page brings in with an @
     page = "AGENTS.md" if (root / "AGENTS.md").is_file() or not claudes or others else claudes[0]
-    out = {page: block if page == "AGENTS.md" else block + f"\n@{FACTS}\n".encode()}
+    up = "../" if claudes and claudes[0].startswith(".claude/") else ""  # what a page brings in starts at its folder
+    out = {page: block if page == "AGENTS.md" else block + f"\n@{up}{FACTS}\n".encode()}
     theirs = _read(root, "AGENTS.md")
     if claudes and page == "AGENTS.md" and (theirs is None or joined.leave(page, theirs, b"") is None):
         out[page] = f"The app's own rules are in `{claudes[0]}`. Read it first.\n\n".encode() + block
     if page == "AGENTS.md" and not any((root / p).resolve() == (root / page).resolve() for p in claudes):
         told = b"".join(joined.leave(p, _read(root, p) or b"", b"") or b"" for p in claudes)
         if lines := [
-            f"@{p}" for p in ("AGENTS.md", FACTS) if not re.search(rf"@(?:\./)?{re.escape(p)}".encode(), told)
+            f"@{up}{p}" for p in ("AGENTS.md", FACTS) if not re.search(rf"@(?:\./|\.\./)?{re.escape(p)}".encode(), told)
         ]:
             out[claudes[0] if claudes else "CLAUDE.md"] = "\n".join(lines).encode()
-    return [File(_real(root, rel), joined.join(rel, _read(root, rel), part), "joined") for rel, part in out.items()]
+    return [_joined(root, rel, part) for rel, part in out.items()]
+
+
+def _joined(root: Path, rel: str, part: bytes) -> File:
+    return File(_real(root, rel), joined.join(rel, _read(root, rel), part), "joined")
+
+
+def _holds_theirs(root: Path, rel: str) -> bool:
+    """Whether the app has words of its own in this page (or keeps it as a link to another)."""
+    there = _read(root, rel)
+    return there is not None and ((root / rel).is_symlink() or joined.leave(rel, there, b"") is not None)
 
 
 def _hooks_of_others(root: Path, setup: dict[str, Any]) -> list[File]:
@@ -320,7 +393,7 @@ def _hooks_of_others(root: Path, setup: dict[str, Any]) -> list[File]:
                 only = (root / ".claude/CLAUDE.md").is_file() and not (root / "CLAUDE.md").is_file()
                 main_page = "AGENTS.md" if only else "CLAUDE.md"
                 part["context"]["fileName"] = [*names, main_page]
-            out.append(File(rel, joined.join(rel, _read(root, rel), _json_bytes(part)), "joined"))
+            out.append(_joined(root, rel, _json_bytes(part)))
     return out
 
 
@@ -347,7 +420,14 @@ def _decisions(root: Path, setup: dict[str, Any]) -> list[File]:
 
 
 def planned(root: Path, setup: dict[str, Any]) -> list[File]:
-    settings = {"main": setup["main"], "checks": checks(setup)}
+    numbers = _given(root)
+    setup = numbered(setup, numbers)
+    numbers |= {never["n"]: never["text"] for never in setup["nevers"]}
+    settings = {
+        "main": setup["main"],
+        "checks": checks(setup),
+        "nevers": {str(n): text for n, text in sorted(numbers.items())},
+    }
     settings_part = CLAUDE_PART
     if opened := {Path(p).as_posix() for p in setup.get("env_files", [])}:
         deny = [d for d in CLAUDE_PART["permissions"]["deny"] if d[5:-1] not in opened]
@@ -361,11 +441,9 @@ def planned(root: Path, setup: dict[str, Any]) -> list[File]:
         File(f"{GUARD}/guard", GUARD_FROM.read_bytes(), "owned"),  # no `.py`: the app's linters would read it
         File(f"{GUARD}/guard.json", _json_bytes(_guard_settings(setup)), "owned"),
         File(f"{GUARD}/.gitignore", b"log/\n", "owned"),
-        File(
-            CLAUDE_SETTINGS,
-            joined.join(CLAUDE_SETTINGS, _read(root, CLAUDE_SETTINGS), _json_bytes(settings_part)),
-            "joined",
-        ),
+        File(f"{GUARD}/.gitattributes", b"* -text\n", "owned"),  # no other line ends: sh and python3 read these
+        File(".rekha/.gitattributes", b"* -text\n", "owned"),
+        _joined(root, CLAUDE_SETTINGS, _json_bytes(settings_part)),
         *_hooks_of_others(root, setup),
         *_instructions(root, setup),
         *_decisions(root, setup),
@@ -377,11 +455,13 @@ def planned(root: Path, setup: dict[str, Any]) -> list[File]:
 
 
 def canonical(rel: str, data: bytes) -> bytes:
-    """What counts in a file: the app's formatter may lay Rekha's JSON out its own way."""
+    """What counts in a file: the app's formatter may lay JSON and Markdown out its own way, and git the line ends."""
     if rel.endswith(".json"):
         with contextlib.suppress(ValueError):
             return json.dumps(json.loads(data), sort_keys=True).encode()
-    return data
+    if rel.endswith(".md"):
+        return b" ".join(re.sub(rb"[*_+\\-]", b"", data).split())
+    return data if rel == ARCHIVE else data.replace(b"\r\n", b"\n")
 
 
 def _same(root: Path, f: File) -> bool:
@@ -393,6 +473,8 @@ def in_the_way(root: Path, files: list[File]) -> list[str]:
     """Files of the app's own where Rekha's would go, and Rekha's that somebody changed by hand."""
     manifest = Manifest.load(root)
     out = []
+    if not manifest.files:
+        out += [f"{folder}/ is the app's own, and Rekha keeps its files there" for folder in _taken(root, files)]
     for f in files:
         if f.kind != "owned" or f.path == SETUP or not (root / f.path).exists():
             continue
@@ -408,6 +490,39 @@ def in_the_way(root: Path, files: list[File]) -> list[str]:
     return out
 
 
+def _taken(root: Path, files: list[File]) -> list[str]:
+    """Rekha's two folders, where the app has something of its own in one."""
+    mine = {f.path for f in files}
+    return [
+        folder
+        for folder in (".rekha", GUARD)
+        if any(p.is_file() and p.relative_to(root).as_posix() not in mine for p in (root / folder).rglob("*"))
+    ]
+
+
+def _nowhere(root: Path, setup: dict[str, Any]) -> list[str]:
+    """Places the setup names that hold no file: a rule on one would never say a word."""
+    from rekha.nevers import _load
+    from rekha.readiness.files import Folder
+
+    paths, out = Folder(root).paths, []
+    checklib = _load(HERE / "checks/checklib.py")
+    named = [("tests", g) for g in setup["tests"]] + [("migrations", g) for g in setup["migrations"]]
+    for never in nevers(setup):
+        named += [(never["id"], g) for c in never["checks"] for k in ("allowed", "frozen", "ask") for g in c.get(k, [])]
+    for who, glob in named:
+        forms = [form for g in _spelled([glob]) for form in _forms(g)]
+        if not any(checklib.matches(p, forms) for p in paths):
+            out.append(f"{who}: `{glob}`")
+    return out
+
+
+def _forms(glob: str) -> list[str]:
+    """As the checks read a place (against_main.py, spelled_out): a folder covers what is in it."""
+    glob = glob.rstrip("/")
+    return [glob, f"{glob}/**"] if "/" in glob else [glob, f"{glob}/**", f"**/{glob}", f"**/{glob}/**"]
+
+
 def _left_over(manifest: Manifest, files: list[File]) -> list[str]:
     return [r for r, e in manifest.files.items() if e.kind == "owned" and r not in {f.path for f in files}]
 
@@ -415,9 +530,17 @@ def _left_over(manifest: Manifest, files: list[File]) -> list[str]:
 # --- what the owner sees, and the writing ---
 
 
-def _ready(root: Path, files: list[File]) -> None:
+def _ready(root: Path, files: list[File], setup: dict[str, Any]) -> None:
     if not (root / ".git").exists():
         raise AdoptError("This folder isn't the top of a git repo. Fix: run it there.")
+    for f in files:
+        _read(root, f.path)
+    if wrong := _nowhere(root, setup):
+        raise AdoptError(
+            f"Nothing was written: no file is where {SETUP} says:\n"
+            + "\n".join(f"- {w}" for w in wrong)
+            + "\nFix: write each place as git does (`git ls-files`), or take it out."
+        )
     if stops := in_the_way(root, files):
         raise AdoptError(
             "Nothing was written, because these are in the way:\n"
@@ -428,8 +551,9 @@ def _ready(root: Path, files: list[File]) -> None:
 
 
 def page(root: Path, setup: dict[str, Any]) -> str:
+    setup = numbered(setup, _given(root))
     files = planned(root, setup)
-    _ready(root, files)
+    _ready(root, files, setup)
     new = [f.path for f in files if not (root / f.path).exists() or f.path == SETUP]
     added = [f.path for f in files if f.kind == "joined" and f.path not in new and not _same(root, f)]
     changed = [f.path for f in files if f.kind == "owned" and f.path not in new and not _same(root, f)]
@@ -443,6 +567,8 @@ def page(root: Path, setup: dict[str, Any]) -> str:
             lines += ["", f"{title}:", *(f"- {p}" for p in paths)]
     lines += ["", "What must never happen, and how each is kept:"]
     lines += [f"- {n['id']} {n['text']} ({n['how']})" for n in nevers(setup)] or ["- nothing was named"]
+    if missing := _unchecked(root, setup):
+        lines += ["", "What nothing checks here:", *(f"- {m}" for m in missing)]
     if hidden := ignored(root, files):
         lines += ["", "git ignores these here, so nobody else would get them. Fix: take them out of .gitignore:"]
         lines += [f"- {p}" for p in hidden]
@@ -450,6 +576,23 @@ def page(root: Path, setup: dict[str, Any]) -> str:
     if counts:
         lines += ["", "Already in the app today, and never reported (only new ones are):", *(f"- {c}" for c in counts)]
     return "\n".join(lines) + "\n"
+
+
+def _unchecked(root: Path, setup: dict[str, Any]) -> list[str]:
+    from rekha.nevers import _load
+    from rekha.readiness.files import Folder
+
+    out = []
+    if not setup["tests"]:
+        out.append("a test that is switched off: no tests were found")
+    if not setup["migrations"]:
+        out.append("a change to the database: no migrations were found")
+    checklib = _load(HERE / "checks/checklib.py")
+    forms = [form for g in _spelled(setup["tests"]) for form in _forms(g)]
+    ends = {Path(p).suffix for p in Folder(root).paths if checklib.matches(p, forms)}
+    if unread := sorted(ends - READ_TESTS - {"", ".snap", ".json", ".md", ".txt", ".yml", ".yaml"}):
+        out.append(f"a test that is switched off in a {', '.join(unread)} file: Rekha can't read those")
+    return out
 
 
 def ignored(root: Path, files: list[File]) -> list[str]:
@@ -467,34 +610,37 @@ def today(root: Path, setup: dict[str, Any]) -> list[str]:
 
     uses, checklib = _load(HERE / "checks/uses.py"), _load(HERE / "checks/checklib.py")
     folder, out = Folder(root), []
-    wanted = [(n["id"], c) for n in nevers(setup) for c in n["checks"] if "uses" in c]
+    wanted = [(c["rule"], c) for c in checks(setup) if c["check"] == "banned-api"]
     if not wanted:
         return []
-    texts = {p: folder.text(p) or "" for p in checklib.checked(folder.paths) if uses.is_code(p)}
+    texts = {p: folder.text(p) or "" for p in checklib.checked(folder.paths) if uses.reads(p, "A_B")}
     for rule, c in wanted:
-        allowed = [g for p in c.get("allowed", []) for g in (p, f"{p.rstrip('/')}/**")]
+        allowed = [form for p in c["allowed"] for form in _forms(p)]
         found = {
             p: len(lines)
             for p, text in texts.items()
-            if not checklib.matches(p, allowed) and (lines := uses.uses(p, text, c["uses"]))
+            if uses.reads(p, c["pattern"])
+            and not checklib.matches(p, allowed)
+            and (lines := uses.uses(p, text, c["pattern"]))
         }
         if found:
             where = ", ".join(list(found)[:3]) + (f" and {len(found) - 3} more files" if len(found) > 3 else "")
             n = sum(found.values())
-            out.append(f"{rule}: {n} use{'s' if n > 1 else ''} of `{c['uses']}` ({where})")
+            out.append(f"{rule}: {n} use{'s' if n > 1 else ''} of `{c['pattern']}` ({where})")
     return out
 
 
 def write(root: Path, setup: dict[str, Any]) -> list[str]:
     """The files written. A second run with the same answers writes nothing."""
     files = planned(root, setup)
-    _ready(root, files)
+    _ready(root, files, setup)
     branch = _checked_out(root)
     if branch == setup["main"]:
         raise AdoptError(
             f"`{branch}` is checked out, and the setup goes in by a pull request. Fix: git switch -c rekha-setup."
         )
     manifest = Manifest.load(root)
+    manifest.rekha_version = rekha.__version__
     wrote = []
     for f in files:
         path = root / f.path

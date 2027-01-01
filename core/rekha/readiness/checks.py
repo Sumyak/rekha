@@ -660,12 +660,25 @@ def env_ignored(folder: Folder) -> list[Finding]:
 SECRETS = (
     ("a private key", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----")),
     ("a cloud access key id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("a cloud secret key", re.compile(r"(?i:secret_?access_?key)[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9/+]{40}"
+                                      r"(?![A-Za-z0-9/+])")),
     ("a GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})")),
-    ("a Slack token", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}")),
-    ("a live payments key", re.compile(r"\b[rs]k_live_[A-Za-z0-9]{20,}")),
-    ("a Google API key", re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b")),
-    ("an AI provider key", re.compile(r"\bsk-(?:ant-|proj-)[A-Za-z0-9_\-]{20,}")),
-)
+    ("a GitLab token", re.compile(r"\bglpat-[A-Za-z0-9_\-]{20,}")),
+    ("a Slack token", re.compile(r"\b(?:xox[abposr]|xapp)-[A-Za-z0-9-]{10,}")),
+    ("a Slack address that takes messages", re.compile(r"hooks\.slack\.com/services/T\w+/B\w+/\w{20,}")),
+    ("a live payments key", re.compile(r"\b(?:[rs]k_live_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9+/]{24,})")),
+    ("a Google API key", re.compile(r"\b(?:AIza[0-9A-Za-z_\-]{35}\b|GOCSPX-[A-Za-z0-9_\-]{20,})")),
+    ("an AI provider key", re.compile(r"\b(?:sk-(?:ant-|proj-|svcacct-|admin-)[A-Za-z0-9_\-]{20,}"
+                                      r"|sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}|hf_[A-Za-z]{30,})")),
+    ("a package registry token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("a mail service key", re.compile(r"\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{32,}")),
+    ("a shop or host token", re.compile(r"\b(?:shp(?:at|ca|pa|ss)_[a-f0-9]{32}|dop_v1_[a-f0-9]{64})\b")),
+    # An address of another machine (its name has a dot) with a real password in it, not `${PASSWORD}` or `password`.
+    ("an address with its password", re.compile(
+        r"\b[a-z][a-z0-9+]*://[^\s:/@'\"]*:(?!(?i:pass|pw|secret|your|change|example|x{3}|\*))(?![^@\s]*[${<%{])[^\s@/'\"]{6,}"
+        r"@(?!127\.|0\.0\.|10\.|192\.168\.|host\.docker|[^\s/:'\"]*\.(?:local|test|invalid|localhost|internal)\b|[^\s/:'\"]*example\.)"
+        r"[\w-]+\.[\w.-]+")),
+)  # fmt: skip
 MAX_SCANNED = 20_000  # files read for secrets
 MAX_SCANNED_BYTES = 200 * 1024 * 1024  # and bytes, all together (each file's first MAX_READ bytes)
 

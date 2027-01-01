@@ -37,8 +37,25 @@ spec.loader.exec_module(uses)
         ("a.py", "payments.refund", "from payments import charge\n\ncharge.refund()", []),
         ("a.rb", "Pay::Refund", "Pay::Refund.create # no", [1]),
         ("a.go", "pay.Refund", "pay.Refund(ctx) // pay.Refund", [1]),
+        ("a.ts", "gateway.refund", "import {\n  x,\n  refund as r,\n} from '../payments/gateway';\nr(1)", [3]),
+        ("a.vue", "gateway.refund", "<script>\nimport * as gw from '@/gateway'\ngw.refund(1)", [3]),
+        ("a.js", "gateway.refund", "const { refund } = require('./gateway')", [1]),
+        ("a.js", "gateway.refund", "const { refund } = gateway;\nconst { b } = other;", [1]),
+        ("a.ts", "gateway.refund", "import { refund } from './other';\nimport { pay } from './gateway'", []),
+        ("a.go", "gateway.Refund", 'import gw "app/gateway"\n\nvar a = gw.Refund(1)', [3]),
+        ("a.rb", "gateway.refund", "gateway&.refund", [1]),
+        ("a.ts", "gateway.refund", "url.replace(/\\/*$/, '');\ngateway.refund(1)", [2]),
+        ("a.tsx", "gateway.refund", "<p>any image/* or https://x.example</p>;\ngateway.refund(1)", [2]),
+        ("a.yml", "api.pay.example", "# api.pay.example\nurl: https://api.pay.example/v1", [2]),
+        ("Dockerfile", "PAY_KEY", "ENV PAY_KEY=x", [1]),
         ("a.sql", "audit_log", "-- audit_log\nDELETE FROM audit_log;", [2]),
     ],
 )
 def test_uses(path: str, name: str, text: str, lines: list[int]) -> None:
     assert uses.uses(path, text, name) == lines
+
+
+def test_which_files_are_read_for_a_name() -> None:
+    assert uses.reads("a.ts", "refund") and uses.reads("config/a.yml", "PAY_KEY") and uses.reads("bin/pay", "a.b")
+    assert not uses.reads("locales/en.json", "refund") and not uses.reads("README.md", "PAY_KEY")
+    assert not uses.reads("package-lock.json", "pay-sdk")

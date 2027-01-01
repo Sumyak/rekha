@@ -71,7 +71,7 @@ def test_a_workspace_with_a_python_api(tmp_path):
         ("pnpm install --frozen-lockfile", "."),
         ("uv sync --locked", "apps/api"),
     ]
-    assert found.migrations == ["apps/api/shop/migrations/[0-9]*.py"]
+    assert found.migrations == ["**/migrations/[0-9]*.py"]
 
 
 @pytest.mark.parametrize(

@@ -24,9 +24,24 @@ from rekha.readiness.files import Folder
 # Folders whose files are made, installed, or only play a part in tests: nothing of the app's own is looked for there.
 ASIDE = NOT_A_PROJECT | {"test", "tests", "__tests__", "mocks", "__mocks__", "docs", "doc", "dist", "build", "e2e"}
 MIGRATION_FOLDERS = {"migrations", "migration", "migrate", "drizzle", "versions"}
-MIGRATION_FILES = (".sql", ".py", ".js", ".ts", ".mjs", ".cjs", ".rb", ".go")
+MIGRATION_FILES = (
+    ".sql",
+    ".py",
+    ".js",
+    ".ts",
+    ".mjs",
+    ".cjs",
+    ".rb",
+    ".go",
+    ".php",
+    ".cs",
+    ".java",
+    ".kt",
+    ".ex",
+    ".exs",
+)
 # A migration's file name carries its place in the order, in front or (Alembic) anywhere.
-ORDERED = re.compile(r"^(?:V?\d{3,}|[0-9a-f]{12}_|Migration\d{6,})", re.I)
+ORDERED = re.compile(r"^(?:V?\d{3,}|V\d[\d._]*__|[0-9a-f]{12}_|Migration\d{6,})", re.I)
 # The scripts of a package.json that check something, by the group each belongs to; the first name found counts.
 SCRIPTS = {
     "format": ("format:check", "check:format", "fmt:check", "prettier:check", "check-format"),
@@ -53,6 +68,15 @@ TESTS = {
     "**/tests.py": r"(?:^|/)tests\.py$",
     "**/*_test.go": r"_test\.go$",
     "**/*_spec.rb": r"_spec\.rb$",
+    "**/*_test.rb": r"_test\.rb$",
+    "**/src/test/**": r"(?:^|/)src/test/.*\.(?:java|kt|groovy|scala)$",
+    "**/*Test.php": r"Test\.php$",
+    "**/*Test.cs": r"Test\.cs$",
+    "**/*Tests.cs": r"Tests\.cs$",
+    "**/*Tests.swift": r"Tests\.swift$",
+    "**/tests/**/*.rs": r"(?:^|/)tests/.*\.rs$",
+    "**/*_test.exs": r"_test\.exs$",
+    "**/*_test.dart": r"_test\.dart$",
 }
 PLACEHOLDER = "no test specified"
 GROUPS = ("format", "lint", "types", "unit", "e2e")
@@ -320,11 +344,12 @@ def _migrations(folder: Folder) -> tuple[list[str], list[str]]:
             groups["/".join(parts), path.suffix] += 1
     known, unread = [], []
     for (where, suffix), _ in sorted(groups.items()):
-        # A Django folder's other Python files aren't migrations, and neither are a tool's own notes.
-        glob = (
-            f"{where}/[0-9]*{suffix}" if suffix == ".py" and parts_named(where, "migrations") else f"{where}/*{suffix}"
-        )
+        # A Django app's other Python files aren't migrations. An app made later has such a folder of its own.
+        django = suffix == ".py" and parts_named(where, "migrations")
+        glob = f"**/migrations/[0-9]*{suffix}" if django else f"{where}/*{suffix}"
         (known if _readable(folder, where, suffix) else unread).append(glob)
+    known, unread = list(dict.fromkeys(known)), list(dict.fromkeys(unread))
+    unread = [glob for glob in unread if glob not in known]
     return known, unread
 
 

@@ -5,11 +5,11 @@ Each instance has:
     allowed   globs of the places that may use it
     message   what was found; fix: what to do instead
 
-A use that is on main is not reported, and neither is one that only moved. Written by Rekha; standard library only."""
+A use that is on main is not reported, nor one that only moved, nor one in a file that the owner's yes, in a decision
+of this change, names. Written by Rekha; standard library only."""
 
 from __future__ import annotations
 
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -30,14 +30,6 @@ def _name(instance: dict[str, Any]) -> tuple[str, list[str]]:
     return name.strip(), checklib.strings(instance.get("allowed"), f"{where}: allowed")
 
 
-def _lines(path: str, data: bytes | None, name: str) -> list[tuple[int, str]]:
-    text = added.text_of(data)
-    if text is None:
-        return []
-    rows = text.splitlines()
-    return [(n, rows[n - 1].strip() if n <= len(rows) else "") for n in uses.uses(path, text, name)]
-
-
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
     change = against_main.of(root)
     found = []
@@ -45,32 +37,11 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         name, allowed = _name(i)
         forms = [form for glob in allowed for form in against_main.spelled_out(glob)]
 
-        def looked_at(path: str, forms: list[str] = forms) -> bool:
-            return uses.is_code(path) and not checklib.matches(path, forms)
+        def looked_at(path: str, name: str = name, forms: list[str] = forms) -> bool:
+            return uses.reads(path, name) and not checklib.matches(path, forms)
 
-        here = [p for p in added.changed(change) if looked_at(p)]
-        now = {p: _lines(p, change.now(p), name) for p in here}
-        before = {p: _lines(p, change.was(p), name) for p in here}
-        # What left another file of this change, from a place that wasn't allowed either, may turn up in this one.
-        gone = Counter[str]()
-        for path, kind in change.paths.items():
-            if kind in "MD" and looked_at(path):
-                gone += Counter(text for _, text in _lines(path, change.before(path), name))
-                gone -= Counter(text for _, text in _lines(path, change.now(path), name))
-        for path in here:
-            more = len(now[path]) - len(before[path])
-            if more <= 0:
-                continue
-            old = Counter(text for _, text in before[path])
-            for line, text in now[path]:
-                if old[text] > 0:
-                    old[text] -= 1
-                elif gone[text] > 0:
-                    gone[text] -= 1
-                    more -= 1
-                elif more > 0:
-                    more -= 1
-                    found.append(Violation(i["rule"], path, line, i["message"], i["fix"]))
+        places = added.more(change, looked_at, lambda path, text, name=name: uses.uses(path, text, name))
+        found += [Violation(i["rule"], p, n, i["message"], i["fix"]) for p, n in places if not change.asked(p)]
     return found
 
 

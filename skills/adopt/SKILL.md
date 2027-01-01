@@ -77,11 +77,13 @@ Write `.rekha/setup.json`:
 
 | Check | It keeps |
 |---|---|
-| `{"uses": "gateway.refund", "allowed": ["src/payments"]}` | a function, class, package, setting or web address to some places. `"name()"` means only calls of it |
+| `{"uses": "gateway.refund", "allowed": ["src/payments"]}` | a function, class, package, setting or web address to some places; tests may always name it. `"name()"` means only calls of it |
 | `{"frozen": ["invoices/**"]}` | files that never change once on the main branch |
 | `{"ask": ["src/prices.ts"]}` | files that change only with the owner's yes, written down |
 | `{"commands": ["npm run prices"]}` | commands only the owner runs; the guard refuses them |
 | `{"test": true}` | what the app does, by a test that names the rule. Until one does, every run says so |
+
+Every place named must hold a file today, written as git does (`git ls-files`), or `plan` stops. On a later run keep each never's `n`: tests name the rule by it.
 
 Pick the one that catches the real mistake. A `uses` rule that finds dozens of places outside `allowed` today is either not how the app works, or has the wrong places: look again. Where none fits, leave `checks` empty and say why in `why_unchecked`: the rule still stands on the page, and the owner hears that nothing checks it.
 

@@ -17,7 +17,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 START, END = "rekha:start", "rekha:end"
-GUARD = ".claude/guard/guard"  # a hook that runs it is Rekha's, in every program's settings
+GUARD = re.compile(r"/\.claude/guard/guard[\"']?\s*$")  # a hook that runs it is Rekha's, in every program's settings
 NOTE = "written by Rekha; `/rekha:adopt` updates it"
 
 
@@ -51,11 +51,11 @@ def join(rel: str, current: bytes | None, part: bytes) -> bytes:
     if _is_json(rel):
         return _join_json(rel, current, part)
     text = _decoded(rel, current) if current is not None else ""
-    crlf = "\r\n" in text
-    text = text.replace("\r\n", "\n")
+    crlf = text.count("\r\n") * 2 > text.count("\n")
     start, end = _marks(rel)
     gap = "\n" if start.startswith("<!--") else ""  # as the usual formatters leave Markdown
     block = f"{start}\n{gap}{part.decode('utf-8').strip(chr(10))}\n{gap}{end}\n"
+    block = block.replace("\n", "\r\n") if crlf else block
     found = list(_block(rel).finditer(text))
     if len(found) > 1 or len(re.findall(START, text)) != len(found):
         raise JoinError(
@@ -65,10 +65,11 @@ def join(rel: str, current: bytes | None, part: bytes) -> bytes:
     if found:
         out = text[: found[0].start()] + block + text[found[0].end() :]
     elif text.strip():
-        out = text.rstrip("\n") + "\n\n" + block
+        line = "\r\n" if crlf else "\n"
+        out = text.rstrip("\r\n") + line * 2 + block
     else:
         out = f"#!/bin/sh\n{block}" if rel.startswith((".husky/", ".githooks/")) and current is None else block
-    return (out.replace("\n", "\r\n") if crlf else out).encode("utf-8")
+    return out.encode("utf-8")
 
 
 def holds(rel: str, current: bytes | None, part: bytes) -> bool:
@@ -83,20 +84,25 @@ def leave(rel: str, current: bytes, part: bytes) -> bytes | None:
         data = _without(_json(rel, current), json.loads(part))
         return _dumped(data, _decoded(rel, current)) if data else None
     text = _decoded(rel, current)
-    crlf = "\r\n" in text
-    text = text.replace("\r\n", "\n")
-    out = re.sub(r"\n\n\Z", "\n", _block(rel).sub("", text))
+    out = re.sub(r"(\r?\n)\r?\n\Z", r"\1", _block(rel).sub("", text))
     if not out.strip() or out.strip() == "#!/bin/sh":
         return None
-    return (out.replace("\n", "\r\n") if crlf else out).encode("utf-8")
+    return out.encode("utf-8")
 
 
 # --- JSON: what the app's file lacks is added; a value it has is never changed ---
 
 
+def _once(rel: str, pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    names = [name for name, _ in pairs]
+    if twice := next((n for n in names if names.count(n) > 1), None):
+        raise JoinError(f"{rel} has `{twice}` twice in one place, and only the last one counts. Fix: join the two.")
+    return dict(pairs)
+
+
 def _json(rel: str, data: bytes) -> dict[str, Any]:
     try:
-        found = json.loads(_decoded(rel, data) or "{}")
+        found = json.loads(_decoded(rel, data) or "{}", object_pairs_hook=lambda pairs: _once(rel, pairs))
     except (ValueError, RecursionError) as e:
         raise JoinError(f"{rel} isn't plain JSON ({e}), so nothing can be added to it. Fix: correct it.") from None
     if not isinstance(found, dict):
@@ -109,7 +115,8 @@ def _dumped(data: dict[str, Any], like: str) -> bytes:
     m = re.search(r"\n([ \t]+)\"", like)
     indent: str | int = m.group(1) if m else 2
     end = "\n" if not like or like.endswith("\n") else ""
-    return (json.dumps(data, indent=indent, ensure_ascii=False) + end).encode("utf-8")
+    text = json.dumps(data, indent=indent, ensure_ascii=False) + end
+    return (text.replace("\n", "\r\n") if "\r\n" in like else text).encode("utf-8")
 
 
 def _without_old_hooks(theirs: Any, mine: Any) -> Any:
@@ -122,7 +129,7 @@ def _without_old_hooks(theirs: Any, mine: Any) -> Any:
     for item in theirs:
         if not isinstance(item, dict) or (isinstance(mine, list) and item in mine):
             kept.append(item)
-        elif GUARD not in str(item.get("command", "")):
+        elif not GUARD.search(str(item.get("command", ""))):
             left = _without_old_hooks(item, None)
             if left == item or left.get("hooks") != []:
                 kept.append(left)
