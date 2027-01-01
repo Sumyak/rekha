@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import importlib
 import io
 import json
 import os
@@ -31,6 +32,7 @@ import time
 import tomllib
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
@@ -183,11 +185,23 @@ def shard_env(folder: str, index: int) -> dict[str, str]:
     return {"APP_DB_NAME": own.db_name, "APP_DB_PORT": base["APP_DB_PORT"], "APP_WEB_PORT": base["APP_WEB_PORT"]}
 
 
+def collected() -> list[str]:
+    """What pytest calls a test file here, from its own setting: a list of our own would leave out, without a word,
+    the files of somebody who added a pattern there."""
+    try:
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        project = {}
+    names = project.get("tool", {}).get("pytest", {}).get("ini_options", {}).get("python_files")
+    if names is None:
+        return ["test_*.py", "*_test.py"]  # pytest's default
+    return names.split() if isinstance(names, str) else list(names)
+
+
 def test_files(step: dict[str, Any]) -> list[str]:
-    """The test files pytest collects (pyproject.toml's python_files) in the step's folders: test_*.py, and the
-    planted tests."""
+    """The test files pytest collects in the step's folders, and the planted tests."""
     patterns = step.get("shard_files") or [
-        *(f"{folder}**/test_*.py" for folder in step.get("tests", [])),
+        *(f"{folder}**/{name}" for folder in step.get("tests", []) for name in collected()),
         f"{stack.RULE_TESTS}/planted/r_*.py",
     ]
     tops = {ROOT / folder for folder in step.get("tests", [])}
@@ -247,30 +261,90 @@ def not_run_message(step_id: str, said: str, command: str) -> str:
     )
 
 
+def _missing(tool: str) -> str:
+    what = " (it installs the pinned pnpm, and says what's missing if it can't)" if tool == "pnpm" else ""
+    return f"Can't run `{tool}`: it isn't installed. Fix: run `make setup`{what}, then try again.\n"
+
+
 def run_command(argv: list[str], cwd: str, env: dict[str, str]) -> int:
     try:
         return subprocess.run(argv, cwd=ROOT / cwd, env=env, check=False).returncode
     except FileNotFoundError:
-        what = " (it installs the pinned pnpm, and says what's missing if it can't)" if argv[0] == "pnpm" else ""
-        print(
-            f"Can't run `{argv[0]}`: it isn't installed. Fix: run `make setup`{what}, then try again.", file=sys.stderr
-        )
+        print(_missing(argv[0]), end="", file=sys.stderr)
         return 127
+
+
+def at_once() -> int:
+    """How many commands run side by side: one for each processor, with 4 GB of memory each, and four at most."""
+    try:
+        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    except (AttributeError, OSError, ValueError):
+        memory = 8.0
+    return max(1, min(MAX_SHARDS, os.cpu_count() or 1, round(memory / 4)))
+
+
+Job = tuple[list[str], str, dict[str, str], bool]  # the command, its folder, its environment, whether it goes first
+
+
+def side_by_side(jobs: list[Job], workers: int) -> Iterator[tuple[int, float, str]]:
+    """Run the jobs, `workers` at a time, and give each one's exit code, seconds and output in the jobs' order, as
+    soon as it and the ones before it are done. Each job's output is kept whole, so two failures never mix. Nobody
+    would see a question one of them asks, so they have no keyboard: it fails at once."""
+    started: list[subprocess.Popen[bytes]] = []
+
+    def one(job: Job) -> tuple[int, float, str]:
+        argv, cwd, env, _ = job
+        began = time.monotonic()
+        with tempfile.TemporaryFile() as out:
+            try:
+                process = subprocess.Popen(
+                    argv, cwd=ROOT / cwd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out
+                )
+                started.append(process)
+                code = process.wait()
+            except FileNotFoundError:
+                code = 127
+                out.write(_missing(argv[0]).encode())
+            out.seek(0)
+            said = out.read().decode(errors="replace")
+        return code, time.monotonic() - began, said
+
+    pool = ThreadPoolExecutor(workers)
+    try:
+        order = sorted(range(len(jobs)), key=lambda i: not jobs[i][3])
+        running = {i: pool.submit(one, jobs[i]) for i in order}
+        for i in range(len(jobs)):
+            yield running[i].result()
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)  # stopped early: what hasn't started never does,
+        for process in started:  # and what runs is stopped too
+            if process.poll() is None:
+                process.terminate()
+        pool.shutdown()
 
 
 def run_sharded(step: dict[str, Any], env: dict[str, str]) -> int:
     files = test_files(step)
-    count = max(1, min(MAX_SHARDS, os.cpu_count() or 1, len(files)))
+    count = min(at_once(), len(files))
     if count <= 1:
         return run_command(step["run"], step.get("cwd", "."), env)
-    folder = ROOT.name
-    procs = []
-    for i, part in enumerate(split_shards(files, count)):
-        shard = {**env, **shard_env(folder, i)}
-        procs.append(subprocess.Popen([*step["run"], *part], cwd=ROOT / step.get("cwd", "."), env=shard))
-    codes = [p.wait() for p in procs]
-    ok = step.get("ok_codes", [0])
-    return next((c for c in codes if c not in ok), 0)
+    jobs: list[Job] = [
+        ([*step["run"], *part], step.get("cwd", "."), {**env, **shard_env(ROOT.name, i)}, False)
+        for i, part in enumerate(split_shards(files, count))
+    ]
+    bad, why = 0, ""
+    for i, (code, took, said) in enumerate(side_by_side(jobs, count), 1):
+        print(f"part {i} of {count} of {step['id']}  {took:.1f}s\n{said.rstrip()}", flush=True)
+        if code not in step.get("ok_codes", [0]) and not bad:
+            bad, why = code, f"part {i} failed: {(said.strip().splitlines() or ['it said nothing'])[-1]}"
+    if bad:  # last, since a part that passed may have come after it
+        print(why, flush=True)
+    return bad
+
+
+def is_quick(step: dict[str, Any]) -> bool:
+    """A step that only reads the code: no tests, no database, no servers of its own."""
+    return step.get("group") not in TESTS and not step.get("db") and not step.get("alone")
 
 
 def in_ci() -> bool:
@@ -565,7 +639,8 @@ def only_tests(names: list[str]) -> int:
         what = f"there is no {missing[0]}" if missing else f"{strange[0]} holds no tests"
         print(f"{what}. Fix: name files or folders in {' or '.join(folders)}, from the repo's root.", file=sys.stderr)
         return 2
-    worst, env = 0, base_env()
+    failed: list[str] = []
+    ran, env = 0, base_env()
     for step in steps:
         wanted = [n for n in names if _side(_without_line(n.split("::", 1)[0])[0], steps) == step["id"]]
         if not wanted:
@@ -577,16 +652,64 @@ def only_tests(names: list[str]) -> int:
                 return 1
         cwd = step.get("cwd", ".")
         by_id = any("::" in n for n in wanted)  # a test named by its id runs, also a slow one
-        if step.get("runner") == "playwright":  # --no-deps: the rule specs wait for every other one in a whole run only
-            argv = [*step["run"], "--no-deps", *map(_browser_filter, wanted)]
+        if step.get("runner") == "playwright":
+            runs = [[*step["run"], *part] for part in _browser_parts(wanted, step.get("last"))]
         elif step.get("runner", "pytest") == "pytest":
-            argv = (_without_marker(step["run"]) if by_id else list(step["run"])) + _relative_to(wanted, cwd)
+            runs = [(_without_marker(step["run"]) if by_id else list(step["run"])) + _relative_to(wanted, cwd)]
         else:  # by file: Vitest and Node take no id, and run the whole file
-            argv = [*step["run"], *_relative_to(list(dict.fromkeys(n.split("::", 1)[0] for n in wanted)), cwd)]
+            runs = [[*step["run"], *_relative_to(list(dict.fromkeys(n.split("::", 1)[0] for n in wanted)), cwd)]]
         with alone(step["id"]) if step.get("alone") else nullcontext():
-            print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
-            worst = run_command(argv, cwd, env) or worst  # pytest's 5, nothing collected, is no pass here
-    return 1 if worst else 0
+            for argv in runs:
+                print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
+                ran += 1
+                if run_command(argv, cwd, env):  # pytest's 5, nothing collected, is no pass here
+                    failed.append(f"{step['id']}: {' '.join(argv)}")
+    for what in failed if ran > 1 else []:  # last, since a run that passed may have come after it
+        print(f"FAILED   {what}", flush=True)
+    return 1 if failed else 0
+
+
+def _browser_parts(names: list[str], last: str | None) -> list[list[str]]:
+    """What Playwright is given, run by run. The tests in the step's `last` folder share each role's login and run
+    several at once, so they come after the others: one of those signs a role out, and then they all failed.
+    Otherwise Playwright would run every other test first (--no-deps stops that), however few are named."""
+    late = [n for n in names if last and f"{n}/".startswith(last)]
+    early = [n for n in names if n not in late]
+    if last and any(last.startswith(f"{n.rstrip('/')}/") for n in early):  # a folder that holds them too: in order
+        return [[*map(_browser_filter, names)]]
+    return [["--no-deps", *map(_browser_filter, part)] for part in (early, late) if part]
+
+
+def screen_tests(names: list[str]) -> tuple[dict[str, Any], list[str]] | None:
+    """`make e2e SCREENS=orders,order`: the step, and the command for what every screen must hold (its links, its
+    accessibility, who may open it), for these screens only. All of them take a quarter of an hour and more once an
+    app has some hundreds. None, with the reason said, when a name is no screen's."""
+    try:
+        screens: Any = importlib.import_module("screens")  # a stack without screens has no such tool
+    except ModuleNotFoundError:
+        print("this app has no screen map, so --screens finds no tests. Fix: leave it out.", file=sys.stderr)
+        return None
+    try:
+        rules, title = screens.browser_tests(names)
+    except screens.ScreenMapError as e:
+        print(str(e), file=sys.stderr)
+        return None
+    step = next((s for s in load_steps() if s["id"] == "e2e"), None)
+    if step is None:
+        print("tools/verify_steps.toml has no `e2e` step, so there are no browser tests to run.", file=sys.stderr)
+        return None
+    return step, [*step["run"], "--no-deps", _browser_filter(rules), "--grep", title]
+
+
+def only_screens(step: dict[str, Any], argv: list[str]) -> int:
+    if step.get("db"):
+        db_up, said = ensure_db()
+        if not db_up:
+            print(not_run_message(step["id"], said, "the same command"), flush=True)
+            return 1
+    with alone(step["id"]) if step.get("alone") else nullcontext():
+        print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
+        return 1 if run_command(argv, step.get("cwd", "."), base_env()) else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -609,9 +732,27 @@ def main(argv: list[str] | None = None) -> int:
         help="run exactly these pytest ids with the unit tests' database; report each as passed, failed or not found",
     )
     parser.add_argument("--tests", nargs="+", metavar="PATH", help="run only these tests, and nothing else")
+    parser.add_argument("--screens", metavar="IDS", help="run the browser tests of every screen for these only")
     args = parser.parse_args(argv)
     if isinstance(sys.stdout, io.TextIOWrapper):
-        sys.stdout.reconfigure(errors="backslashreplace")  # a file's name needn't be UTF-8
+        sys.stdout.reconfigure(errors="backslashreplace")  # a file's name, or what a step said, may hold any sign
+    if args.without is not None and (args.screens is not None or args.tests or args.evidence is not None):
+        print("--without goes with --full only. Fix: drop it.", file=sys.stderr)
+        return 2
+    if args.screens is not None:
+        if args.fast or args.full or args.only or args.files is not None or args.base or args.evidence is not None:
+            print("--screens goes with --tests only. Fix: drop the other options.", file=sys.stderr)
+            return 2
+        found = screen_tests([name for part in args.screens.split(",") if (name := part.strip())])
+        if found is None:
+            return 2
+        named = only_tests(args.tests) if args.tests else 0  # first: one of them may sign a role out
+        if named == 2:  # a file that isn't there: said before anything runs
+            return 2
+        worst = only_screens(*found)
+        if named:  # last, since the screens' tests came after them
+            print(f"FAILED   {' '.join(args.tests)}  (see above, before the tests of the screens)", flush=True)
+        return worst or named
     if args.tests:
         if args.fast or args.full or args.only or args.files is not None or args.base or args.evidence is not None:
             print("--tests runs only the tests it is given. Fix: drop the other options.", file=sys.stderr)
@@ -662,7 +803,34 @@ def main(argv: list[str] | None = None) -> int:
     started = time.monotonic()
     db_ready = False
     ok, ended, failed = True, "FAILED", []
+
+    def ended_step(step: dict[str, Any], code: int, took: float) -> bool:
+        if code in step.get("ok_codes", [0]):
+            print(f"ok       {step['id']}  {took:.1f}s", flush=True)
+            return True
+        failed.append(step["id"])
+        print(
+            f"FAILED   {step['id']}  {took:.1f}s  (exit {code}). "
+            f"Alone again: uv run --no-project python tools/verify.py --only {step['id']}",
+            flush=True,
+        )
+        return False
+
+    # The quick steps change nothing and need nothing of each other, so they run side by side.
+    quick = [s for s, why in chosen if why is None and is_quick(s)]
+    workers = at_once()
+    if len(quick) > 1 and workers > 1:
+        print(f"running  {len(quick)} steps, {workers} at a time: {', '.join(s['id'] for s in quick)}", flush=True)
+        jobs: list[Job] = [(command_for(s, name, files), s.get("cwd", "."), env, bool(s.get("long"))) for s in quick]
+        for step, (code, took, said) in zip(quick, side_by_side(jobs, workers), strict=True):
+            print(said, end="" if said.endswith("\n") or not said else "\n")
+            ok = ended_step(step, code, took) and ok
+        done = {s["id"] for s in quick}
+    else:
+        done = set()
     for step, why in chosen:
+        if step["id"] in done:
+            continue
         if why is not None:
             print(f"skipped  {step['id']}  ({why})", flush=True)
             continue
@@ -681,21 +849,14 @@ def main(argv: list[str] | None = None) -> int:
         with alone(step["id"]) if step.get("alone") else nullcontext():
             began = time.monotonic()
             print(f"running  {step['id']}: {' '.join(cmd)}", flush=True)
-            if name == "full" and step.get("shard"):
+            if name in ("verify", "full") and step.get("shard"):
                 code = run_sharded({**step, "run": cmd}, env)
             else:
                 code = run_command(cmd, step.get("cwd", "."), env)
         took = time.monotonic() - began
-        if code in step.get("ok_codes", [0]):
-            print(f"ok       {step['id']}  {took:.1f}s", flush=True)
+        if ended_step(step, code, took):
             continue
         ok = False
-        failed.append(step["id"])
-        print(
-            f"FAILED   {step['id']}  {took:.1f}s  (exit {code}). "
-            f"Alone again: uv run --no-project python tools/verify.py --only {step['id']}",
-            flush=True,
-        )
         if step["id"] == "e2e":  # playwright.config.ts: the rule specs wait for the others
             print(
                 'Where it says "did not run": `make e2e ONLY=frontend/e2e/rules` runs the rule specs alone.', flush=True

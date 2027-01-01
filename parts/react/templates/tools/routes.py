@@ -84,7 +84,9 @@ def check() -> int:
         print("`pnpm` isn't installed. Fix: install it (see `make setup`), then run this again.", file=sys.stderr)
         return 2
     finally:
-        TREE.write_text(before, encoding="utf-8")  # whatever happened, the committed file is put back
+        # Whatever happened, the committed file is put back. Other steps may be reading it, so only when it differs.
+        if not TREE.exists() or TREE.read_text(encoding="utf-8") != before:
+            TREE.write_text(before, encoding="utf-8")
     if done.returncode != 0:
         print("The frontend build failed, so the route tree couldn't be checked:", file=sys.stderr)
         print((done.stdout + done.stderr)[-1200:], file=sys.stderr)

@@ -219,6 +219,7 @@ paths = ["frontend/**"]
 cwd = "frontend"
 alone = true
 tests = ["frontend/e2e"]
+last = "frontend/e2e/rules/"
 runner = "playwright"
 """
 
@@ -237,26 +238,47 @@ def test_a_browser_test_that_is_named_runs_in_the_browser_and_alone(tmp_path):
     fakes = tmp_path / "bin"
     fakes.mkdir()
     (fakes / "pnpm").write_text(
-        f"#!{sys.executable}\nimport json, sys\nopen({str(tmp_path / 'argv')!r}, 'a').write(json.dumps(sys.argv[1:]))\n"
+        f"#!{sys.executable}\nimport json, sys\n"
+        f"print(json.dumps(sys.argv[1:]), file=open({str(tmp_path / 'argv')!r}, 'a'))\n"
     )
     (fakes / "pnpm").chmod(0o755)
 
-    def asked(*names: str) -> list[str]:
+    def asked_all(*names: str) -> list[list[str]]:
         (tmp_path / "argv").unlink(missing_ok=True)
         env = {**os.environ, "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}"}
         argv = [sys.executable, "tools/verify.py", "--tests", *names]
         done = subprocess.run(argv, cwd=root, env=env, text=True, capture_output=True, timeout=120)
         assert done.returncode == 0, done.stdout + done.stderr
-        found: list[str] = json.loads((tmp_path / "argv").read_text())
+        return [json.loads(line) for line in (tmp_path / "argv").read_text().splitlines()]
+
+    def asked(*names: str) -> list[str]:
+        (found,) = asked_all(*names)
         return found
 
     command, only_these = ["exec", "playwright", "test", "--no-deps"], asked("frontend/e2e/shop.spec.ts")
     assert only_these[:4] == command and len(only_these) == 5
     files = [p.as_posix() for p in (root.resolve() / "frontend/e2e").rglob("*.spec.ts")]
     assert [f.rsplit("/", 1)[1] for f in files if re.search(only_these[4], f)] == ["shop.spec.ts"]
-    two = asked("frontend/e2e/orders.spec.ts:40", "frontend/e2e/rules/")[4:]
+    two = [line[4] for line in asked_all("frontend/e2e/orders.spec.ts:40", "frontend/e2e/rules/")]
     assert two[0].endswith("$:40") and re.search(two[0][:-3], f"{root.resolve()}/frontend/e2e/orders.spec.ts")
     assert [f.rsplit("/", 1)[1] for f in files if re.search(two[1], f)] == ["roles.spec.ts"]
+
+    # The sign-out test ended the session the rules' tests were using, when somebody named files of both (a trial
+    # agent in the grown shop). So the rules come after, as in a whole run.
+    lines = asked_all("frontend/e2e/rules", "frontend/e2e/shop.spec.ts")
+    assert [line[3:4] for line in lines] == [["--no-deps"]] * 2
+    assert ["rules" in line[4].rsplit("e2e", 1)[1] for line in lines] == [False, True]
+    (fakes / "pnpm").rename(fakes / "kept")
+    (fakes / "pnpm").write_text(f"#!{sys.executable}\nimport sys\nsys.exit('shop' in sys.argv[5].split('e2e')[1])\n")
+    (fakes / "pnpm").chmod(0o755)
+    env = {**os.environ, "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}"}
+    argv = [sys.executable, "tools/verify.py", "--tests", "frontend/e2e/rules", "frontend/e2e/shop.spec.ts"]
+    done = subprocess.run(argv, cwd=root, env=env, text=True, capture_output=True, timeout=120)
+    last = done.stdout.splitlines()[-1]
+    assert done.returncode == 1 and last.startswith("FAILED   e2e: ") and "shop" in last.split("e2e", 2)[2], done.stdout
+    (fakes / "kept").replace(fakes / "pnpm")
+    (everything,) = asked_all("frontend/e2e", "frontend/e2e/rules/roles.spec.ts")
+    assert "--no-deps" not in everything  # a folder that holds both: Playwright's own order
     assert asked("frontend/src/shop.test.ts") == ["exec", "vitest", "run", "src/shop.test.ts"]
 
 

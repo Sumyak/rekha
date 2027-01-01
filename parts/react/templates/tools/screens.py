@@ -28,6 +28,7 @@ NAV = Path("frontend/src/app/nav.ts")
 ROLES = Path("frontend/src/shared/roles.ts")
 ROLE_SCREENS = Path(stack.MODULES, "accounts/role_screens.json")
 SNAPSHOTS = Path("frontend/e2e/rules/__snapshots__")  # each role's menu, for e2e/rules/roles.spec.ts
+RULE_SPECS = "frontend/e2e/rules"  # the browser tests that open every screen
 SOURCES = Path("frontend/src")
 SCREENS_BEGIN, SCREENS_END = "// screens:begin", "// screens:end"
 SPREAD_ROLES = "...roles"  # `roles: [...roles]` means every role
@@ -247,6 +248,26 @@ def find(name: str, screens: list[Screen]) -> list[Screen]:
             str(s["canonicalFor"] or "").replace("_", "-").lower(),
         }
     ]
+
+
+def browser_tests(names: list[str], root: Path = ROOT) -> tuple[str, str]:
+    """For `make e2e SCREENS=`: the folder of the browser tests that open every screen, and the pattern that finds the
+    ones about these screens by their names."""
+    listed = read_map(root)[1]
+    wanted: set[str] = set()
+    if not names:
+        raise ScreenMapError(f"no screen is named. Fix: give ids from {NAV.as_posix()}, with commas between them.")
+    for name in names:
+        found = find(name, listed) or [s for s in listed if name in {t["id"] for t in s["tabs"]}]  # opened with it
+        if not found:
+            raise ScreenMapError(
+                f"{NAV.as_posix()} has no screen `{name}`. Fix: give ids from it, with commas between them."
+            )
+        wanted.update(str(s["id"]) for s in found)
+    ids = "|".join(re.escape(i) for i in sorted(wanted))
+    # The three ways a test there names its screen. The id alone would also find a role, a file or a word of the
+    # title (`menu`, `links`) that is written the same.
+    return RULE_SPECS, rf"(^| )({ids}) as [^:]+: loads |: ({ids})(,| opens )|: the links on ({ids}) lead "
 
 
 def uses(root: Path, needles: list[str]) -> list[str]:

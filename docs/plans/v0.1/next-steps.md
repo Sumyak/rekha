@@ -27,7 +27,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 4 | Front end | Done: the small shop (R110, R111, R113), then two large apps (R118, R119, `docs/research/large-app-screens.md`) |
 | 5 | `rekha change` | Done (R120) |
 | 6 | Weekly cleanup | Done (R123) |
-| 7 | Growth trials: 10, 50, 100 features | |
+| 7 | Growth trials: 10, 50, 100 features | Done at 22 and 100 (R130, `docs/research/growth.md`); a push takes 92 s at 331 screens, over its aim of a minute |
 | 8 | The Node pack | The toy pack is done (R129); the Node pack is next |
 | 9 | `/rekha:adopt` | Built (R128, `docs/research/existing-apps.md`). Left: the second user's repo, with their yes |
 | 10 | `/rekha:upgrade` | Done (R127) |

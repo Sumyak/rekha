@@ -10,6 +10,9 @@ typecheck:
 {% if "e2e" in commands %}
 # make e2e ONLY=frontend/e2e/orders.spec.ts: only these browser tests.
 {% endif %}
+{% if "screens" in commands and "e2e" in commands %}
+# make e2e SCREENS=orders,order: what every screen must hold (links, accessibility, roles), for these screens only.
+{% endif %}
 test:
 	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only unit)
 
@@ -21,7 +24,7 @@ verify:
 
 {% if "e2e" in commands %}
 e2e:
-	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only e2e)
+	@$(TOOL) tools/verify.py $(if $(SCREENS),--screens "$(SCREENS)"$(if $(ONLY), --tests $(ONLY)),$(if $(ONLY),--tests $(ONLY),--only e2e))
 
 {% endif %}
 verify-full:

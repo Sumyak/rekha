@@ -1,7 +1,10 @@
 import json
 import os
+import re
+import signal
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -113,6 +116,149 @@ def test_a_failing_test_step_stops_the_ones_after_it(tmp_path):
     )
     done = verify(repo)
     assert done.returncode == 1 and "MARK-S" not in done.stdout and "not run  slow" in done.stdout
+
+
+def test_the_quick_steps_run_side_by_side_and_each_ones_output_stays_whole(tmp_path):
+    """On an app of 100 features the quick steps one after another took most of three minutes."""
+    meet = (
+        "import pathlib, sys, time\n"
+        "me, other = sys.argv[1:]\n"
+        "print(me + '-first', flush=True); pathlib.Path(me + '.here').touch()\n"
+        "end = time.time() + 30\n"
+        "while not pathlib.Path(other + '.here').exists():\n"
+        "    time.sleep(0.05)\n"
+        "    assert time.time() < end, 'the other step never started'\n"
+        "print(me + '-last'); sys.exit(4 if me == 'a' else 0)\n"
+    )
+    repo = write_repo(
+        tmp_path,
+        [
+            step("a", [sys.executable, "-c", meet, "a", "b"]),
+            step("b", [sys.executable, "-c", meet, "b", "a"]),
+            step("unit-py", say("print('MARK-T')"), group="unit"),
+        ],
+    )
+    tool = load_tool("tools/verify.py")
+    if tool.at_once() < 2:
+        pytest.skip("one step at a time on this computer")
+    done = verify(repo)
+    lines = [line.split("  ")[0] for line in done.stdout.splitlines()]
+    assert lines[1:6] == ["a-first", "a-last", "FAILED", "b-first", "b-last"], done.stdout
+    assert done.returncode == 1 and "MARK-T" not in done.stdout and done.stdout.splitlines()[-1].endswith(": a")
+
+
+def test_steps_that_need_the_database_or_their_turn_never_run_beside_another():
+    tool = load_tool("tools/verify.py")
+    assert tool.is_quick({"group": "lint"})
+    for other in ({"group": "unit"}, {"group": "e2e"}, {"group": "x", "db": True}, {"group": "x", "alone": True}):
+        assert not tool.is_quick(other)
+
+
+def test_a_long_step_starts_first_and_the_answers_keep_the_jobs_order(tmp_path):
+    tool = load_tool("tools/verify.py")
+    log = tmp_path / "log"
+    job = f"import sys; open({str(log)!r}, 'a').write(sys.argv[1]); print(sys.argv[1]); sys.exit(int(sys.argv[1]))"
+    jobs = [([sys.executable, "-c", job, str(i)], str(tmp_path), dict(os.environ), i == 2) for i in range(3)]
+    jobs.append((["no-such-tool-here"], str(tmp_path), dict(os.environ), False))
+    got = [(code, said.strip()) for code, _, said in tool.side_by_side(jobs, 1)]
+    assert got[:3] == [(0, "0"), (1, "1"), (2, "2")] and log.read_text() == "201"
+    assert got[3][0] == 127 and "make setup" in got[3][1]
+
+
+@pytest.mark.parametrize(
+    ("cpus", "gigabytes", "expected"), [(8, 32, 4), (4, 15.6, 4), (8, 8, 2), (2, 7, 2), (1, 64, 1), (8, 1, 1)]
+)
+def test_how_many_run_at_once_follows_the_computer(monkeypatch, cpus, gigabytes, expected):
+    tool = load_tool("tools/verify.py")
+    monkeypatch.setattr(tool.os, "cpu_count", lambda: cpus)
+    monkeypatch.setattr(tool.os, "sysconf", lambda name: 4096 if name == "SC_PAGE_SIZE" else gigabytes * 2**30 / 4096)
+    assert tool.at_once() == expected
+
+
+@pytest.mark.parametrize("level", ["verify", "full"])
+def test_the_test_files_are_split_and_a_failing_part_fails_the_step(tmp_path, level):
+    run = (
+        "import os, sys\n"
+        "print(os.environ['APP_DB_NAME'], *sys.argv[1:])\n"
+        "sys.exit(any('test_bad' in a for a in sys.argv) or 5 * (len(sys.argv) == 2))"
+    )
+    repo = write_repo(
+        tmp_path, [step("unit-py", say(run), group="unit", tests=["backend/"], shard=True, ok_codes=[0, 5])]
+    )
+    (repo / "backend").mkdir()
+    for name in "abcdefg":
+        (repo / f"backend/test_{name}.py").touch()
+    args = ["--full"] if level == "full" else []
+    good = verify(repo, *args)
+    assert good.returncode == 0, good.stdout + good.stderr
+    assert all(good.stdout.count(f"test_{name}.py") == 1 for name in "abcdefg")
+    (repo / "backend/test_bad.py").touch()
+    bad = verify(repo, *args)
+    assert bad.returncode == 1
+    lines = bad.stdout.splitlines()
+    assert re.match(r"part \d failed: .*test_bad.py", lines[-3]), lines  # last, whichever part came last
+
+
+def test_a_step_that_asks_a_question_beside_others_fails_at_once(tmp_path):
+    """Its question is kept with its output, so nobody would ever see it and answer."""
+    repo = write_repo(tmp_path, [step("asks", say("input('Was it renamed? [y/N] ')")), step("b", say("pass"))])
+    run = [sys.executable, "tools/verify.py"]
+    with subprocess.Popen(run, cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
+        assert process.stdout is not None
+        said = process.stdout.read()  # the keyboard stays open all the while
+    assert process.returncode == 1 and "Was it renamed?" in said
+
+
+def test_stopping_the_run_stops_the_steps_it_started(tmp_path):
+    late = f"import time, pathlib; time.sleep(4); pathlib.Path({str(tmp_path / 'late')!r}).touch()"
+    repo = write_repo(tmp_path / "repo", [step("a", say(late)), step("b", say(late))])
+    process = subprocess.Popen(
+        [sys.executable, "tools/verify.py"],
+        cwd=repo,
+        stdout=subprocess.PIPE,
+        text=True,
+        # a test run that a shell put in the background was told to ignore Ctrl-C, and hands that on
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+    )
+    assert process.stdout is not None
+    process.stdout.readline()
+    time.sleep(0.5)
+    began = time.monotonic()
+    process.send_signal(signal.SIGINT)
+    process.communicate(timeout=30)
+    assert process.returncode != 0 and time.monotonic() - began < 3
+    time.sleep(4)
+    assert not (tmp_path / "late").exists()
+
+
+def test_a_terminal_that_cannot_show_a_sign_still_gets_the_rest(tmp_path):
+    shout = "import sys; sys.stdout.buffer.write(b'\\xe2\\x9c\\x93 fine')"
+    repo = write_repo(tmp_path, [step("a", say(shout)), step("b", say("pass"))])
+    env = {**os.environ, "PYTHONIOENCODING": "latin-1"}
+    done = subprocess.run([sys.executable, "tools/verify.py"], cwd=repo, env=env, capture_output=True)
+    assert done.returncode == 0 and b"\\u2713 fine" in done.stdout and b"passed  verify" in done.stdout, done
+
+
+@pytest.mark.parametrize(
+    ("setting", "run"),
+    [
+        ('python_files = ["test_*.py", "*_check.py"]', {"test_a.py", "b_check.py"}),
+        ('python_files = "test_*.py *_check.py"', {"test_a.py", "b_check.py"}),
+        ("", {"test_a.py", "c_test.py"}),  # pytest's own default
+    ],
+)
+def test_the_parts_hold_every_file_pytest_would_collect(tmp_path, setting, run):
+    repo = write_repo(
+        tmp_path,
+        [step("unit-py", say("import sys; print(*sys.argv[1:])"), group="unit", tests=["backend/"], shard=True)],
+    )
+    (repo / "pyproject.toml").write_text(f"[tool.pytest.ini_options]\n{setting}\n")
+    (repo / "backend/tests").mkdir(parents=True)
+    for name in ("test_a.py", "b_check.py", "c_test.py", "helpers.py"):
+        (repo / "backend/tests" / name).touch()
+    said = verify(repo).stdout
+    got = {name for name in ("test_a.py", "b_check.py", "c_test.py", "helpers.py") if f"backend/tests/{name}" in said}
+    assert got == run or os.cpu_count() == 1, said
 
 
 def test_fast_mode_skips_steps_whose_paths_did_not_change(tmp_path):

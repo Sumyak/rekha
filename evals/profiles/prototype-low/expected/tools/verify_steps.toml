@@ -1,5 +1,6 @@
 # The verify ladder as data: tools/verify.py runs the steps for a level, in order. A step that
-# fails stops the tests after it (the groups unit, e2e and slow), not the quick steps. Rekha writes this file; to change a step, record a decision.
+# fails stops the tests after it (the groups unit, e2e and slow), not the quick steps. The quick steps (no tests,
+# no `db`, not `alone`) only read the code and run side by side, so none may write a file another one reads. Rekha writes this file; to change a step, record a decision.
 #
 #   id       the step's name, printed with its time
 #   group    what `make lint`, `make typecheck`, `make test`, `make e2e` select
@@ -17,7 +18,9 @@
 #   needs    paths that must exist; if one doesn't, the step is skipped, and the run says so
 #   db       the step needs the database running
 #   alone    two runs at once in one folder take turns at this step (it uses the folder's own servers and ports)
-#   shard    in a full run, split the test files over parallel shards, each with its own database
+#   long     a quick step that takes longest: it starts before the others
+#   last     a folder of tests that run after the others, also when `make e2e ONLY=` names some of both
+#   shard    in `make verify` and above, split the test files over parallel shards, each with its own database
 #   ok_codes exit codes that count as a pass (pytest exits 5 when nothing was collected)
 
 [[step]]
@@ -52,6 +55,7 @@ targets = ["backend"]
 
 [[step]]
 id = "lint-ts"
+long = true
 group = "lint"
 # --no-warn-ignored: a fast run names each changed file, and eslint prints "File ignored because of a matching
 # ignore pattern" for a generated one (routeTree.gen.ts, the API client), which buried the real failure.
@@ -71,6 +75,7 @@ paths = ["backend/**/*.py", "pyproject.toml"]
 
 [[step]]
 id = "types-ts"
+long = true
 group = "types"
 run = ["pnpm", "exec", "tsc", "--noEmit"]
 levels = ["fast", "verify", "full"]
@@ -80,7 +85,7 @@ cwd = "frontend"
 [[step]]
 id = "migrations"
 group = "migrations"
-run = ["uv", "run", "python", "backend/manage.py", "makemigrations", "--check", "--dry-run"]
+run = ["uv", "run", "python", "backend/manage.py", "makemigrations", "--check", "--dry-run", "--noinput"]
 levels = ["verify", "full"]
 paths = ["backend/**"]
 
@@ -141,6 +146,7 @@ paths = [".rekha/profile.json", ".rekha/manifest.json", "tools/checks/rules.json
 # rule; each check looks only at the files it is about.
 [[step]]
 id = "checks"
+long = true
 group = "checks"
 run = ["uv", "run", "python", "-P", "tools/checks/run.py", "all"]
 levels = ["fast", "verify", "full"]
@@ -201,6 +207,7 @@ id = "e2e"
 group = "e2e"
 run = ["pnpm", "exec", "playwright", "test"]
 tests = ["frontend/e2e/"]
+last = "frontend/e2e/rules/"
 runner = "playwright"
 levels = ["full"]
 paths = ["backend/**", "frontend/**"]

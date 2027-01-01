@@ -22,4 +22,7 @@ _frontend_port = env.int("APP_WEB_PORT", 8000) + 1000
 CSRF_TRUSTED_ORIGINS = [f"http://{host}:{_frontend_port}" for host in ("127.0.0.1", "localhost")]
 ADAPTERS_FAKE = env.bool("ADAPTERS_FAKE", True)
 API_DOCS = True
+if str(DATABASES["default"]["NAME"]).endswith("_e2e"):  # the browser tests' server (config/browser_database.py)
+    # It says which requests failed. A line for each that didn't buried the tests' own results.
+    LOGGING["loggers"]["django.server"]["level"] = "WARNING"  # type: ignore[index]  # noqa: F405
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"

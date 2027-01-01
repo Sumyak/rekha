@@ -20,7 +20,7 @@
 
 - `make setup` once{% if "dev" in commands %}, then `make dev` runs the app and prints a demo login for each role{% endif %}.{% if flags.has_jobs %} `make worker` runs the background jobs.{% endif %}
 
-- `make verify` checks everything a change needs, `make verify-fast` the quick part, `make fix` the formatting.{% if flags.has_ui %} `make verify` opens no browser: after you change a screen, run its browser tests too, `make e2e ONLY=frontend/e2e/<name>.spec.ts`, and all of them (`make e2e`) after you move or remove a page or change what many pages share.{% endif %}
+- `make verify` checks everything a change needs, `make verify-fast` the quick part, `make fix` the formatting.{% if flags.has_ui %} `make verify` opens no browser: after you change a screen, run `make e2e SCREENS=orders,order ONLY=frontend/e2e/<name>.spec.ts`: `SCREENS` opens the screens you name, follows their links and checks their accessibility, and `ONLY` runs the flow that uses them. Run all of them (`make e2e`) after you move or remove a page or change what many pages share. With hundreds of screens all of them take a quarter of an hour and more: run the screens you changed and the ones that lead to them, and leave the rest to the run before the merge.{% endif %}
 
 {% set makes = [] %}
 {% for c in ["new-module", "new-feature", "new-screen", "new-migration", "new-adapter"] + (["new-job"] if flags.has_jobs else []) + (["new-ai-job"] if flags.has_ai else []) + ["new-workflow"] if c in commands %}{% set _ = makes.append("`make " ~ c ~ "`") %}{% endfor %}

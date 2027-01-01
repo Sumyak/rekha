@@ -5,7 +5,7 @@ import { roles } from "../../src/shared/roles";
 import { expect, test } from "../fixtures";
 
 const role = roles[0];
-const MAX_STOPS = 80;
+const MAX_STOPS = 500; // more than any page has: a long menu and a long list together
 
 test(`${role}: Tab reaches the skip link, then the menu, with the focus always visible`, async ({
   page,

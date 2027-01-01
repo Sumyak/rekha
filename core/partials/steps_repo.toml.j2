@@ -41,6 +41,7 @@ paths = [".rekha/profile.json", ".rekha/manifest.json", "tools/checks/rules.json
 # rule; each check looks only at the files it is about.
 [[step]]
 id = "checks"
+long = true
 group = "checks"
 run = ["uv", "run", "python", "-P", "tools/checks/run.py", "all"]
 levels = ["fast", "verify", "full"]

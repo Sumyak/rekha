@@ -612,7 +612,7 @@
     ".github/workflows/verify.yml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "4ad6a955f09a6a31a75c48916703ff988919a3b57955c7016372ea0abf5de463"
+      "sha256": "2d14c5d79e3eca79ba2372d73e4d605b89b8d845be980899c49dea147c05d04a"
     },
     ".gitignore": {
       "kind": "seeded",
@@ -632,12 +632,12 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "ceeafb6043348a752e8552cd77c3c44848d182da834a03d7cf228f448b3163be"
+      "sha256": "54f4c250e5921d572b176122783d28b1e9f924fa95246c192985b535fa1ab39c"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1930cf544395f6e0c4c9cf8d4a4b727bb196602ee91a350a32781379db90ae59"
+      "sha256": "280c79e9ee880837e86275b798c365ec6aff6855b2ea810ab7cb635f3d8d9c6a"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -647,7 +647,7 @@
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "af4419cd0a4e65a9a77889549cd43c8b7fade6b5ac8965e8b35a39b8ffb0f9dd"
+      "sha256": "d1b1578da7f5cccf9449c0d4e2efe5dfac75a729f292d3a6739e3b0fdf6699e0"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -702,7 +702,7 @@
     "backend/config/settings/local.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "dd2805f7752d0db8df1b1bc5fdef53c243177cd6681b67e4ca415bf9a0857b56"
+      "sha256": "b3bda15ffb21d8921a8270f8720ccf0d64404f4877baca6b338d039625c2198b"
     },
     "backend/config/settings/production.py": {
       "kind": "seeded",
@@ -1662,7 +1662,7 @@
     "backend/tests/test_seed.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1d677121f44df3d7f432447d203074de8dd5ae96a66561d5a99a6decf6dcfae1"
+      "sha256": "efe94328b2c38cd0c5ac6a7f2bbc8b011d6b224ce44c599ba2c68228ed93eb70"
     },
     "backend/tests/test_seen.py": {
       "kind": "owned",
@@ -1802,7 +1802,7 @@
     "frontend/e2e/global-setup.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "e85d179c6c114e2bf51fe32840cffd3b19683c5914e0805ed4341349b4a2de1f"
+      "sha256": "b3e5c35f34d8eae4f3f27ef600a8ecf1cd0a87fe4ccb5e9dc65fb302bfb79044"
     },
     "frontend/e2e/rules/__snapshots__/menu.customer.aria.yml": {
       "kind": "seeded",
@@ -1827,7 +1827,7 @@
     "frontend/e2e/rules/keyboard.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e99d66bc165aa7662cea4078ab47fa35be209cc114a909c7e61196d975c729c0"
+      "sha256": "329b7584d9e8afd20885c9d3e504038ec8a7c9178b700fae7591cca972741602"
     },
     "frontend/e2e/rules/links.spec.ts": {
       "kind": "owned",
@@ -1907,7 +1907,7 @@
     "frontend/src/app/routes.test.tsx": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "7ef4a78321c05e7d3744739733a4649b81f176a28d1c5733a2ec8f559f5f997a"
+      "sha256": "45e4f84d4052eff6fab3bbd3c1329143390883a88fb4a328581c5cf82790b563"
     },
     "frontend/src/app/routes/__root.tsx": {
       "kind": "seeded",
@@ -1987,7 +1987,7 @@
     "frontend/src/app/states.test.tsx": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f3c894ff047c8b3f7c9664a378c4867a130e53a04523fadb793a9a581683de3b"
+      "sha256": "d06ea91e57022dddb5b65061796551dfd7c53ac2070c5830b325648722bdd08e"
     },
     "frontend/src/features/place_order/View.test.tsx": {
       "kind": "seeded",
@@ -2342,10 +2342,10 @@
     "tools/verify_steps.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "c7358304cdb67452b4a970a1bf1c834981d45c34f95e4299930222280281d64b"
+      "sha256": "21682f355c779e9d6478a4b40abb64798eb76b13bc75ba9d67ea21a8da92d464"
     }
   },
   "profile_sha256": "febaf3f32f07ca82134fc52a08294629cf25f4719f00d91f5a33ceb8cc1ef183",
-  "rekha_version": "0.3.2",
+  "rekha_version": "0.3.3",
   "schema_version": 1
 }

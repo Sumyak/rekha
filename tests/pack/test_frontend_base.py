@@ -270,6 +270,14 @@ def test_routes_check_passes_when_the_build_writes_the_same_tree(routes_repo):
     assert (repo / TREE).read_text() == COMMITTED
 
 
+def test_routes_check_leaves_a_fresh_tree_alone_for_the_steps_that_read_it_meanwhile(routes_repo):
+    repo, bin_dir = routes_repo
+    fake_build(bin_dir, "pass")
+    os.utime(repo / TREE, (1, 1))
+    assert run_routes(repo, bin_dir).returncode == 0
+    assert (repo / TREE).stat().st_mtime == 1
+
+
 def test_routes_check_fails_on_a_route_the_committed_tree_does_not_have(routes_repo):
     repo, bin_dir = routes_repo
     fake_build(bin_dir, f"tree.write_text({WITH_A_NEW_ROUTE!r})")

@@ -768,7 +768,15 @@ def test_an_activation_stopped_mid_way_leaves_nothing(repo, tmp_path, sent):
     env, started = slow_plugin(tmp_path)
     before = tree(repo)
     args = ["tools/rules.py", "activate", "--rule", "R-APPEND", "--target", target]
-    run = subprocess.Popen([sys.executable, *args], cwd=repo, env=env, text=True, stderr=subprocess.PIPE)
+    run = subprocess.Popen(
+        [sys.executable, *args],
+        cwd=repo,
+        env=env,
+        text=True,
+        stderr=subprocess.PIPE,
+        # a test run that a shell put in the background was told to ignore Ctrl-C, and hands that on
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+    )
     try:
         for _ in range(300):
             if started.exists():

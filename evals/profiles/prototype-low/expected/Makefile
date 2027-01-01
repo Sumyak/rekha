@@ -78,6 +78,7 @@ typecheck:
 
 # make test ONLY=backend/modules/orders: the tests of what you touch. Files, folders and test ids, with spaces between.
 # make e2e ONLY=frontend/e2e/orders.spec.ts: only these browser tests.
+# make e2e SCREENS=orders,order: what every screen must hold (links, accessibility, roles), for these screens only.
 test:
 	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only unit)
 
@@ -88,7 +89,7 @@ verify:
 	@$(TOOL) tools/verify.py
 
 e2e:
-	@$(TOOL) tools/verify.py $(if $(ONLY),--tests $(ONLY),--only e2e)
+	@$(TOOL) tools/verify.py $(if $(SCREENS),--screens "$(SCREENS)"$(if $(ONLY), --tests $(ONLY)),$(if $(ONLY),--tests $(ONLY),--only e2e))
 
 verify-full:
 	@$(TOOL) tools/verify.py --full
