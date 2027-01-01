@@ -19,7 +19,7 @@
 
 - `make setup` once, then `make dev` runs the app and prints a demo login for each role.{% if flags.has_jobs %} `make worker` runs the background jobs.{% endif %}
 
-- `make verify` checks everything a change needs, `make verify-fast` the quick part, `make fix` the formatting.{% if flags.has_ui %} `make verify` opens no browser: after you change a screen, run its browser tests too, `make e2e ONLY=frontend/e2e/<name>.spec.ts`, and all of them (`make e2e`) after you move or remove a page or change what many pages share.{% endif %}
+- `make verify` checks everything a change needs, `make verify-fast` the quick part, `make fix` the formatting.{% if flags.has_ui %} `make verify` opens no browser: after you change a screen, run its browser tests too, `make e2e SCREENS=orders,order` and `make e2e ONLY=frontend/e2e/<name>.spec.ts`, and all of them (`make e2e`) after you move or remove a page or change what many pages share. With hundreds of screens all of them take a quarter of an hour and more: run the screens you changed and the ones that lead to them, and leave the rest to the run before the merge.{% endif %}
 
 - `make new-module`, `make new-feature`, `make new-screen`, `make new-migration`, `make new-adapter`{% if flags.has_jobs %}, `make new-job`{% endif %}{% if flags.has_ai %}, `make new-ai-job`{% endif %} and `make new-workflow` write the shape the checks expect; run one without arguments for an example. After an API change{% if flags.has_ui %}, a change to `nav.ts` or the route files,{% endif %} or a merge, `make api` rebuilds what is generated.
 

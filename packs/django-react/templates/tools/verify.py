@@ -591,6 +591,46 @@ def only_tests(names: list[str]) -> int:
     return 1 if worst else 0
 
 
+def only_screens(names: list[str]) -> int:
+    """`make e2e SCREENS=orders,order`: what every screen must hold (its links, its accessibility, who may open it),
+    for these screens only. All of them take a quarter of an hour and more once an app has some hundreds."""
+    import screens
+
+    try:
+        listed = screens.read_map(ROOT)[1]
+    except screens.ScreenMapError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    wanted: set[str] = set()
+    if not names:
+        print("--screens names no screen. Fix: give one or more ids from frontend/src/app/nav.ts.", file=sys.stderr)
+        return 2
+    for name in names:
+        found = [str(s["id"]) for s in screens.find(name, listed)]
+        if not found:
+            fix = "use ids from frontend/src/app/nav.ts, with commas between them"
+            print(f"no screen is called `{name}`. Fix: {fix}.", file=sys.stderr)
+            return 2
+        wanted.update(found)
+    step = next((s for s in load_steps() if s["id"] == "e2e"), None)
+    if step is None:
+        print("tools/verify_steps.toml has no `e2e` step, so there are no browser tests to run.", file=sys.stderr)
+        return 2
+    db_up, said = ensure_db()
+    if not db_up:
+        print(not_run_message("e2e", said, "the same command"), flush=True)
+        return 1
+    ids = "|".join(re.escape(i) for i in sorted(wanted))
+    # The three ways a test in frontend/e2e/rules/ names its screen. The id alone would also find a role, a file or
+    # a word of the title (`menu`, `links`) that is written the same.
+    title = rf"( |^)({ids}) as [^ ]+: loads |: ({ids})(,| opens )|: the links on ({ids}) lead "
+    rules = _browser_filter("frontend/e2e/rules")
+    argv = [*step["run"], "--no-deps", rules, "--grep", title]
+    with alone("e2e"):
+        print(f"running  e2e: {' '.join(argv)}", flush=True)
+        return 1 if run_command(argv, step.get("cwd", "."), base_env()) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the verify ladder.")
     level = parser.add_mutually_exclusive_group()
@@ -611,9 +651,15 @@ def main(argv: list[str] | None = None) -> int:
         help="run exactly these pytest ids with the unit tests' database; report each as passed, failed or not found",
     )
     parser.add_argument("--tests", nargs="+", metavar="PATH", help="run only these tests, and nothing else")
+    parser.add_argument("--screens", metavar="IDS", help="run the browser tests of every screen for these only")
     args = parser.parse_args(argv)
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")  # a file's name, or what a step said, may hold any sign
+    if args.screens is not None:
+        if args.tests or args.fast or args.full or args.only or args.files is not None or args.base or args.evidence:
+            print("--screens runs only the tests of these screens. Fix: drop the other options.", file=sys.stderr)
+            return 2
+        return only_screens([name for part in args.screens.split(",") if (name := part.strip())])
     if args.tests:
         if args.fast or args.full or args.only or args.files is not None or args.base or args.evidence is not None:
             print("--tests runs only the tests it is given. Fix: drop the other options.", file=sys.stderr)
