@@ -594,6 +594,12 @@ def _complete(draft: dict[str, Any], pack: Pack) -> _Completed:
     return _Completed(answers, sources, missing)
 
 
+def completed(data: dict[str, Any], pack: Pack) -> tuple[dict[str, Any], dict[str, str]]:
+    """The answers and their sources of a profile, as `confirm` would complete them today."""
+    done = _complete(data, pack)
+    return done.answers, done.sources
+
+
 def _missing_message(missing: list[str], has_modules: bool) -> str:
     lines = ["Can't confirm yet: these have no answer."]
     for qid in missing:
@@ -657,8 +663,7 @@ def refuse_if_confirmed(profile_path: Path, so: str) -> None:
     raise InterviewError(
         f"The interview is already confirmed ({profile_path}), {so}.{left} Fix: carry on the setup with "
         f"`{RENDER_NEXT}`. Before the first commit a never's kind of check changes with `rekha interview never`. "
-        "Any other answer changes only by starting again: before the render the owner deletes the "
-        f"{profile_path.parent} folder themselves; after it, in a new empty folder."
+        "Any other answer changes once the repo is rendered, with `rekha change`."
     )
 
 

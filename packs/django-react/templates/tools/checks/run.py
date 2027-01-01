@@ -154,6 +154,8 @@ def main(argv: list[str] | None = None, root: Path = checklib.ROOT) -> int:
     if warned:
         print("Worth fixing, and not a failure:\n\n" + "\n\n".join(format_violation(v) for v in warned) + "\n")
     if broken := [v for v in found if v not in warned]:
+        if warned:
+            print("Broken, and a failure:\n")
         print("\n\n".join(format_violation(v) for v in broken))
         return 1
     print("No rule broken." if args.what != "empty" else "Every rule's paths name files.")

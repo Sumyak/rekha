@@ -16,6 +16,7 @@ SPEC = importlib.util.spec_from_file_location("light_guard", GUARD)
 assert SPEC and SPEC.loader
 guard = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard)
+LOAD_CONFIG = guard.load_config  # before `config` below stands in for it
 
 REFUSE = r"""
 python3 -c "open('backup.json','w').write(dump()); cur.execute('delete from orders'); c.commit()"
@@ -355,3 +356,31 @@ def test_a_broken_guard_says_so(tmp_path: Path) -> None:
     done = subprocess.run(["python3", str(tmp_path / "guard.py")], input=call, capture_output=True, text=True)
     assert done.returncode == 0 and "The guard is broken" in json.loads(done.stdout)["systemMessage"]
     assert subprocess.run(["python3", str(tmp_path / "guard.py"), "--check"], capture_output=True).returncode == 1
+
+
+def test_a_branch_cant_give_agents_the_right_to_merge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It counts once the owner has merged it (`rekha change C2 agent` writes it on a branch)."""
+    folder = tmp_path / ".claude/guard"
+    folder.mkdir(parents=True)
+    settings = folder / "guard.json"
+    who = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.test"]
+
+    def save(owner: bool) -> None:
+        settings.write_text(json.dumps({"owner_merges": owner, "owner_commands": ["make merge"] if owner else []}))
+
+    def commit() -> None:
+        subprocess.run([*who, "add", "-A"], check=True)
+        subprocess.run([*who, "commit", "-qm", "x"], check=True, capture_output=True)
+
+    subprocess.run([*who, "init", "-qb", "main"], check=True)
+    monkeypatch.setattr(guard, "HERE", folder)
+    save(owner=True)
+    commit()
+    subprocess.run([*who, "switch", "-qc", "work"], check=True, capture_output=True)
+    save(owner=False)
+    found = LOAD_CONFIG()
+    assert found["owner_merges"] is True and "make merge" in found["owner_commands"]
+    subprocess.run([*who, "switch", "-q", "main"], check=True, capture_output=True)
+    commit()
+    found = LOAD_CONFIG()
+    assert found["owner_merges"] is False and found["owner_commands"] == []

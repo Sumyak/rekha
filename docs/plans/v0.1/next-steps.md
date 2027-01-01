@@ -25,7 +25,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 2 | `/rekha:init` from the cloud | Built; three things to try on a real repo (below) |
 | 3 | Back end | Done (R112) |
 | 4 | Front end | Done: the small shop (R110, R111, R113), then two large apps (R118, R119, `docs/research/large-app-screens.md`) |
-| 5 | `rekha change` | |
+| 5 | `rekha change` | Done (R120) |
 | 6 | Weekly cleanup | |
 | 7 | Growth trials: 10, 50, 100 features | |
 | 8 | The Node pack | |
@@ -72,25 +72,15 @@ The plan had the jobs run without Rekha as well. That was left out: earlier tria
 
 ## 5. `rekha change`: an answer changed after setup
 
-**The person says** "we will take payments after all", and sees, before anything is written, what that changes: which rules get stricter or looser, which files Rekha rewrites, and what is left to build. After a yes it is one pull request.
+**Done (R120).** How it works is section 02. The measuring: every answer of the two sample repos was changed in a real copy, with the database and the full checks. 33 changes; 30 pass `make verify` at once. The other three list what is left: organisations coming (one migration), organisations going, and scheduled work going.
 
-**Today** the profile can't be changed after `confirm`; a change means starting again.
+Then three agents made a real change in an app that was already built: the staff role split into two on 45 screens; organisations taken out of a shop that held orders; and a second company let in, with the orders that were there given to the first.
 
-**Build**
+**What came out differently from the plan**
 
-1. **Measure.** For each question, flip its answer in a rendered, committed repo, render again, and run `make verify`. The result is a table: works as it is; leaves a seeded file behind the facts; needs building (new tables, a tenant column); makes no sense any more. This table decides the rest.
-2. **`rekha change <question> <value> --profile …`** (`core/rekha/change.py`), with the interview's own validation, so an answer that the interview refuses is refused here. Without `--apply` it writes nothing and prints: the answer before and after, what is at stake before and after, rules added or dropped, owned files that change, seeded files that still say the old thing (each with the line), and the work left.
-3. **With `--apply`:** the new profile, the render (`--keep-edits`), a decision file with the owner's words, and a plan file for the work left. On a branch, never on `main`.
-4. **The repo's skill** `change-setup`: says which question the owner's sentence belongs to, shows the dry run in plain words, applies on a yes. Changing an answer joins the ask-first list: the owner's own words for the change are the yes.
-
-**Proposals**
-
-- Adding protection (data, payments, a never) applies in full. Taking one away also names what it leaves unguarded.
-- Organisations (E3) from No to Yes, once tables hold rows, is never applied by the command: it writes the plan (column, fill, constraint, scoped queries, leak test) and the agent builds it.
-- The name and the roles change everywhere the render put them; roles in use by accounts are listed as work, never deleted.
-- The product's stage is an answer like any other. An answer the version can't build yet is refused with the same words as in the interview.
-
-**Done when** every answer can be flipped both ways in the two sample repos, with either `make verify` green or a plan that names what is left, and no seeded file touched.
+- **Seeded files do change,** in the lines Rekha wrote and nobody touched. Without that, 24 files of the small shop still told the old answer. Anything else is listed with its line.
+- **The skill belongs to the plugin,** not to the repo, since the command does.
+- **Organisations coming** are applied on the branch like the rest: the plan file holds the three migrations, and the agent writes them.
 
 ## 6. Weekly cleanup
 
@@ -156,7 +146,7 @@ A back end in Node and TypeScript with React, for the second user, and the proof
 
 **Build:** the manifest already holds the version and each file's hash, so: render with the new version; owned files not edited are replaced; edited ones are shown as a three-way difference with a proposal; seeded files stay the team's, and what a new version would write there is listed as advice. Each version ships `core/upgrades/<version>.toml`: what changed for a person in one line each, files gone, questions that are new (asked), and settings that moved. Rekha's own version number goes up with every release from here on.
 
-**Order:** the format of the upgrade file is fixed in step 5's pull request, since `rekha change` and upgrade share the dry run.
+**Reuse the merge of step 5** (`core/rekha/change.py`): the same render by the old Rekha and by the new one, merged into the repo line by line. Tried by hand on the shop of 45 screens, over about a week of Rekha's own changes: 29 files came up to date and 10 places were left by hand. What it needs is the old version's render, so each release must stay able to be fetched.
 
 **Done when** a repo rendered by each earlier 0.x version, with three edits of the team's own, comes up to date with those edits kept and `make verify` green. Repos from before the lighter Rekha (R107) get one hand-written path, or are said to be too old.
 
@@ -178,8 +168,8 @@ Small, or waiting for a need. Each can go in front when something shows it matte
 
 | What | When |
 |---|---|
-| `/rekha:rule`: a "never" added later from the plugin | With step 5: the same dry run |
-| The other two sample profiles (section 11) | With step 5, which flips every answer |
+| `/rekha:rule`: a "never" added later from the plugin | When an owner misses it: the repo's own `add-check` skill does it today |
+| The other two sample profiles (section 11) | With step 10. Step 5 reached every answer from the two there are |
 | Measuring agents (R013): merge rate, reverts, fix rounds, time to merge, tokens per task | After step 7, which builds most of the counting |
 | Detailed interview questions (section 03) | When a team asks |
 | The production reader (R064) | When a product built with Rekha is live |

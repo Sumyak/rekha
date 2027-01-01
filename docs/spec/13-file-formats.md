@@ -91,6 +91,10 @@ It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.ch
 
 `.rekha/profile.draft.json` has the same shape, partly filled.
 
+## `core/change.toml`: the work a changed answer leaves
+
+`[[work]]` rows for `rekha change` (section 02): `question`, `when` (an expression over `before`, `after`, and for a list `added` and `gone`) and `says`, the work in words, where `{added}` and `{gone}` are filled in. What the command sees by itself, such as a line to change by hand or a table left behind, has no row.
+
 ## `.rekha/manifest.json`: every file Rekha wrote
 
 ```json
@@ -106,7 +110,7 @@ It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.ch
 }
 ```
 
-**Owned:** Rekha regenerates it; a team edit needs a decision. **Seeded:** the team's after `init`. **Vendored:** an outside skill at a pinned commit (section 09). `profile_sha256` is the profile's hash without the nevers, the activated rows and the module seed; `render-fresh` compares it.
+**Owned:** Rekha regenerates it; a team edit needs a decision. **Seeded:** the team's after `init`: a render never touches one, and `rekha change` only lines still as Rekha wrote them. **Vendored:** an outside skill at a pinned commit (section 09). `profile_sha256` is the profile's hash without the nevers, the activated rows and the module seed; `render-fresh` compares it.
 
 ## `.rekha/tools.pyz`: Rekha's tools
 

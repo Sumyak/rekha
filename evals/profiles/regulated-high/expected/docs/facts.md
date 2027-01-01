@@ -1,6 +1,6 @@
 # Setup facts
 
-Written from `.rekha/profile.json`: change the answer there and render again, never this file.
+Written from `.rekha/profile.json`, never by hand. To change an answer, the owner runs `/rekha:change`, or you run `rekha change` on their words (both come with Rekha's plugin).
 
 ## Decides
 
@@ -13,6 +13,7 @@ Written from `.rekha/profile.json`: change the answer there and render again, ne
 - a change that alters or deletes data already stored (adding a table, a column, an index or a protection needs no question)
 - new spending, or a new outside service that gets people's data
 - messages to real people, and their wording
+- a change to a setup answer, like one on this page
 
 ## The owner does these, never an agent
 
