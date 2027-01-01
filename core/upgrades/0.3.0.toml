@@ -5,4 +5,4 @@ schema_version = 1
 says = "The guard also knows your own commands (the ones only you run) when an agent starts them another way, such as through Docker or another package runner."
 
 [[change]]
-says = "A database change whose steps are written somewhere else than in its own file needs your yes, because the check can't tell what they do."
+says = "A database change that adds steps outside its own list now needs your yes, because the check can't tell what those steps do."
