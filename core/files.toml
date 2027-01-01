@@ -199,6 +199,8 @@ dest = "tools/checks/banned_api.py"
 kind = "owned"
 
 # R080: how an owner's never is read, and the planted examples, which don't share that reading
+when = "'banned-api' in capabilities"
+
 [[file]]
 src = "templates/tools/checks/never_patterns.py"
 dest = "tools/checks/never_patterns.py"
@@ -213,6 +215,7 @@ kind = "owned"
 src = "templates/tools/checks/eslint_banned.mjs"
 dest = "tools/checks/eslint_banned.mjs"
 kind = "owned"
+when = "'banned-api' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/registry.py"
@@ -223,6 +226,7 @@ kind = "owned"
 src = "templates/tools/checks/doc_fresh.py"
 dest = "tools/checks/doc_fresh.py"
 kind = "owned"
+when = "'doc-fresh' in capabilities"
 
 [[file]]
 src = "templates/rule_tests/harness.py"
@@ -276,47 +280,47 @@ dest = "tools/checks/scanners/gitleaks.toml"
 kind = "owned"
 
 [[file]]
-src = "templates/tools/checks/scanners/semgrep.yml"
-dest = "tools/checks/scanners/semgrep.yml"
-kind = "owned"
-when = "derived.dep.semgrep"
-
-[[file]]
 src = "templates/tools/checks/scanners/semgrep/pyproject.toml.j2"
 dest = "tools/checks/scanners/semgrep/pyproject.toml"
 kind = "owned"
-when = "derived.dep.semgrep"
+when = "derived.dep.semgrep and 'sast' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/dep_cooldown.py"
 dest = "tools/checks/dep_cooldown.py"
 kind = "owned"
+when = "'dep-cooldown' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/dep_lock.py"
 dest = "tools/checks/dep_lock.py"
 kind = "owned"
+when = "'dep-lock' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/dep_audit.py"
 dest = "tools/checks/dep_audit.py"
 kind = "owned"
 mode = "755"
+when = "'dep-audit' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/new_packages.py"
 dest = "tools/checks/new_packages.py"
 kind = "owned"
+when = "'dep-audit' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/sast.py"
 dest = "tools/checks/sast.py"
 kind = "owned"
+when = "'sast' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/secret_scan.py"
 dest = "tools/checks/secret_scan.py"
 kind = "owned"
+when = "'secret-scan' in capabilities"
 
 [[file]]
 src = "templates/.rekha/exceptions.toml"
@@ -334,6 +338,7 @@ src = "templates/tools/checks/pr_shape.py"
 dest = "tools/checks/pr_shape.py"
 kind = "owned"
 mode = "755"
+when = "'pr-shape' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/against_main.py"
@@ -344,18 +349,29 @@ kind = "owned"
 src = "templates/tools/checks/test_integrity.py"
 dest = "tools/checks/test_integrity.py"
 kind = "owned"
+when = "'test-integrity' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/generated_path.py"
 dest = "tools/checks/generated_path.py"
 kind = "owned"
+when = "'generated-path' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/immutable_path.py"
 dest = "tools/checks/immutable_path.py"
 kind = "owned"
+when = "'immutable-path' in capabilities"
 
 [[file]]
 src = "templates/tools/checks/ask_gate.py"
 dest = "tools/checks/ask_gate.py"
 kind = "owned"
+when = "'ask-gate' in capabilities"
+
+# What reads a migration that is plain SQL, where the stack has one (ask_gate.py's READERS).
+[[file]]
+src = "templates/tools/checks/sql_changes.py"
+dest = "tools/checks/sql_changes.py"
+kind = "owned"
+when = "'.sql' in layout.migrations | join(' ')"

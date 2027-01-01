@@ -16,6 +16,7 @@ folder = "frontend"
 language = "typescript"
 plant = "frontend/src/**/*.tsx"
 settings = ["frontend/src/lib/config.ts", "frontend/worktree.ts"]
+whole = '(?!frontend/src/).*|frontend/src/(?:app/routes/.*|main\.tsx|app/nav\.ts|.*\.(?:d|gen)\.ts)'
 
 [commands]
 screens = "tools/screens.py"

@@ -181,7 +181,8 @@ def _load_part(name: str, folder: Path) -> dict[str, Any]:
     extra = sorted(set(data) - PART_KEYS)
     if data.get("schema_version") != 1 or data.get("name") != name or extra:
         raise PackError(
-            f"{path}: needs schema_version = 1, name = {name!r}, and only {', '.join(sorted(PART_KEYS))}. Fix: correct it."
+            f"{path}: needs schema_version = 1, name = {name!r}, and only {', '.join(sorted(PART_KEYS))}. "
+            "Fix: correct it."
         )
     return data
 

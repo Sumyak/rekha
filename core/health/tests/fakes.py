@@ -58,7 +58,7 @@ if "later_actions" in sys.argv:
     sys.exit(0 if {later!r} else 1)
 junit = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--junitxml="))
 cases = []
-for path in sorted(Path({proof.PLANTED_DIR!r}).glob("r_*.py")):
+for path in sorted(Path("backend/tests/rules/planted").glob("r_*.py")):
     name, outcome = path.stem, told.get(path.stem, "passed")
     if outcome == "missing":
         continue

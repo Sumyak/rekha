@@ -378,7 +378,9 @@ def _eslint(side: str, work: list[tuple[dict[str, Any], list[str]]], root: Path)
         return []
     node = shutil.which("node")
     if node is None:
-        raise checklib.DataError(f"Node isn't installed, so the {side}'s rules can't be checked. Fix: run `make setup`.")
+        raise checklib.DataError(
+            f"Node isn't installed, so the {side}'s rules can't be checked. Fix: run `make setup`."
+        )
     under = SIDES[side]["folder"] + "/"
     folder = root / under
     homes = [p.removeprefix(under) for p in SIDES[side]["settings"]]

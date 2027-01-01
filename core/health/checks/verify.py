@@ -214,7 +214,6 @@ def _why_failed(done: Completed) -> Finding:
 # --- what verify runs ------------------------------------------------------------------------------------------------
 
 OWN, STEPS_FILE = "verify.own-settings", "tools/verify_steps.toml"
-MUST_RUN = {"checks": "the rule checks", "unit-py": "the backend's tests"}
 # Settings files their tool reads before, or instead of, the ones Rekha wrote (pyproject.toml's sections,
 # frontend/vitest.config.ts and the rest), whatever folder they are in.
 INSTEAD = re.compile(
@@ -241,12 +240,18 @@ def own_settings(repo: Repo) -> list[Finding]:
     out = []
     try:
         steps = tomllib.loads((repo.root / STEPS_FILE).read_text(encoding="utf-8"))["step"]
-        there = {s["id"] for s in steps if "verify" in s["levels"]}
+        run = [s for s in steps if "verify" in s["levels"]]
+        there = {s["id"] for s in run}
+        tested = {folder for s in run if s.get("group") == "unit" for folder in s.get("tests", [])}
     except (OSError, ValueError, KeyError, TypeError):
         raise RepoFileError(STEPS_FILE, "the list of steps can't be read", put_back(repo, STEPS_FILE)) from None
-    for step, said in MUST_RUN.items():
-        if step not in there:
-            what = f"`make verify` no longer runs {said} (its `{step}` step), so a pass says little"
+    name, side = next(iter(repo.stack.SIDES.items()))  # the first side: what the rest of the app stands on
+    for runs, said in (
+        ("checks" in there, "the rule checks (its `checks` step)"),
+        (side["folder"] in tested, f"the {name}'s tests (its unit step)"),
+    ):
+        if not runs:
+            what = f"`make verify` no longer runs {said}, so a pass says little"
             out.append(finding(OWN, "fail", what, STEPS_FILE, put_back(repo, STEPS_FILE)))
     files = repo.manifest.get("files") or {}
     for rel in repo.tool(CHECKLIB).all_files(repo.root):

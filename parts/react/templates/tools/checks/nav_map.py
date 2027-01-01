@@ -32,16 +32,15 @@ An [[instance]] in tools/checks/nav_map.toml has an `aspect`:
 `public_routes` (frontend paths that are not screens), `public_api` (functions that may be open) and
 the keys server_roles.py names are the exceptions; a change to one is the owner's decision. The
 live half (the menu in a browser, every API route as every role) is frontend/e2e/rules/roles.spec.ts and
-the rule tests' test_api_roles. The server's own half is the pack's: server_roles.py. Written by Rekha; standard library only.
+the rule tests' test_api_roles. The server's own half is the pack's: server_roles.py.
+Written by Rekha; standard library only.
 """
 
 from __future__ import annotations
 
-import ast
 import json
 import re
 import sys
-from collections.abc import Container
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -1031,6 +1030,8 @@ ROUTE = (
     'import { createFileRoute } from "@tanstack/react-router";\n\n'
     'export const Route = createFileRoute("/@PATH@")({\n  component: () => null,\n});\n'
 )
+
+
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
     """R-NAV: a route no screen has, one more of those under a layout with no address, and a screen's label and path
     written outside the map. R-ROLES: a route with no guard, and API routes anyone, or a foreign

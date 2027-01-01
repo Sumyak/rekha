@@ -100,7 +100,7 @@ def api_client(repo: Repo) -> list[Finding]:
     ]
     if done.returncode == 1 and stale and not done.timed_out:
         return [_stale(id_, line) for line in stale]
-    raise CantCheck(API, f"the API client couldn't be compared with the backend ({_why(done)})", _api_fix(done))
+    raise CantCheck(API, f"the API client couldn't be compared with the API ({_why(done)})", _api_fix(done))
 
 
 def _stale(id_: str, line: str) -> Finding:
@@ -151,10 +151,11 @@ def tool_versions(repo: Repo) -> list[Finding]:
         what = f"Python {version} is installed, and the repo uses {wanted['python']}"
         out.append(_finding(id_, "fail", what, ".venv", "delete the `.venv` folder and run `make setup`"))
     off = _python_packages(repo, packages)
-    if (repo.root / "frontend/package.json").is_file():
+    if folders := repo.node_folders():
         if wanted.get("node"):
             out += _node(repo, id_, str(wanted["node"]))
-        off += _npm_packages(repo)
+        for folder in folders:
+            off += _npm_packages(repo, folder)
     if off:
         shown = "; ".join(off[:5]) + (f"; and {len(off) - 5} more" if len(off) > 5 else "")
         what = f"{len(off)} installed package{'' if len(off) == 1 else 's'} not at the pinned version: {shown}"
@@ -209,8 +210,8 @@ def _python_packages(repo: Repo, installed: dict[str, Any]) -> list[str]:
     return off
 
 
-def _npm_packages(repo: Repo) -> list[str]:
-    rel = "frontend/package.json"
+def _npm_packages(repo: Repo, folder: str) -> list[str]:
+    rel = f"{folder}/package.json"
     try:
         data = json.loads((repo.root / rel).read_text(encoding="utf-8"))
         listed = {**data.get("dependencies", {}), **data.get("devDependencies", {})}
@@ -221,7 +222,7 @@ def _npm_packages(repo: Repo) -> list[str]:
         if not isinstance(pin, str) or not NPM_EXACT.match(pin):
             continue
         try:
-            got = json.loads((repo.root / "frontend/node_modules" / name / "package.json").read_text("utf-8"))[
+            got = json.loads((repo.root / folder / "node_modules" / name / "package.json").read_text("utf-8"))[
                 "version"
             ]
         except (OSError, ValueError, KeyError, TypeError):

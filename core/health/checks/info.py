@@ -17,7 +17,6 @@ from health.repo import CantCheck, Repo
 
 LEARNED, PARKED, PLANS = "docs/handoffs/learned.md", "docs/parked.md", "docs/plans/active"
 CLEANUP = "docs/cleanup.md"
-LATER = "backend/modules/core/management/commands/later_actions.py"
 LATER_S, UNKNOWN = 60, "outcome_unknown"
 TEXT = 300  # characters of a pick or an action shown
 READ = "read it; if you don't agree, tell your agent what to change"
@@ -106,8 +105,8 @@ def plans(repo: Repo) -> list[Finding]:
         if not re.fullmatch(r"[0-9a-f]{7,40}", sha):
             out.append(_line(id_, f"{title}, and says no commit they were checked at", plan.rel, fix))
             continue
-        folders = [f"backend/modules/{m}" for m in plan.items("Modules") if re.fullmatch(r"[a-z][a-z0-9_]*", m)]
-        log = gitread.git(repo, "log", "--format=%H", f"{sha}..HEAD", "--", *folders, "frontend/src")
+        folders = [f"{repo.stack.MODULES}/{m}" for m in plan.items("Modules") if re.fullmatch(r"[a-z][a-z0-9_]*", m)]
+        log = gitread.git(repo, "log", "--format=%H", f"{sha}..HEAD", "--", *folders, *_screens(repo))
         if log is None:
             out.append(_line(id_, f"{title}, checked at a commit ({sha}) that isn't here any more", plan.rel, fix))
         elif n := len(log.split()):
@@ -120,6 +119,12 @@ def plans(repo: Repo) -> list[Finding]:
     return out
 
 
+def _screens(repo: Repo) -> list[str]:
+    """The sides of the app that aren't the modules': their code belongs to every plan."""
+    folders = [s["folder"] for s in repo.stack.SIDES.values()]
+    return [f"{f}/src" for f in folders if not f"{repo.stack.MODULES}/".startswith(f"{f}/")]
+
+
 # --- later actions ---------------------------------------------------------------------------------------------------
 
 
@@ -127,14 +132,15 @@ def plans(repo: Repo) -> list[Finding]:
 def later_actions(repo: Repo) -> list[Finding]:
     """The later actions in this computer's own database that need a person, or have waited for over a day."""
     id_ = "jobs.later-actions"
-    if not (repo.root / LATER).is_file():
-        return [_line(id_, "this repo has no later actions", LATER, "nothing to do", "na")]
+    command = repo.stack.STACK["run"].get("later")
+    if not command:
+        return [_line(id_, "this repo has no later actions", "tools/stack.toml", "nothing to do", "na")]
     where = "this computer's own database"
     try:
-        python = proof.python_of(repo)
+        proof.python_of(repo)
     except CantCheck as exc:
         return [_line(id_, f"the later actions couldn't be listed: {exc.what}", exc.where, exc.fix, "na")]
-    done = repo.run([python, "backend/manage.py", "later_actions", "--json"], LATER_S, env=proof.test_env(repo))
+    done = repo.run(command, LATER_S, env=proof.test_env(repo))
     try:
         said = json.loads(done.stdout)
         person, late = [dict(r) for r in said["person"]], int(said["waiting_over_a_day"])

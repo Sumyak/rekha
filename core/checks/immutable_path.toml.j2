@@ -6,7 +6,7 @@
 [[instance]]
 rule = {{ item.rule.id | toml_str }}
 {% if item.rule.id == "R-MIGR" %}
-globs = ["backend/**/migrations/**/*.py"]
+globs = {{ layout.migrations | tojson }}
 message = "a migration that is on main never changes"
 fix = "put it back as it is on main, and add a new migration instead: make new-migration MODULE=<module>"
 {% else %}

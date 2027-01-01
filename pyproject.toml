@@ -31,7 +31,7 @@ line-length = 120
 target-version = "py313"
 # Code for a probe's made-up shop (evals/probes/*/{shop,hidden}) runs in that shop only, never here.
 # A golden tree (evals/profiles/*/expected) is a rendered repo, compared byte for byte: never Rekha's to format.
-extend-exclude = ["tests/fixtures", "core/templates", "adapters/claude/vendor", "docs", "evals/profiles/*/expected", "evals/probes/*/shop", "evals/probes/*/hidden"]
+extend-exclude = ["tests/fixtures", "adapters/claude/vendor", "docs", "evals/profiles/*/expected", "evals/probes/*/shop", "evals/probes/*/hidden"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
@@ -39,6 +39,8 @@ select = ["E", "F", "W", "I", "UP", "B"]
 [tool.pyright]
 include = ["core/rekha", "core/health", "core/templates", "tests"]
 exclude = ["tests/fixtures"]
+# The tools import each other as they do in a repo, where each runs from its own folder.
+extraPaths = ["core/templates/tools", "core/templates/tools/checks", "core"]
 pythonVersion = "3.13"
 typeCheckingMode = "standard"
 

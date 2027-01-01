@@ -8,7 +8,7 @@ import time
 
 import rekha
 
-TOOL = str(rekha.ROOT / "packs/django-react/templates/tools/run_while.py")
+TOOL = str(rekha.ROOT / "core/templates/tools/run_while.py")
 # A server of a server, as `pnpm exec vite` is: it says its own id and its child's, then both stay.
 SERVER = """
 import os, subprocess, sys, time

@@ -9,7 +9,7 @@
     python tools/plan.py handoffs                  the open handoff notes
 
 A plan holds ids, never copies: the decisions about its features are found by their own tags (`make
-plan-resume` prints them), and an acceptance item is `passing` only with evidence (`test:` a pytest id, `e2e:`
+plan-resume` prints them), and an acceptance item is `passing` only with evidence (`test:` a test id, `e2e:`
 a browser test, `file:` a file to read) that `make plan-resume` re-runs or names for a recheck by hand. Nothing
 here writes a plan's `Last verified commit`: resume prints the line, and the agent puts it in the plan in the PR
 that updates the rows. How to fill a plan in, and the one home of each kind of information:
@@ -198,12 +198,28 @@ def decision_ids(root: Path) -> dict[str, str]:
     return found
 
 
+SCRIPTS = (".test.ts", ".test.tsx", ".test.js", ".test.mjs")
+QUOTED = re.compile(r"""\b(?:test|it)(?:\.\w+)*\(\s*(["'`])((?:\\.|(?!\1).)+)\1""", re.S)
+
+
 def test_exists(root: Path, node_id: str) -> bool:
-    """Whether a pytest id (`path.py::test`, `path.py::Class::test`, with or without `[case]`) names a test that
-    is written, found by parsing the file (never by collecting it)."""
+    """Whether a test id names a test that is written, found by reading the file (never by running it): a pytest id
+    (`path.py::test`, `path.py::Class::test`, with or without `[case]`), or `path.test.ts::the test's own words`."""
     path, sep, rest = node_id.partition("::")
-    if not sep or not rest or not path.endswith(".py") or path.startswith(("/", "-")) or ".." in Path(path).parts:
+    if (
+        not sep
+        or not rest
+        or not path.endswith((".py", *SCRIPTS))
+        or path.startswith(("/", "-"))
+        or ".." in Path(path).parts
+    ):
         return False
+    if path.endswith(SCRIPTS):
+        try:
+            said = QUOTED.findall((root / path).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            return False
+        return any(rest.endswith(text) for _, text in said if text)
     try:
         tree = ast.parse((root / path).read_text(encoding="utf-8"))
     except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
@@ -346,7 +362,7 @@ def _acceptance(plan: Plan, root: Path, decisions: dict[str, str] | None) -> lis
             bad(
                 row.line,
                 f"{rid} is passing with no evidence",
-                "add `test: <pytest id>`, `e2e: <file>` or `file: <path>`",
+                "add `test: <test id>`, `e2e: <file>` or `file: <path>`",
             )
         if status == "dropped":
             ids = [value for kind, value in items if kind == "decision"]

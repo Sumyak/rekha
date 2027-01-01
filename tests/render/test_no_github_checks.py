@@ -19,7 +19,7 @@ from tests.render.planned import planned, profile_data, text
 
 UNCHECKED = {"repository": "github.com/example/shop", "github_checks": False}
 GUARD = ".claude/guard/guard.json"
-MERGE = ROOT / "packs/django-react/templates/tools/merge.py"
+MERGE = ROOT / "core/templates/tools/merge.py"
 
 
 def unchecked(name: str = "full-high", **answers: Any) -> dict[str, Any]:

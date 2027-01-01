@@ -966,7 +966,8 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
             changed_names.setdefault(module, set()).update(
                 n
                 for n in set(before) & set(after)
-                if repo.stack.source_of(old, n) != repo.stack.source_of(now_text, n) or (before[n] and before[n] != after[n])
+                if repo.stack.source_of(old, n) != repo.stack.source_of(now_text, n)
+                or (before[n] and before[n] != after[n])
             )
             changed_names[module].update(set(after) - set(before))
     # A public name api.py re-exports, changed or gone in the file that defines it (api.py itself untouched)
@@ -1015,14 +1016,14 @@ def changed_report(repo: Repo, everything: bool) -> tuple[list[str], str, list[s
         )
         for path, how in gone:  # the file isn't there any more: whoever still imports it is broken
             if repo.stack.is_code(path) and not (root / path).exists():
-                users = [u for u in repo.stack.importers_of(root, repo.stack.dotted(path), repo.python_files) if u.path != c.path]
+                users = [
+                    u
+                    for u in repo.stack.importers_of(root, repo.stack.dotted(path), repo.python_files)
+                    if u.path != c.path
+                ]
                 if users:
                     rows.append(f"  {path} ({how}): still imported by {' · '.join(_places(users))}")
-        if (
-            c.status == "D"
-            or not repo.stack.is_code(c.path)
-            or c.path.endswith(f"/{repo.stack.PUBLIC}")
-        ):
+        if c.status == "D" or not repo.stack.is_code(c.path) or c.path.endswith(f"/{repo.stack.PUBLIC}"):
             continue
         users = [
             u

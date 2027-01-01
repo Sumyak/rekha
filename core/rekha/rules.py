@@ -155,29 +155,47 @@ def _pending(cap: Capability, params: dict[str, Any], rule_id: str) -> str | Non
         return None
 
 
+def _wanted(namespace: dict[str, Any]) -> list[tuple[RuleDef, list[CheckSpec]]]:
+    """The default rules these answers ask for, each with its checks, whatever the pack has."""
+    out = []
+    for rule in load_default_rules():
+        try:
+            if truth(rule.when, namespace):
+                out.append((rule, _checks(rule, namespace)))
+        except ExprError as e:
+            raise RulesDataError(f"core/rules.toml {rule.id}: {e}") from None
+    return out
+
+
+def _namespace(profile: Profile, pack: Pack) -> dict[str, Any]:
+    flags = profile_flags(profile, pack)
+    return {"answers": profile.answers, "flags": flags, "derived": dataclasses.asdict(derive(profile, flags=flags))}
+
+
+def dropped_rules(profile: Profile, pack: Pack) -> list[RuleDef]:
+    """The default rules these answers ask for that this stack has no check for: the repo doesn't get them (spec 06)."""
+    return [
+        rule
+        for rule, checks in _wanted(_namespace(profile, pack))
+        if not any(c.capability in pack.capabilities for c in checks)
+    ]
+
+
 def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
     """Every rule this profile gets with this pack: default rules in table order, then nevers.
 
-    Raises PackError if a rule needs a capability the pack has no check for."""
+    A default rule keeps the checks the pack has; one with none left is dropped (`dropped_rules`, which the playback
+    says). Raises PackError if an owner's never needs a check the pack doesn't have."""
     caps = load_capabilities()
-    flags = profile_flags(profile, pack)
-    derived = dataclasses.asdict(derive(profile, flags=flags))
-    namespace = {
-        "answers": profile.answers,
-        "flags": flags,
-        "derived": derived,
-    }
+    namespace = _namespace(profile, pack)
     tool = rules_tool()  # the repo's tools/rules.py: one rule for what waits and what is active
     activated = [dict(a) for a in profile.activated]
     out: list[RuleInstance] = []
 
-    for rule in load_default_rules():
-        try:
-            if not truth(rule.when, namespace):
-                continue
-            checks = tuple(_checks(rule, namespace))
-        except ExprError as e:
-            raise RulesDataError(f"core/rules.toml {rule.id}: {e}") from None
+    for rule, every in _wanted(namespace):
+        checks = tuple(c for c in every if c.capability in pack.capabilities)
+        if not checks:
+            continue
         targets = [t for c in checks for t in tool.targets_of(c.capability, c.params)]
         waiting, state = tool.waiting_and_state(targets, tool.activated_targets(activated, rule.id))
         missing = [m for c in checks if (m := _pending(caps[c.capability], c.params, rule.id))]
@@ -243,7 +261,8 @@ def resolve_rules(profile: Profile, pack: Pack) -> list[RuleInstance]:
     if lacking:
         raise PackError(
             "; ".join(dict.fromkeys(lacking))
-            + f". Fix: add a [capabilities.<id>] table for each to {pack.root / 'pack.toml'}."
+            + f". Fix: make each of them prose-only with a reason, or add a [capabilities.<id>] table for it to "
+            f"{pack.root / 'pack.toml'}."
         )
     return out
 

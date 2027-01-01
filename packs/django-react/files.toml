@@ -1004,3 +1004,9 @@ src = "templates/backend/modules/core/tests/test_later.py"
 dest = "backend/modules/core/tests/test_later.py"
 kind = "owned"
 when = "flags.has_jobs"
+
+[[file]]
+src = "templates/tools/checks/scanners/semgrep.yml.j2"
+dest = "tools/checks/scanners/semgrep.yml"
+kind = "owned"
+when = "derived.dep.semgrep"

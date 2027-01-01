@@ -1,0 +1,43 @@
+# Where this repo's stack keeps things, for Rekha's own tools (tools/stack.py reads it). Written by Rekha from the
+# stack pack (owned); changing a path here moves nothing.
+modules = "backend/modules"
+rule_tests = "backend/tests/rules"
+env = "backend/config/env.py"
+sign_in = "/_allauth/browser/v1"
+output = ["frontend/build", "frontend/dist", "frontend/playwright-report", "frontend/test-results"]
+generated = ["frontend/src/shared/api/**", "frontend/src/app/routeTree.gen.ts"]
+installed = ["node_modules", ".venv", "frontend/node_modules"]
+guards = ["backend/modules/core/scoping.py", "backend/modules/core/append_only.py", "backend/modules/core/seen/", "backend/tests/test_seen.py", "backend/modules/core/apps.py", "backend/modules/core/later.py", "backend/modules/core/models.py", "backend/modules/core/tasks.py", "backend/modules/core/migrations/", "backend/modules/core/management/", "backend/modules/core/tests/test_later.py"]
+proxied = ["/api/", "/_allauth/"]
+migrations = ["backend/**/migrations/**/*.py"]
+tables = ["backend/modules/*/models.py", "backend/modules/*/models/*.py"]
+shared = ["backend/modules/core/", "architecture/", "tools/", "backend/config/", ".github/", "Makefile", "docker-compose.yml", "pyproject.toml", "uv.lock", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "renovate.json", "frontend/src/shared/", "frontend/src/app/routes/", "frontend/src/routes/", "frontend/package.json", "frontend/src/app/nav.ts", "frontend/src/shared/roles.ts"]
+
+[run]
+migrate = ["uv", "run", "python", "backend/manage.py", "migrate", "--noinput"]
+seed = ["uv", "run", "python", "backend/seed.py"]
+browser_database = ["uv", "run", "python", "-m", "config.browser_database"]
+serve = ["uv", "run", "python", "manage.py", "runserver", "127.0.0.1:$APP_WEB_PORT", "--noreload"]
+schema = ["uv", "run", "python", "backend/manage.py", "export_openapi_schema"]
+later = ["uv", "run", "python", "backend/manage.py", "later_actions", "--json"]
+
+[browser_env]
+DJANGO_SETTINGS_MODULE = "config.settings.local"
+
+[sides.backend]
+folder = "backend"
+language = "python"
+code = ["backend/**/*.py"]
+plant = "backend/**/*.py"
+settings = ["backend/config/**"]
+whole = "(?!backend/modules/[^/]+/).*|backend/modules/(?:(?:accounts|core|ai)/.*|[^/]+/(?:(?:urls|admin)\\.py|(?:.*/)?(?:migrations|templatetags|management/commands)/\\w+\\.py))"
+loaded = "backend/modules/[^/]+/(?:(?:models|tasks|handlers|apps|api|adapters)\\.py|(?:.*/)?__init__\\.py)"
+
+[sides.frontend]
+folder = "frontend"
+language = "typescript"
+code = ["frontend/**/*.ts", "frontend/**/*.tsx", "frontend/**/*.mts", "frontend/**/*.cts", "frontend/**/*.js", "frontend/**/*.jsx", "frontend/**/*.mjs", "frontend/**/*.cjs"]
+plant = "frontend/src/**/*.tsx"
+settings = ["frontend/src/lib/config.ts", "frontend/worktree.ts"]
+whole = "(?!frontend/src/).*|frontend/src/(?:app/routes/.*|main\\.tsx|app/nav\\.ts|.*\\.(?:d|gen)\\.ts)"
+loaded = ""

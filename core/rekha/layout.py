@@ -21,6 +21,8 @@ LISTS = (
     "installed",  # folders of installed packages: a copy of the repo links to them
     "guards",  # the pack's own files that keep a rule: a hand edit of one is named
     "proxied",  # the addresses the front end's server hands to the API's
+    "migrations",  # globs of the files that change the database, which never change once they are on main
+    "tables",  # globs of the files that say which tables there are
     "shared",  # folders and files every module uses: a change in one is everyone's
 )
 # The stack's own commands, each an argv list run from the repo's top folder; one that isn't there isn't run.
@@ -37,7 +39,7 @@ SAID = (
     "sign_in",  # the address of the sign-in endpoints, which parts/react/README.md describes
 )
 TABLES = ("browser_env",)  # variables the browser tests' servers always get, whatever the shell says
-SIDE_KEYS = {"folder", "language", "code", "plant", "settings"}
+SIDE_KEYS = {"folder", "language", "code", "plant", "settings", "whole", "loaded"}
 NAME = re.compile(r"[a-z][a-z0-9-]*")
 
 
@@ -83,6 +85,14 @@ def read_layout(*tables: Any) -> dict[str, Any]:
     return texts | {key: out[key] for key in (*LISTS, *TABLES, "run", "sides")}
 
 
+def _pattern(value: Any, where: str) -> str:
+    try:
+        re.compile(value)
+    except (TypeError, re.error) as e:
+        raise LayoutError(f"{where} must be a pattern ({e}). Fix: correct it.") from None
+    return str(value)
+
+
 def _folder(value: Any, where: str) -> str:
     try:
         return check_rel_path(value)
@@ -93,7 +103,9 @@ def _folder(value: Any, where: str) -> str:
 def _side(name: str, side: Any) -> dict[str, Any]:
     where = f"sides.{name}"
     if not NAME.fullmatch(name) or not isinstance(side, dict) or not {"folder", "language"} <= set(side) <= SIDE_KEYS:
-        raise LayoutError(f"{where} needs folder and language, and takes {', '.join(sorted(SIDE_KEYS))}. Fix: correct it.")
+        raise LayoutError(
+            f"{where} needs folder and language, and takes {', '.join(sorted(SIDE_KEYS))}. Fix: correct it."
+        )
     if side["language"] not in LANGUAGES:
         raise LayoutError(f"{where}.language isn't one of {', '.join(LANGUAGES)}. Fix: use one of them.")
     folder = _folder(side["folder"], f"{where}.folder")
@@ -105,4 +117,7 @@ def _side(name: str, side: Any) -> dict[str, Any]:
         "code": code,
         "plant": side.get("plant", code[0]),  # where a planted example goes
         "settings": _texts(side.get("settings", []), f"{where}.settings"),  # where settings are read
+        # For `make cleanup`, patterns of files: one the app gets at by itself, all of it or by loading it.
+        "whole": _pattern(side.get("whole", ""), f"{where}.whole"),
+        "loaded": _pattern(side.get("loaded", ""), f"{where}.loaded"),
     }

@@ -3,7 +3,7 @@
 A proof is asked for by rule, capability and type, and looked up the same way, so two proofs of one rule never
 cover another that has none. `required` says what is needed, `found` what a run showed:
 
-    planted         its planted test in backend/tests/rules/planted/ ran and caught the example
+    planted         its planted test ran and caught the example
     table           the behaviour rule's table test ran and passed
     wiring          where something is at stake: each way in the rule applies to has its `blocked`, `allowed` and
                     `boundary` test, and each of them ran and passed
@@ -242,9 +242,9 @@ def _add_check(repo: Repo, rel: str) -> str:
 
 def _planted_files(repo: Repo) -> dict[tuple[str, str], str]:
     """(rule, capability) -> the planted file that tests it, for each file with the fixed three lines."""
-    shapes = repo.tool("backend/tests/rules/test_registry.py")
+    shapes = repo.tool(f"{repo.stack.RULE_TESTS}/test_registry.py")
     files: dict[tuple[str, str], str] = {}
-    for path in sorted((repo.root / proof.PLANTED_DIR).glob("r_*.py")):
+    for path in sorted((repo.root / proof.planted_dir(repo)).glob("r_*.py")):
         rel = path.relative_to(repo.root).as_posix()
         try:
             capability, rule = shapes.three_lines(path, rel)
@@ -257,7 +257,7 @@ def _planted_files(repo: Repo) -> dict[tuple[str, str], str]:
 def planted_file(repo: Repo, rule: str, capability: str) -> str:
     """Where a rule's planted test is: r_clock.py, and r_secrets_scan.py for a capability with a file of its own."""
     name = _SPLIT.get((rule, capability)) or repo.tool(RULE_TEST).slug(rule)
-    return f"{proof.PLANTED_DIR}/{name}.py"
+    return f"{proof.planted_dir(repo)}/{name}.py"
 
 
 _SPLIT = {("R-SECRETS", "secret-scan"): "r_secrets_scan", ("R-AI", "ai-gate"): "r_ai_gate"}
@@ -319,9 +319,7 @@ def _unproven(repo: Repo, triple: Triple, got: Proof | None) -> Finding:
     elif kind == "table":
         b = behaviours(repo)[rule]
         where = (
-            f"{b.table[0]}:{b.table[1]}"
-            if b.table
-            else (f"backend/modules/{b.module}/tests/" if b.module else RULES_MD)
+            f"{b.table[0]}:{b.table[1]}" if b.table else (f"{repo.stack.MODULES}/{b.module}/" if b.module else RULES_MD)
         )
         what = "its table test failed" if got and got.outcome == "failed" else f"its table test didn't run{detail}"
         if b.table is None:
@@ -372,7 +370,7 @@ def lifecycle(repo: Repo) -> list[Finding]:
         if BEHAVIOUR in row["capabilities"]:
             for target in row["waiting"]:
                 if tool.unwritten(row["id"], target, repo.root) is None:
-                    late(row["id"], target, "whose table test is written now", f"backend/modules/{target}/")
+                    late(row["id"], target, "whose table test is written now", f"{repo.stack.MODULES}/{target}/")
     pending = {r["id"] for r in waiting if BEHAVIOUR in r["capabilities"]}
     if pending:
         try:

@@ -114,6 +114,8 @@ def never_problems(nevers: Any, pack: Pack) -> list[Problem]:
 
 def _problem(never: dict[str, Any], pack: Pack) -> tuple[str, str] | None:
     capability, params = never.get("capability"), never.get("params") or {}
+    if capability != "prose-only" and capability not in pack.capabilities:
+        return f"the {pack.name} stack has no check of this kind", "choose another kind of check"
     if capability == "boundary" and params.get("from") == params.get("to"):
         return f"`{params.get('from')}` can't be kept from itself", "name two different modules"
     if capability in ("immutable-path", "generated-path"):
@@ -127,7 +129,11 @@ def _problem(never: dict[str, Any], pack: Pack) -> tuple[str, str] | None:
                 return found
         return None
     check = pack_check(pack, str(capability))
-    return check.never_problem(never, rules_tool().derived_instances(never, pack.layout["sides"])) if check is not None else None
+    return (
+        check.never_problem(never, rules_tool().derived_instances(never, pack.layout["sides"]))
+        if check is not None
+        else None
+    )
 
 
 def _glob_problem(glob: str) -> tuple[str, str] | None:

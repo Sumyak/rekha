@@ -58,7 +58,7 @@ _ENTRY_HEAD = re.compile(r"^### (\S+): ", re.M)
 
 
 def is_migration(rel: str) -> bool:
-    return "/migrations/" in rel and rel.endswith(".py")
+    return "/migrations/" in rel and rel.endswith((".py", ".sql"))
 
 
 class RenderError(Exception):

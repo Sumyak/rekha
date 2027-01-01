@@ -23,10 +23,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TypeGuard
 
-BACKEND = "backend/"
-# In a module: found by name, by Django or the job runner, or the start of one as `make new-module` makes it.
-LOADED = re.compile(r"(?:models|tasks|handlers|apps|api|adapters)\.py|(?:.*/)?__init__\.py")
-WHOLE = re.compile(r"(?:urls|admin)\.py|(?:.*/)?(?:migrations|templatetags|management/commands)/\w+\.py")
 PLAIN_DECORATORS = {"dataclass", "cache", "lru_cache", "cached_property", "contextmanager", "atomic", "wraps"}
 PLAIN_DECORATORS |= {"total_ordering", "final", "override", "deprecated"}
 PLAIN_BASES = {"object", "ABC", "Protocol", "Generic", "NamedTuple", "TypedDict", "Exception", "ValueError", "Schema"}
@@ -83,7 +79,10 @@ class Source:
 
 
 class Code:
-    def __init__(self, files: Iterable[tuple[str, str]]):
+    """`folders`: the sides of the app (`backend`, `frontend`), each the top of its own imports."""
+
+    def __init__(self, files: Iterable[tuple[str, str]], folders: Iterable[str]):
+        self.folders = tuple(folders)
         self.sources: dict[str, Source] = {}
         given = list(files)
         self.paths = {path for path, _ in given}
@@ -115,7 +114,7 @@ class Code:
 
     def _python_tree(self, path: str, tree: ast.Module) -> Source:
         source = Source(path)
-        package = path.removeprefix(BACKEND).split("/")[:-1]
+        package = path.removeprefix(f"{self._side(path)}/").split("/")[:-1]
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for a in node.names:
@@ -218,24 +217,27 @@ class Code:
             source.brings["default"] = {f"{path}#{last.group(1)}"}
         return source
 
+    def _side(self, path: str) -> str:
+        return next((f for f in self.folders if path.startswith(f"{f}/")), self.folders[0])
+
     def _ts_files(self, here: str, said: str) -> list[str]:
         """The files a path in a text may mean: `./widgets/*.tsx`, or `./lang/${name}.ts`."""
         if "*" not in said and "${" not in said:
             one = self._ts_file(here, said)
             return [one] if one else []
         base = said.replace("@/", "/src/", 1) if said.startswith("@/") else said
-        folder = "frontend" if base.startswith("/") else posixpath.dirname(here)
+        folder = self._side(here) if base.startswith("/") else posixpath.dirname(here)
         whole = posixpath.normpath(posixpath.join(folder, base.lstrip("/")))
         pieces = re.split(r"\*\*/|\*+|\$\{[^}]*\}", whole)
         shape = re.compile(".*".join(map(re.escape, pieces)) + r"(?:\.tsx?|/index\.tsx?)?")
-        return [p for p in self.paths if p.startswith("frontend/") and shape.fullmatch(p)]
+        return [p for p in self.paths if shape.fullmatch(p)]
 
     def _ts_file(self, here: str, said: str) -> str | None:
         """The file an import names, or None for a package."""
         if said.startswith("@/"):
-            base = "frontend/src/" + said[2:]
+            base = f"{self._side(here)}/src/{said[2:]}"
         elif said.startswith("/src/"):
-            base = "frontend" + said
+            base = self._side(here) + said
         elif said.startswith("."):
             base = posixpath.normpath(posixpath.join(posixpath.dirname(here), said))
         else:
@@ -338,7 +340,7 @@ class Code:
             for unit in self.by_name.get(what, ()):
                 self._unit(unit.file, unit.name)
         elif how == "part" and not source.test:  # the first part of a name or a path that is put together later
-            path = BACKEND + what.replace(".", "/")
+            path = f"{self._side(source.path)}/" + what.replace(".", "/")
             deep = what.count(".") > 1  # inside a module's folder: `modules.` alone says nothing
             for file in self.sources:
                 if deep and file.startswith(path):
@@ -390,8 +392,8 @@ class Code:
                 return
 
     def _python_file(self, parts: list[str]) -> str | None:
-        base = BACKEND + "/".join(parts)
-        return next((p for p in (f"{base}.py", f"{base}/__init__.py") if p in self.paths), None) if parts else None
+        bases = [f"{folder}/{'/'.join(parts)}" for folder in self.folders] if parts else []
+        return next((p for base in bases for p in (f"{base}.py", f"{base}/__init__.py") if p in self.paths), None)
 
     def _at(self, one: tuple[str, str]) -> Unit:
         return self.sources[one[0]].units[one[1]]
@@ -444,10 +446,10 @@ def pulled(code: Code, dead: set[tuple[str, str]], one: tuple[str, str]) -> set[
 def is_test(path: str) -> bool:
     return bool(
         re.search(
-            r"(?:^|/)(?:tests|e2e)/|(?:^|/)(?:test_\w+|conftest|testing|factories|fakes)\.py$|\.(?:test|spec)\.tsx?$",
+            r"(?:^|/)(?:tests|e2e)/|(?:^|/)(?:test_\w+|conftest|testing|factories|fakes)\.py$|\.(?:test|spec)\.(?:tsx?|m?js)$"
+            r"|(?:^|/)src/test/",
             path,
         )
-        or path.startswith("frontend/src/test/")
     )
 
 

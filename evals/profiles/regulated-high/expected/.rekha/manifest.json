@@ -607,7 +607,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "8ef42db2c12900bd57ecde1eb62c4c9b1f19bc3404f62884ef3372fde1167f36"
+      "sha256": "880416e112b5c39116c21f6c9e6f2f694ecee8242d805088e6a4fe243d20d048"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1442,7 +1442,7 @@
     "backend/tests/rules/harness.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7962be437bc88310cdb4dd477c7ad91194f55c883a895cf8547acf1f90c3ca17"
+      "sha256": "cf4649b69d9231c6116e55f7a256b40b5902f0bc6728c4ab306cbbf97d3f12bd"
     },
     "backend/tests/rules/planted/__init__.py": {
       "kind": "owned",
@@ -1622,7 +1622,7 @@
     "backend/tests/rules/test_registry.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "13979c729264931dd6ba2e27a802e9ced5ead497041913bb3124256b0e8d8d1c"
+      "sha256": "a2097257a4669e0332ffde68c31c23109d077f2176c97622edcff79a428c7939"
     },
     "backend/tests/rules/test_tenant_leak.py": {
       "kind": "owned",
@@ -1772,12 +1772,12 @@
     "frontend/e2e/fixtures.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "f751770927c73cb0d7f976479a1e5f07d93745a79c6db088d9401695f719edb8"
+      "sha256": "cb70aaa4c5e77ef840593066faf38533b07b4c5407ca561394ad0e07457dfa97"
     },
     "frontend/e2e/global-setup.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "835bba424ffcb01c2835f5f581a9a4330b04eb396770e2dfd19bcd2eca4c4730"
+      "sha256": "e85d179c6c114e2bf51fe32840cffd3b19683c5914e0805ed4341349b4a2de1f"
     },
     "frontend/e2e/rules/__snapshots__/menu.customer.aria.yml": {
       "kind": "seeded",
@@ -1842,7 +1842,7 @@
     "frontend/playwright.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "6050646ceaf0eec15cef2e6496891809d0a9c7014b6223bff72fd5f5886d8511"
+      "sha256": "db4df7fb5f1fa6416eeaceba75f5769588d8693aafce271447b63b635d729575"
     },
     "frontend/src/app/context.ts": {
       "kind": "seeded",
@@ -2132,7 +2132,7 @@
     "frontend/vite.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3a32c60e2dad9f029380b10ce98e8ceecc8f598e2c63109f3b5d80c57f4be12b"
+      "sha256": "fa3c6c91748ac6f5c8539a0315401f155070732facaf60226e6ce35642e79d64"
     },
     "frontend/vitest.config.ts": {
       "kind": "seeded",
@@ -2309,10 +2309,15 @@
       "mode": "644",
       "sha256": "f6d5fb3ed8b8624774e5a43e27a275823206cdb81116ae962e89b7fabe480883"
     },
+    "tools/stack.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0b9311dd45ff32b50eddf5c7be98f40ad1fb0dbb1200d0b7b33f6e80d4f16d1a"
+    },
     "tools/verify_steps.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d64570277d4b50d6d945d00dff297cc6d20f2d75c35f871a049865444bfaaa11"
+      "sha256": "c7358304cdb67452b4a970a1bf1c834981d45c34f95e4299930222280281d64b"
     }
   },
   "profile_sha256": "5baeaba831c224f3e8ceff26e19b832dd8ad6c83888dacc76627ecdaca3548b7",

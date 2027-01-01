@@ -1031,7 +1031,7 @@ def generated(root: Path) -> list[str]:
     return [str(g) for i in data.get("instance", []) if i.get("rule") == "R-GEN" for g in i.get("globs", [])]
 
 
-# --- a file by its path, and an old version of one (`make context CHANGED=1`) ------------------------------------------
+# --- a file by its path, and an old version of one (`make context CHANGED=1`) ----------------------------------------
 
 
 def is_code(path: str) -> bool:

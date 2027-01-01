@@ -1,6 +1,6 @@
 """The planted tests' shared harness (section 05, "Every check must prove itself").
 
-Each rule has a planted test in backend/tests/rules/planted/<rule slug>.py. It is three lines, and
+Each rule has a planted test in planted/<rule slug>.py beside this file. It is three lines, and
 the add-check skill writes them exactly as the render does:
 
     from tests.rules import harness
@@ -29,12 +29,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = next(p for p in Path(__file__).resolve().parents if (p / "tools" / "stack.toml").is_file())
+STACK = tomllib.loads((ROOT / "tools" / "stack.toml").read_text(encoding="utf-8"))
 CHECKS = ROOT / "tools" / "checks"
 TIMEOUT_S = 600
 
@@ -57,12 +59,10 @@ COPY_SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".pytest_cache
 COPY_SKIP_PATHS = {
     ".rekha/venvs",
     ".rekha/logs",
-    "frontend/dist",
-    "frontend/playwright-report",
-    "frontend/test-results",
+    *STACK["output"],
 }
 # What is installed, which a check runs from: the copy points at the repo's own.
-COPY_LINKS = ("node_modules", "frontend/node_modules", ".venv", ".rekha/venvs")
+COPY_LINKS = (*STACK["installed"], ".venv", ".rekha/venvs")
 
 
 # An example's name starts `_planted_`, `planted_` or `rekha_planted_`. A copy leaves out any that is in the working

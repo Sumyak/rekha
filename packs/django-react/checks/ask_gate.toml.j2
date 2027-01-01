@@ -8,7 +8,7 @@
 
 [[instance]]
 rule = "R-ASK"
-migrations = ["backend/**/migrations/**/*.py"]
+migrations = {{ layout.migrations | tojson }}
 message = "this migration changes or deletes what is already stored"
 fix = {{ fix | toml_str }}
 {% elif item.params.paths %}

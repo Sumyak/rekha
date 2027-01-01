@@ -369,8 +369,8 @@ def planted_dir(root: Path) -> str:
 
 def derived_instances(never: dict[str, Any], sides: dict[str, Any]) -> list[dict[str, Any]]:
     """The derived keys of each entry the never's check data holds, from its params alone, as the render writes
-    them. `sides`: the app's, as tools/stack.toml has them. A banned-api never has one entry per side of the repo its allowed paths name (all when none does, or
-    when the pattern is a web address: any of them can call one)."""
+    them. `sides`: the app's, as tools/stack.toml has them. A banned-api never has one entry per side of the repo its
+    allowed paths name (all when none does, or when the pattern is a web address: any of them can call one)."""
     capability, params = never["capability"], never.get("params") or {}
     if capability == "banned-api":
         allowed = params.get("allowed") or []

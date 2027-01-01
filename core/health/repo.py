@@ -160,6 +160,15 @@ class Repo:
         return self.once("by-agent", work)
 
     @cached_property
+    def stack(self) -> ModuleType:
+        """Where this repo's stack keeps things (tools/stack.py)."""
+        return self.tool("tools/stack.py")
+
+    def node_folders(self) -> list[str]:
+        """The folders of the app that have packages of Node's."""
+        return [s["folder"] for s in self.stack.SIDES.values() if (self.root / s["folder"] / "package.json").is_file()]
+
+    @cached_property
     def profile(self) -> dict[str, Any]:
         data = _read_json(self.root, PROFILE)
         if not isinstance(data, dict):

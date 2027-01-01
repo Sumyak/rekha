@@ -2,12 +2,13 @@
 caught before review.
 
 Each [[instance]] in tools/checks/sast.toml has:
-    python          globs of the Python code ruff's security rules (flake8-bandit, `S`) read
+    python          globs of the Python code ruff's security rules (flake8-bandit, `S`) read; left out where
+                    the app has none
     ruff_select     the rule codes, and ruff_ignore: the ones left out everywhere (too noisy to triage)
     test_files      globs of tests, fixtures and demo data, where test_ignore's codes (made-up
                     passwords, temporary paths, SQL text) are left out too
     semgrep         true where something is at stake: Semgrep runs the pack's rules (semgrep_config) over
-                    semgrep_files, the backend's and the frontend's code
+                    semgrep_files
     message         what was found; fix: what to do instead
 
 `# noqa` and `# nosemgrep` comments don't hide a finding, and neither does a file's place or name:
@@ -39,7 +40,7 @@ CHUNK = 200
 
 
 def validate(instance: dict[str, Any]) -> None:
-    for key in ("python", "ruff_select"):
+    for key in ("python", "ruff_select") if "python" in instance or not instance.get("semgrep") else ():
         if not checklib.strings(instance.get(key), key):
             raise checklib.DataError(
                 f"{instance['rule']}: no `{key}` in {checklib.data_path(CAPABILITY)}. Fix: restore it from git."
@@ -55,7 +56,7 @@ def validate(instance: dict[str, Any]) -> None:
 
 def targets(instance: dict[str, Any]) -> list[str]:
     validate(instance)
-    out = checklib.strings(instance["python"], "python")
+    out = checklib.strings(instance.get("python"), "python")
     if instance.get("semgrep"):
         out += [instance["semgrep_config"], *checklib.strings(instance["semgrep_files"], "semgrep_files")]
     return out
@@ -149,10 +150,10 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         rule = instance["rule"]
         if files is None or exceptions.PATH in files:
             found += exceptions.problems(rule, root)
-        select = checklib.strings(instance["ruff_select"], "ruff_select")
+        select = checklib.strings(instance.get("ruff_select"), "ruff_select")
         ignore = checklib.strings(instance.get("ruff_ignore"), "ruff_ignore")
         tests = checklib.strings(instance.get("test_files"), "test_files")
-        python = _code_files(checklib.strings(instance["python"], "python"), files, root)
+        python = _code_files(checklib.strings(instance.get("python"), "python"), files, root)
         items = ruff([f for f in python if not checklib.matches(f, tests)], select, ignore, root)
         test_ignore = ignore + checklib.strings(instance.get("test_ignore"), "test_ignore")
         items += ruff([f for f in python if checklib.matches(f, tests)], select, test_ignore, root)
@@ -175,27 +176,36 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     return found
 
 
+# One flaw of each kind a planted test shows, by the ending of the file it is put in.
+FLAWS = {
+    ".py": '"""A planted flaw: removed as soon as the check has run."""\n\nimport subprocess\n\n\n'
+    "def run(command: str) -> None:\n    subprocess.run(command, shell=True, check=True)\n",
+    ".tsx": "// A planted flaw: removed as soon as the check has run.\n"
+    "export function Planted({ html }: { html: string }) {\n"
+    "  return <div dangerouslySetInnerHTML={{ __html: html }} />;\n}\n",
+    ".ts": "// A planted flaw: removed as soon as the check has run.\n"
+    "export const planted = (code: string): unknown => eval(code);\n",
+}
+
+
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
-    """A command run through the shell (ruff's S602); where Semgrep runs, also raw HTML put into a React page
-    (the pack's Semgrep rule)."""
+    """A command run through the shell (ruff's S602); where Semgrep runs, also raw HTML put into a React page, or
+    text run as code where there are no pages (the pack's Semgrep rules)."""
     validate(instance)
-    slug = instance["rule"].lower().replace("-", "_")
-    rel = f"backend/_planted_{slug}_{n}.py"
-    files = {
-        rel: (
-            '"""A planted flaw: removed as soon as the check has run."""\n\nimport subprocess\n\n\n'
-            "def run(command: str) -> None:\n    subprocess.run(command, shell=True, check=True)\n"
-        )
-    }
-    if not checklib.matches(rel, checklib.strings(instance["python"], "python")):
-        raise checklib.DataError(f'{instance["rule"]}: {rel} isn\'t code `python` names. Fix: add "backend/**/*.py".')
-    if instance.get("semgrep"):
-        page = f"frontend/src/_planted_{slug}_{n}.tsx"
-        files[page] = (
-            "// A planted flaw: removed as soon as the check has run.\n"
-            "export function Planted({ html }: { html: string }) {\n"
-            "  return <div dangerouslySetInnerHTML={{ __html: html }} />;\n}\n"
-        )
-        if not checklib.matches(page, checklib.strings(instance["semgrep_files"], "semgrep_files")):
-            raise checklib.DataError(f"{instance['rule']}: {page} isn't code `semgrep_files` names. Fix: add it.")
+    name = f"_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
+    python = checklib.strings(instance.get("python"), "python")
+    read = checklib.strings(instance["semgrep_files"], "semgrep_files") if instance.get("semgrep") else []
+    wanted = [(python, ".py")] if python else []
+    if pages := next((e for e in (".tsx", ".ts") if any(g.endswith(e) for g in read)), None):
+        wanted.append((read, pages))
+    files = {}
+    for globs, ending in wanted:
+        glob = next((g for g in globs if g.endswith(ending)), "")
+        rel = glob.partition("**")[0] + name + ending
+        if "**" not in glob or not checklib.matches(rel, globs):
+            raise checklib.DataError(
+                f"{instance['rule']}: no glob in {checklib.data_path(CAPABILITY)} names a folder's {ending} files. "
+                f'Fix: add one such as "<folder>/**/*{ending}".'
+            )
+        files[rel] = FLAWS[ending]
     return files

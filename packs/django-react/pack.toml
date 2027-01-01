@@ -28,6 +28,8 @@ reserved_features = [
 modules = "backend/modules"
 rule_tests = "backend/tests/rules"
 installed = ["node_modules", ".venv"]
+migrations = ["backend/**/migrations/**/*.py"]
+tables = ["backend/modules/*/models.py", "backend/modules/*/models/*.py"]
 env = "backend/config/env.py"
 sign_in = "/_allauth/browser/v1"
 proxied = ["/api/", "/_allauth/"]
@@ -56,6 +58,7 @@ seed = ["uv", "run", "python", "backend/seed.py"]
 browser_database = ["uv", "run", "python", "-m", "config.browser_database"]
 serve = ["uv", "run", "python", "manage.py", "runserver", "127.0.0.1:$APP_WEB_PORT", "--noreload"]
 schema = ["uv", "run", "python", "backend/manage.py", "export_openapi_schema"]
+later = ["uv", "run", "python", "backend/manage.py", "later_actions", "--json"]
 
 [layout.browser_env]
 DJANGO_SETTINGS_MODULE = "config.settings.local"
@@ -64,6 +67,9 @@ DJANGO_SETTINGS_MODULE = "config.settings.local"
 folder = "backend"
 language = "python"
 settings = ["backend/config/**"]
+# What isn't in a module of the team's own, and in one what Django or the job runner finds by its name.
+whole = '(?!backend/modules/[^/]+/).*|backend/modules/(?:(?:accounts|core|ai)/.*|[^/]+/(?:(?:urls|admin)\.py|(?:.*/)?(?:migrations|templatetags|management/commands)/\w+\.py))'
+loaded = 'backend/modules/[^/]+/(?:(?:models|tasks|handlers|apps|api|adapters)\.py|(?:.*/)?__init__\.py)'
 
 # Each make target -> the stack's own command. `make` runs these through the Makefile; the
 # Makefile is the one place a person, an agent and CI start from (section 04).

@@ -182,7 +182,9 @@ def agents_problems(
                 continue
             if re.fullmatch(r"modules(?:\.[a-z_][a-z0-9_]*)+", content):
                 if not _module_exists(content, root):
-                    out.append((number, f"`{content}` isn't a module in {stack.MODULES}/", "name the module as it is now"))
+                    out.append(
+                        (number, f"`{content}` isn't a module in {stack.MODULES}/", "name the module as it is now")
+                    )
             elif _looks_like_path(content) and not _exists(content, folder, root, names, beside):
                 out.append(
                     (
