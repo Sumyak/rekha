@@ -250,9 +250,7 @@ def fake_build(bin_dir: Path, body: str, exit_code: int = 0) -> None:
     fake_tool(bin_dir, "pnpm", f"import pathlib\ntree = pathlib.Path({TREE!r})\n{body}\nsys.exit({exit_code})\n")
 
 
-def run_routes(
-    repo: Path, bin_dir: Path, *args: str, only_fakes: bool = False
-) -> subprocess.CompletedProcess[str]:
+def run_routes(repo: Path, bin_dir: Path, *args: str, only_fakes: bool = False) -> subprocess.CompletedProcess[str]:
     path = str(bin_dir) if only_fakes else f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
     return subprocess.run(
         [sys.executable, "tools/routes.py", *(args or ("--check",))],
@@ -345,7 +343,9 @@ def test_the_route_tree_is_written_again_whatever_is_in_it(routes_repo):
 def test_writing_the_route_tree_says_what_the_plugin_only_prints(routes_repo, exit_code):
     """Two files for one address: the plugin prints the error, leaves the tree and ends well."""
     repo, bin_dir = routes_repo
-    fake_build(bin_dir, "print('Error: Conflicting paths: a.tsx, b.tsx\\n    at generate (x.js)', file=sys.stderr)", exit_code)
+    fake_build(
+        bin_dir, "print('Error: Conflicting paths: a.tsx, b.tsx\\n    at generate (x.js)', file=sys.stderr)", exit_code
+    )
     done = write_routes(routes_repo)
     assert done.returncode == 1 and "Conflicting paths: a.tsx, b.tsx\nFix:" in done.stderr, done.stderr
     assert (repo / TREE).read_text() == COMMITTED

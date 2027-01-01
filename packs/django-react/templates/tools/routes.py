@@ -51,9 +51,7 @@ def write(root: Path = ROOT, env: dict[str, str] | None = None) -> bool:
             check=False,
         )
     except FileNotFoundError:
-        raise RoutesError(
-            "`pnpm` isn't installed. Fix: install it (see `make setup`), then run this again."
-        ) from None
+        raise RoutesError("`pnpm` isn't installed. Fix: install it (see `make setup`), then run this again.") from None
     said = re.split(r"\n\s+at ", (done.stderr + done.stdout).strip())[0]  # without the trail into the plugin's code
     # The plugin only prints what is wrong with a route file (two files for one address), and leaves the tree as it was.
     if done.returncode != 0 or not tree.is_file() or re.search(r"\bError\b", done.stderr):

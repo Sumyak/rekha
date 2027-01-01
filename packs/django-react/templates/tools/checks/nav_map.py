@@ -10,8 +10,9 @@ An [[instance]] in tools/checks/nav_map.toml has an `aspect`:
                       and people can get to it: from what everyone gets (the shell, the public pages, the screens in
                       a menu), through the link helpers that the files of each page use, or from outside
                       (`openedFrom`); an old address that leads to a screen (`movedFrom`) is no page now, is
-                      named once and has the same `$` parts as the new one; every link helper goes to a page and is used; every file of src/features and
-                      src/shared is some page's; a route file with others under it shows them (`<Outlet />`);
+                      named once and has the same `$` parts as the new one; every link helper goes to a page and
+                      is used; every file of src/features and src/shared is some page's; a route file with
+                      others under it shows them (`<Outlet />`);
                       the menu and the tabs are built from the map (menuFor, `.tabs`); the manifest test
                       nav.test.ts is still there. And nothing else writes a screen's path or label: a string
                       that is a screen's path (or starts with it)

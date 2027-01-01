@@ -1206,7 +1206,11 @@ BROWSER_CASES = [
     ),
     (
         "a role gets into another role's screen",
-        {"frontend/src/app/routes/owner.home.tsx": lambda t: re.sub(r"\n\s*beforeLoad:[^\n]*", "", t)},
+        {
+            "frontend/src/app/routes/owner.home.tsx": lambda t: re.sub(
+                r"\n  beforeLoad:.*?(?=\n  component)", "", t, flags=re.S
+            )
+        },
         "e2e/rules/roles.spec.ts",
         "staff: owner-home, a screen of another role",
         "toHaveURL",
@@ -1230,7 +1234,8 @@ def test_the_browser_specs_fail_on_what_they_guard(rendered):
         make_setup(repo)
         for what, edits, spec, title, words in BROWSER_CASES:
             with edited(repo, edits):
-                done = in_repo(repo, "pnpm", "--dir", "frontend", "exec", "playwright", "test", spec, "--grep", title)
+                playwright = ("pnpm", "--dir", "frontend", "exec", "playwright", "test", "--no-deps")
+                done = in_repo(repo, *playwright, spec, "--grep", title)
             out = done.stdout + done.stderr
             assert done.returncode != 0 and "1 failed" in out, f"{what}: the spec passed\n{out[-3000:]}"
             assert words in out, f"{what}: failed, but not for the stated reason\n{out[-3000:]}"

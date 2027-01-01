@@ -352,7 +352,7 @@ def test_scaffold_files_are_stdlib_only(repo):
         tree = ast.parse(path.read_text())
         mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
         mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-        own = {"scaffold_common", "worktree_env", "screens", "new_feature"}  # the scaffolds' own files
+        own = {"scaffold_common", "worktree_env", "routes", "screens", "new_feature"}  # the scaffolds' own files
         assert mods <= set(sys.stdlib_module_names) | own, (path, mods)
 
 

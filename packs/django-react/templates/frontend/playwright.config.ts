@@ -33,7 +33,12 @@ export default defineConfig({
   },
   projects: [
     // One at a time: these specs sign people out and change rows, and share one database of demo logins.
-    { name: "flows", testIgnore: "**/e2e/rules/**", workers: 1, use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "flows",
+      testIgnore: "**/e2e/rules/**",
+      workers: 1,
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Several at once, when the others are done: these only open pages, one test for each screen and role, so
     // an app of forty screens has well over a hundred. They see the rows the flows made, too.
     {

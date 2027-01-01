@@ -48,7 +48,7 @@
     ".claude/skills/add-screen/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3573c91b2d60977f12531d8c9fd238f92ee2f9ea1df20dcb0866a93fa007685c"
+      "sha256": "0bbbbf1f93e4a45f2d2cc30333b2117a2ac5379d1978753f38f72fd445a96a16"
     },
     ".claude/skills/add-workflow/SKILL.md": {
       "kind": "seeded",
@@ -602,7 +602,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "12f38c1806d10b86410de10d90b90ffee87c231ea06a57eea0795da0fd1e5628"
+      "sha256": "7612d7289938581c09f7fcf770b94afdb9bebe46603c43c97b4732acdd9466eb"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -1832,7 +1832,7 @@
     "frontend/playwright.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "c0b9e319e02980c31972c8ce346e650b1ded492e0ceb5d45866824992c826d38"
+      "sha256": "2c73679fe45a874133269a15639bc01ddb1c2da47a78e23e92ec5f1caf2cb816"
     },
     "frontend/src/app/context.ts": {
       "kind": "seeded",
