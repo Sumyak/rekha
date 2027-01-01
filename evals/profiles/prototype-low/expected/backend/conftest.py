@@ -47,6 +47,7 @@ def before_migration(transactional_db: None) -> Iterator[Callable[[str, str], An
 
         old = before_migration("orders", "0001_initial")      # the tables as that migration left them, empty
         old.get_model("orders", "Order").objects.create(...)  # a row from then
+
         old.migrate()                                         # the later migrations run over it
 
     A test that needs another module's old rows too goes in backend/tests/, where no module's border is crossed.
@@ -141,13 +142,13 @@ def run_job(db) -> Callable[..., Any]:
 @pytest.fixture
 def later_actions(db) -> Callable[[str], list[dict[str, Any]]]:
     """`later_actions("orders.cancel_order.refund")` -> each action recorded under that name, oldest first, as
-    `make later` shows it: {"key", "status", "tries", "last_error"}. The key is the one recorded, not the one a
+    `make later` shows it: {"id", "key", "status", "tries", "last_error"}. The key is the one recorded, not the one a
     handler is given (`<name>:<key>`, see modules/core/later.py). For a flow's tests (`make new-workflow`)."""
     import importlib
 
     def read(name: str) -> list[dict[str, Any]]:
         # By name: a repo without background jobs has no later actions.
         actions = importlib.import_module("modules.core.models").LaterAction.objects.filter(name=name)
-        return [dict(row) for row in actions.order_by("pk").values("key", "status", "tries", "last_error")]
+        return [dict(row) for row in actions.order_by("pk").values("id", "key", "status", "tries", "last_error")]
 
     return read

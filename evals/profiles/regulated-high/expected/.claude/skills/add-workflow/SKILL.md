@@ -33,7 +33,7 @@ Where each thing lives, one answer:
 
 ### 4. Find out what "give up" means
 - The spec page and the owner's own words come first. If neither says, follow `docs/facts.md` › Decides: where it says ask, ask the owner, with your pick; where it says decide, write your pick as an agent default.
-- For `later` and `external`: when the last try fails, the action waits for a person (`needs_person`). The point to settle: what the person does then, and what the customer sees meanwhile.
+- For `later` and `external`: when the last try fails, the action waits for a person (`needs_person`). The point to settle: what the person does then, and what the customer sees meanwhile. Where the product shows it, build that as the step's `gave_up` (step 7).
 - For `transaction`: what the customer sees when a step fails and nothing is saved.
 - Record the answer on the module's spec page.
 
@@ -46,10 +46,13 @@ Run `make new-workflow MODULE=<module> NAME=<name> KIND=<kind> STEPS=<module.fun
 - Each generated test starts red and says `Fill in:` what it needs. Fill them in; keep each one failing for the right reason before you build.
 - `later` and `external`: the job run twice does the work once; the same key twice is one action; an interrupted handler, run again, ends done with the effect once.
 - `external`: the fake sees the same key twice and applies it once; a permanent error ends failed; the last try ends `needs_person`.
+- With a `gave_up`: after the last try the feature's own row says so, and a retry that works sets it right.
 
 ### 7. Build
 - The service calls the workflow. The workflow calls each lower module's `<module>/api.py`, never its internals.
-- A step that changes something outside takes an idempotency key (`idempotency_key`) and is safe to run twice. No later action records another: chains are not built in v0.
+- A step that changes something outside takes an idempotency key (`idempotency_key`) and is safe to run twice.
+- `@later(..., gave_up=<function>)` is told when no more tries come: after the last try, `Permanent`, an unclear outcome or a dead worker. It writes what the customer or staff see then, so never count tries or hours yourself. Test it on the action itself: `monkeypatch` the step it calls so that it fails, then `run_job("later:<name>")` once for each try, with the clock two hours on each time (`time_machine`). A person's retry in a test: `call_command("later_actions", retry=<its id>)`, then `run_job` again.
+- No later action records another: chains are not built in v0.
 - Business decisions stay in `<feature>/logic.py` as pure functions.
 
 ### 8. Write the spec page

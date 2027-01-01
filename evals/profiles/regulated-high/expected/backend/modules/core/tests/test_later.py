@@ -7,6 +7,7 @@ the row locks and claims are the real ones; a worker that dies loses its connect
 
 from __future__ import annotations
 
+import functools
 import importlib
 import json
 import subprocess
@@ -646,6 +647,170 @@ def test_a_killed_worker_leaves_a_local_action_as_it_was(clock):
     assert not LaterAction.objects.filter(name="stock.put_back.note").exists() and not locked_elsewhere(action)
     core_later.run(action.pk)
     assert (fresh(action).status, action.tries) == ("done", 1) and calls == [1, 1]
+
+
+# --- Telling the feature that core gives up ---------------------------------------------------------------------
+
+
+class Told:
+    """A feature's `gave_up`: it writes (an action of its own, so a rollback shows), and keeps what it was given."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.note = declare("orders.cancel_order.note", nothing)
+
+    def __call__(self, *, key: str, error: str, order_id: int) -> None:
+        self.calls.append({"key": key, "error": error, "order_id": order_id})
+        self.note.record(key=f"told:{len(self.calls)}", order_id=order_id)
+
+    def writes(self) -> int:
+        return LaterAction.objects.filter(name=self.note.name).count()
+
+
+def raising(error: Exception) -> Callable[..., None]:
+    def handler(*, key: str, order_id: int) -> None:
+        raise error
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    ("options", "raised", "status", "error"),
+    [
+        ({"tries": 1}, ConnectionError("down"), "needs_person", "ConnectionError"),
+        ({"tries": 1, "outside": True}, ConnectionError("down"), "needs_person", "ConnectionError"),
+        ({"outside": True}, Permanent("card_declined"), "failed", "card_declined"),
+        ({"outside": True, "idempotent": False}, TimeoutError("late"), "needs_person", "outcome_unknown"),
+    ],
+    ids=["the last try, local", "the last try, outside", "permanent", "outcome unknown"],
+)
+def test_the_feature_is_told_once_when_core_gives_up(options, raised, status, error):
+    told = Told()
+    refund = declare("orders.cancel_order.refund", raising(raised), gave_up=told, **options)
+    action = record(refund, key="order:1", order_id=1)
+    core_later.run(action.pk)
+    core_later.run(action.pk)  # a second job for it
+    assert fresh(action).status == status
+    assert told.calls == [{"key": given("orders.cancel_order.refund", "order:1"), "error": error, "order_id": 1}]
+    assert told.writes() == 1
+
+
+def test_the_feature_is_not_told_while_tries_are_left(clock):
+    told = Told()
+    action = record(declare("orders.cancel_order.refund", failing, tries=2, gave_up=told), key="order:1", order_id=1)
+    core_later.run(action.pk)
+    assert fresh(action).status == "waiting" and told.calls == []
+    clock.move_to(action.next_try_at)
+    core_later.run(action.pk)
+    assert fresh(action).status == "needs_person" and len(told.calls) == 1
+    core_later.retry_action(action.pk)  # a person tries it again, and it fails again: it gives up a second time
+    core_later.run(action.pk)
+    assert fresh(action).status == "needs_person" and len(told.calls) == 2
+
+
+@pytest.mark.parametrize(
+    ("options", "error"),
+    [({"tries": 1}, "claim_expired"), ({"idempotent": False}, "outcome_unknown")],
+    ids=["no tries left", "outcome unknown"],
+)
+def test_the_feature_is_told_when_the_worker_died(clock, options, error):
+    told = Told()
+
+    def refund(*, key: str, order_id: int) -> None:
+        raise WorkerDied
+
+    handler = declare("orders.cancel_order.refund", refund, outside=True, gave_up=told, **options)
+    action = record(handler, key="order:1", order_id=1)
+    with pytest.raises(WorkerDied):
+        core_later.run(action.pk)
+    assert fresh(action).status == "waiting" and told.calls == []
+    clock.shift(timedelta(minutes=11))
+    core_later.run(action.pk)
+    core_later.run(action.pk)
+    assert (fresh(action).status, action.last_error, action.claim) == ("needs_person", error, "")
+    assert [call["error"] for call in told.calls] == [error] and told.writes() == 1
+
+
+@REAL
+@pytest.mark.parametrize("outside", [False, True], ids=["local", "outside"])
+@pytest.mark.parametrize("fails", ["at once", "at the commit"])
+def test_a_gave_up_that_fails_takes_back_only_its_own_writes(caplog, outside, fails):
+    note = declare("orders.cancel_order.note", nothing)
+
+    def stuck(*, key: str, error: str, order_id: int) -> None:
+        note.record(key="told", order_id=order_id)
+        if fails == "at once":
+            raise RuntimeError("a bug in the feature")
+        with connection.cursor() as cursor:  # a link the database checks only at the commit
+            cursor.execute("CREATE TEMP TABLE one (id int PRIMARY KEY) ON COMMIT DROP")
+            cursor.execute(
+                "CREATE TEMP TABLE linked (one int REFERENCES one DEFERRABLE INITIALLY DEFERRED) ON COMMIT DROP"
+            )
+            cursor.execute("INSERT INTO linked VALUES (1)")
+
+    refund = declare("orders.cancel_order.refund", failing, tries=1, outside=outside, gave_up=stuck)
+    action = record(refund, key="order:1", order_id=1)
+    core_later.run(action.pk)
+    assert (fresh(action).status, action.last_error) == ("needs_person", "ConnectionError")
+    assert not LaterAction.objects.filter(name=note.name).exists()
+    assert "its gave_up failed too" in caplog.text
+
+
+@REAL
+def test_a_worker_that_dies_while_telling_leaves_the_action_to_the_next(clock):
+    told, died = Told(), []
+
+    def stuck(**arguments: Any) -> None:
+        if not died:
+            died.append(1)
+            raise WorkerDied
+        told(**arguments)
+
+    refund = declare("orders.cancel_order.refund", failing, tries=1, outside=True, gave_up=stuck)
+    action = record(refund, key="order:1", order_id=1)
+    with pytest.raises(WorkerDied):
+        core_later.run(action.pk)
+    assert fresh(action).status == "waiting"  # the mark isn't written without the feature being told
+    clock.shift(timedelta(minutes=11))
+    core_later.run(action.pk)
+    assert fresh(action).status == "needs_person" and len(told.calls) == told.writes() == 1
+
+
+def test_a_gave_up_the_runner_cannot_call_is_refused_before_the_worker_needs_it():
+    async def later_on(*, key: str, error: str, order_id: int) -> None: ...
+
+    def no_error(*, key: str, order_id: int) -> None: ...
+
+    def other_ids(*, key: str, error: str) -> None: ...
+
+    for gave_up in (later_on, no_error):
+        with pytest.raises(ValueError, match="Fix: def "):
+            declare("orders.cancel_order.refund", nothing, gave_up=gave_up)
+    refund = declare("orders.cancel_order.refund", nothing, gave_up=other_ids)
+    with pytest.raises(ValueError, match="gave_up.*Fix: "), transaction.atomic():
+        refund.record(key="order:1", order_id=1)
+
+
+def test_a_gave_up_that_would_be_taken_and_do_nothing_is_refused():
+    """Each of these was accepted once, and the feature never heard."""
+
+    def takes_all(**given: Any) -> None: ...
+
+    def waits(**given: Any) -> Any:
+        yield
+
+    class Waits:
+        async def __call__(self, **given: Any) -> None: ...
+
+    def no_error(*, key: str) -> None: ...
+
+    other_action = declare("orders.cancel_order.stuck", takes_all)
+    for gave_up in (other_action, waits, Waits(), functools.partial(no_error, key="a"), "stuck"):
+        with pytest.raises(ValueError, match="needs a plain `gave_up` function.*Fix: "):
+            declare("orders.cancel_order.refund", takes_all, gave_up=gave_up)
+    refund = declare("orders.cancel_order.refund", takes_all, gave_up=takes_all)
+    with pytest.raises(ValueError, match="argument called `error`.*another name"), transaction.atomic():
+        refund.record(key="order:1", error=3)
 
 
 # --- Outside services ----------------------------------------------------------------------------------------

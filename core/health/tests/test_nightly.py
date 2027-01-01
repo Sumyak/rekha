@@ -220,6 +220,17 @@ def test_nothing_a_check_printed_goes_to_github(text, secret, night, capsys):
     assert secret.splitlines()[0] in capsys.readouterr().out  # the run's own log has it
 
 
+def test_every_failed_step_is_named_and_so_are_tests_that_did_not_run(night):
+    BUILT["several"] = (
+        1,
+        "FAILED   e2e  1.0s  (exit 1). x\nok       b  1.0s\nFAILED   unit-py  2.0s  (exit 1). x\nnot run  slow  (y)",
+    )
+    night.verify("several")
+    night.run()
+    [issue] = night.gh.issues
+    assert "`e2e` and `unit-py` fail" in issue["title"] and "tests did not run" in issue["body"]
+
+
 def test_a_step_is_named_only_when_it_is_one(night):
     """A test can print a line that looks like verify.py's own."""
     BUILT["posing"] = (1, "FAILED   quiet-orange-boat  1.0s  (exit 1)\nFAILED   e2e  9.1s  (exit 1). Stopped here")

@@ -22,6 +22,13 @@ again for a waiting action that has none.
   may have gone through, so the action waits for a person (`outcome_unknown`) and nothing calls again.
 - A failure waits 1, 5, 25, then 120 minutes before the next try; after the last one a person decides
   (`make later`). `raise Permanent("code")` fails it at once.
+- `@later(..., gave_up=refund_stuck)` tells the feature when no more tries come by themselves: the last one
+  failed, `Permanent`, an unclear outcome, or a claim that ran out with no tries left. It is called once each
+  time that happens, as `refund_stuck(key=..., error=<last_error>, **payload)`, for local writes only (what a
+  customer or staff see then). Its writes commit together with the action's mark; if it fails, they are
+  rolled back, the mark stays and the error is logged. A person may still retry the action (not after
+  `Permanent`), so its handler must be able to finish what `gave_up` marked. Not called by a worker that
+  has no handler for the action (it has no `gave_up` either), nor by `make later DONE=<id>`.
 - The `key` a handler is given is the action's whole address, `<name>:<key>`
   (`orders.cancel_order.refund:order:12`), so two actions never reach a provider under one idempotency
   key. With organisations (E3) the organisation it was recorded in goes in front: `org7:<name>:<key>`, or
@@ -104,6 +111,7 @@ class Later:
     tries: int
     outside: bool
     idempotent: bool
+    gave_up: Callable[..., None] | None = None
 
     def __call__(self, **arguments: Any) -> None:
         self.fn(**arguments)
@@ -134,6 +142,19 @@ class Later:
             raise ValueError(
                 f"{self.name}.record() doesn't fit its handler: {error}. The worker would fail every try, "
                 "after the change has committed. Fix: record exactly the arguments the handler takes after `key`."
+            ) from None
+        if self.gave_up is not None and "error" in payload:
+            raise ValueError(
+                f"{self.name} has an argument called `error`, and its gave_up is given the action's last error under "
+                "that name. Fix: give the handler's argument another name."
+            )
+        try:
+            if self.gave_up is not None:
+                inspect.signature(self.gave_up).bind(key=key, error="", **payload)
+        except TypeError as error:
+            raise ValueError(
+                f"{self.name}.record() doesn't fit its gave_up: {error}. Nobody would be told when the action "
+                "gives up. Fix: let it take `key`, `error`, and every argument the handler takes after `key`."
             ) from None
         identity: dict[str, Any] = {"name": self.name, "key": key}
         if ORGANISATIONS:
@@ -169,14 +190,28 @@ class Later:
 _registry: dict[str, Later] = {}
 
 
-def later(name: str, *, tries: int = 5, outside: bool = False, idempotent: bool = True) -> Callable[..., Later]:
-    """Declare a later action named `<module>.<feature>.<handler>`, in that feature's workflow.py."""
+def later(
+    name: str,
+    *,
+    tries: int = 5,
+    outside: bool = False,
+    idempotent: bool = True,
+    gave_up: Callable[..., None] | None = None,
+) -> Callable[..., Later]:
+    """Declare a later action named `<module>.<feature>.<handler>`, in that feature's workflow.py. `gave_up`,
+    a function above it in that file, is told when core stops trying (this file's top says how)."""
     if not isinstance(tries, int) or tries < 1:
         raise ValueError(f"@later({name!r}) needs tries of 1 or more. Fix: leave it out for the default 5.")
     if not idempotent and not outside:
         raise ValueError(
             f"@later({name!r}, idempotent=False) is for a provider that takes no idempotency key. "
             "Fix: add outside=True if the handler calls an outside service; a local handler leaves it out."
+        )
+    if gave_up is not None and (_does_nothing(gave_up) or not _takes(gave_up, "key", "error")):
+        called = getattr(gave_up, "__name__", "gave_up")
+        raise ValueError(
+            f"@later({name!r}) needs a plain `gave_up` function that takes `key` and `error`. "
+            f"Fix: def {called}(*, key: str, error: str, ...) -> None, with the handler's other arguments."
         )
 
     def declare(fn: Callable[..., None]) -> Later:
@@ -195,22 +230,30 @@ def later(name: str, *, tries: int = 5, outside: bool = False, idempotent: bool 
                 f"<module>.<feature>.<handler>, declared as `<handler>` in "
                 f"backend/modules/<module>/<feature>/workflow.py, where the worker finds it. Fix: {fix}."
             )
-        if inspect.iscoroutinefunction(fn) or not _takes_key(fn):
+        if inspect.iscoroutinefunction(fn) or not _takes(fn, "key"):
             raise ValueError(
                 f"@later({name!r}) needs a plain function that takes `key`: the runner calls "
                 f"{fn.__name__}(key=..., **payload) and waits for nothing, so an `async def` would be marked done "
                 f"without having run. Fix: def {fn.__name__}(*, key: str, ...) -> None."
             )
-        action = Later(name=name, fn=fn, tries=tries, outside=outside, idempotent=idempotent)
+        action = Later(name=name, fn=fn, tries=tries, outside=outside, idempotent=idempotent, gave_up=gave_up)
         _registry[name] = action
         return action
 
     return declare
 
 
-def _takes_key(fn: Callable[..., None]) -> bool:
+def _does_nothing(fn: Any) -> bool:
+    """Whether calling it, and not waiting, does nothing: an `async def`, a generator, another later action (which
+    would be called, not recorded), or no function at all."""
+    body = fn if inspect.isroutine(fn) else vars(type(fn)).get("__call__")
+    waits = (inspect.iscoroutinefunction, inspect.isgeneratorfunction, inspect.isasyncgenfunction)
+    return not callable(fn) or isinstance(fn, Later) or any(test(body) for test in waits)
+
+
+def _takes(fn: Callable[..., None], *names: str) -> bool:
     try:
-        inspect.signature(fn).bind_partial(key="")
+        inspect.signature(fn).bind_partial(**dict.fromkeys(names, ""))
     except TypeError:
         return False
     return True
@@ -316,10 +359,8 @@ def _claim(action_id: int, action: Later) -> LaterAction | None:
         if row.claim:  # a claim that ran out with no result: its worker died, or the provider never answered
             unsettled = OUTCOME_UNKNOWN if not action.idempotent else "claim_expired"
             if not action.idempotent or row.tries >= action.tries:
-                LaterAction.objects.filter(pk=row.pk).update(
-                    status=NEEDS_PERSON, last_error=unsettled, claim="", claimed_until=None, updated_at=moment
-                )
                 logger.error("Later action %s (%s) needs a person: %s", row.pk, action.name, unsettled)
+                _settle(row, action, status=NEEDS_PERSON, last_error=unsettled)
                 return None
         if row.next_try_at > moment:
             _queue(row.pk, at=row.next_try_at)
@@ -358,6 +399,19 @@ def _settle(row: LaterAction, action: Later, **changes: Any) -> None:
             LaterAction.objects.filter(pk=row.pk).update(tries=row.tries, **changes)
         if changes["status"] == WAITING:
             _queue(row.pk, at=changes["next_try_at"])
+        elif changes["status"] != DONE and action.gave_up is not None:
+            _tell(row, action.gave_up, changes["last_error"])
+
+
+def _tell(row: LaterAction, gave_up: Callable[..., None], error: str) -> None:
+    """Tell the feature that core stops trying, in the transaction of the action's mark: a worker that dies here
+    leaves neither, and the action is picked up again. A `gave_up` that fails takes only its own writes back."""
+    try:
+        with transaction.atomic(), _scope(row):
+            gave_up(key=_given_key(row), error=error, **row.payload)
+            connection.check_constraints()  # now: a link to nothing, found at the commit, would undo the mark too
+    except Exception as failure:
+        logger.error("Later action %s (%s): its gave_up failed too", row.pk, row.name, exc_info=failure)
 
 
 def _given_key(row: LaterAction) -> str:

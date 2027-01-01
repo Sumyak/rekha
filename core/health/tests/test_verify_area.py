@@ -121,7 +121,8 @@ def test_failing_verify_fails_level_2_with_the_failing_step(ready, fake_make):
         "running  unit-py: uv run pytest -q -m not slow",
         "FAILED backend/modules/orders/tests/test_x.py::test_y - AssertionError",
         "1 failed, 70 passed in 11.80s",
-        "FAILED   unit-py  12.3s  (exit 1). Stopped here; fix this step and run it again.",
+        "FAILED   unit-py  12.3s  (exit 1). Alone again: uv run --no-project python tools/verify.py --only unit-py",
+        "not run  unit-ts  (something before it failed)",
         code=1,
     )
     got = report(ready)
@@ -129,10 +130,21 @@ def test_failing_verify_fails_level_2_with_the_failing_step(ready, fake_make):
     [bad] = [f for f in got.findings if f.status == "fail"]
     assert bad.id == "verify.passes" and bad.level == 2
     assert "`unit-py`" in bad.what and "1 failed, 70 passed" in bad.what
-    assert "steps after it didn't run" in bad.what
+    assert "the tests after it didn't run" in bad.what
     assert "make verify" in bad.fix
     [time] = [f for f in got.findings if f.id == "verify.within-budget"]
     assert time.status == "na"  # a run that stopped early says nothing about the time
+
+
+def test_every_failed_step_is_named(ready, fake_make):
+    fake_make.says(
+        "FAILED   lint-py  0.1s  (exit 1). Alone again: x",
+        "ok       types-py  1.2s",
+        "FAILED   checks  9.0s  (exit 1). Alone again: x",
+        code=1,
+    )
+    bad = one(ready, "verify.passes")
+    assert "`lint-py` step" in bad.what and "and at `checks`" in bad.what and "didn't run" not in bad.what
 
 
 def test_verify_that_ends_without_naming_a_step_is_still_a_failure(ready, fake_make):

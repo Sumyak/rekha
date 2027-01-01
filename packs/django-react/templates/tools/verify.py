@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The verify ladder: run the steps in tools/verify_steps.toml for one level, in order, and stop
-at the first failure (sections 04 and 05).
+"""The verify ladder: run the steps in tools/verify_steps.toml for one level, in order. A step
+that fails stops the tests after it, not the quick steps: one run names everything they find.
 
     tools/verify.py --fast         changed files only; under a minute (hooks, pre-push)
     tools/verify.py                everything a PR needs (CI)
@@ -39,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STEPS_FILE = ROOT / "tools" / "verify_steps.toml"
 LOG_FILE = ROOT / ".rekha" / "logs" / "verify.jsonl"
 MAX_SHARDS = 4
+TESTS = {"unit", "e2e", "slow"}  # the groups that take long: not started once a step has failed
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import worktree_env  # noqa: E402
@@ -588,15 +589,18 @@ def main(argv: list[str] | None = None) -> int:
     dirty_at_start = uncommitted() if args.only is None else False
     started = time.monotonic()
     db_ready = False
-    ok, ended = True, "FAILED"
+    ok, ended, failed = True, "FAILED", []
     for step, why in chosen:
         if why is not None:
             print(f"skipped  {step['id']}  ({why})", flush=True)
             continue
+        if not ok and step.get("group") in TESTS:
+            print(f"not run  {step['id']}  (something before it failed)", flush=True)
+            continue
         if step.get("db") and not db_ready:
             db_up, said = ensure_db()
             if not db_up:
-                ok, ended = False, "NOT FINISHED"  # no test failed
+                ok, ended = False, ended if failed else "NOT FINISHED"  # no test failed
                 again = {"fast": "make verify-fast", "verify": "make verify", "full": "make verify-full"}[name]
                 print(not_run_message(step["id"], said, again), flush=True)
                 break
@@ -614,18 +618,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ok       {step['id']}  {took:.1f}s", flush=True)
             continue
         ok = False
+        failed.append(step["id"])
         print(
-            f"FAILED   {step['id']}  {took:.1f}s  (exit {code}). Stopped here; fix this step and run it again.",
+            f"FAILED   {step['id']}  {took:.1f}s  (exit {code}). "
+            f"Alone again: uv run --no-project python tools/verify.py --only {step['id']}",
             flush=True,
         )
         if step["id"] == "e2e":  # playwright.config.ts: the rule specs wait for the others
             print(
                 'Where it says "did not run": `make e2e ONLY=frontend/e2e/rules` runs the rule specs alone.', flush=True
             )
-        break
     total = time.monotonic() - started
     what = name if args.without is None else f"{name} without {args.without}"
-    print(f"{'passed' if ok else ended}  {what}  {total:.1f}s", flush=True)
+    print(f"{'passed' if ok else ended}  {what}  {total:.1f}s{': ' + ', '.join(failed) if failed else ''}", flush=True)
     if args.only is None and args.without is None:  # the log says what level ran, and this was less than it
         log_run(name, total, ok, dirty_at_start or uncommitted())
     return 0 if ok else 1

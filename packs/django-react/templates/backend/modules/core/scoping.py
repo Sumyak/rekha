@@ -316,7 +316,8 @@ def _linked(model: Any, key: str, value: Any) -> tuple[Any, Any]:
 
 class ScopedManager(models.Manager):
     """Refuses outside scoped(); inside it, one organisation's rows. Related managers are made from it,
-    so `shelf.boxes.all()` is scoped too. A custom manager of a scoped table subclasses this one."""
+    so `shelf.boxes.all()` is scoped too. A custom manager of a scoped table subclasses this one; one that
+    leaves rows out goes beside `objects`, under a name of its own (rekha.E004)."""
 
     _queryset_class = ScopedQuerySet
 
@@ -362,6 +363,23 @@ class ScopedModel(models.Model):
                     f"like {cls.__name__}.objects.filter({field.name}=...) inside scoped(organisation). {WHY}",
                     obj=cls,
                     id="rekha.E001",
+                )
+            )
+        # What a manager's get_queryset leaves out can't be read from it, so none of these may have its own.
+        used = (cls._meta.base_manager, cls._meta.default_manager)
+        for manager in {m.name: m for m in used if m is not None}.values():
+            if getattr(type(manager), "get_queryset", None) is ScopedManager.get_queryset:
+                continue
+            name = type(manager).__name__
+            errors.append(
+                checks.Error(
+                    f"{cls._meta.label}.{manager.name} has a get_queryset of its own ({name}), and it is the manager "
+                    f"Django itself saves, refreshes and follows keys with: a row that it leaves out can't be saved, "
+                    f"and a link to it fails.\nFix: leave `objects` as {cls.__name__} inherits it, give this one "
+                    f"another name, like `active = {name}()`, and write `class Meta(ScopedModel.Meta)` with no "
+                    f"manager named in it. Who uses `active` then sees that some rows are left out.",
+                    obj=cls,
+                    id="rekha.E004",
                 )
             )
         return errors

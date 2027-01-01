@@ -34,9 +34,11 @@ SHOWN = 3  # the slowest steps named
 TREND, RUNS, SLOWER, NOISE_S = "speed.verify-trend", 10, 1.25, 5
 COMMANDS = {"fast": "make verify-fast", "verify": "make verify", "full": "make verify-full"}
 
-# What tools/verify.py prints per step: `ok       unit-py  12.3s`, `FAILED   unit-py  12.3s  (exit 1). Stopped …`
+# What tools/verify.py prints per step: `ok       unit-py  12.3s`, `FAILED   unit-py  12.3s  (exit 1). Alone again: …`,
+# and `not run  unit-ts  (something before it failed)`
 _OK = re.compile(r"^ok\s+(\S+)\s+([\d.]+)s$")
 _FAILED = re.compile(r"^FAILED\s+(\S+)\s+([\d.]+)s\s+\(exit (-?\d+)\)")
+_NOT_RUN = re.compile(r"^not run\s+(\S+)\s+\(")
 _RUNNING = re.compile(r"^running\s+(\S+): ")
 
 
@@ -176,18 +178,20 @@ def _why_failed(done: Completed) -> Finding:
             "make verify",
             "run `make verify` and watch that step: something in it never ends. Ask the agent to find it, " + again,
         )
-    for n, text in enumerate(lines):
-        if m := _FAILED.match(text):
-            step = m.group(1)
-            since = max((i for i, x in enumerate(lines[:n]) if _RUNNING.match(x)), default=-1)
-            spoke = _spoke(lines[since + 1 : n], done.stderr.splitlines())
-            return finding(
-                VERIFY_PASSES,
-                "fail",
-                f"`make verify` fails at its `{step}` step{spoke}; the steps after it didn't run",
-                "make verify",
-                f"ask the agent to run `make verify`, read what `{step}` says and fix that (not the check), {again}",
-            )
+    failed = [(n, m.group(1)) for n, x in enumerate(lines) if (m := _FAILED.match(x))]
+    if failed:
+        n, step = failed[0]
+        since = max((i for i, x in enumerate(lines[:n]) if _RUNNING.match(x)), default=-1)
+        spoke = _spoke(lines[since + 1 : n], done.stderr.splitlines())
+        others = f", and at {', '.join(f'`{s}`' for _, s in failed[1:])}" if failed[1:] else ""
+        unrun = "; the tests after it didn't run" if any(_NOT_RUN.match(x) for x in lines) else ""
+        return finding(
+            VERIFY_PASSES,
+            "fail",
+            f"`make verify` fails at its `{step}` step{spoke}{others}{unrun}",
+            "make verify",
+            f"ask the agent to run `make verify`, read what `{step}` says and fix that (not the check), {again}",
+        )
     if done.returncode == 0:
         return finding(
             VERIFY_PASSES,
