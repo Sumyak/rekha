@@ -33,9 +33,10 @@ MIGRATION_PATH = re.compile(r"\S*migrations/[0-9]{4}_\w+\.py")
 FULL_TEXT = re.compile(r"^Full migrations file '([^'\n]+)':\n", re.MULTILINE)
 NEXT_FILE = re.compile(r"^(?:Migrations for '[^'\n]+':|  \S*migrations/[0-9]{4}_\w+\.py)$", re.MULTILINE)
 QUIT = 3  # Django's exit code for the answer "Quit and manually define a default value in models.py"
+ANSWER = re.compile(r"(?:'[^']*'|\"[^\"]*\"|\([^()]*\)|\S)+")
 CHECKS = "tools/checks"
 # `manage.py` whose dry run asks what the real run asks. Django's own leaves its questions out of a dry run, and then
-# prints a file without the answer: a preview that isn't the file, and that said "needs no yes" too easily.
+# prints a file without the answer: a preview that isn't the file.
 ASKING = """
 import runpy, sys
 from django.db.migrations.questioner import InteractiveMigrationQuestioner as Asks
@@ -44,7 +45,7 @@ def ask(self, *args, **kwargs):
     begin(self, *args, **kwargs)
     self.dry_run = False
 Asks.__init__ = ask
-sys.path.insert(0, "backend")
+sys.path[:] = ["backend", *(p for p in sys.path if p)]  # as the real run has it, without the repo's top
 sys.argv[0] = "backend/manage.py"
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
@@ -62,13 +63,15 @@ def check_module(root: Path, module: str) -> None:
 
 
 def answered(answers: str) -> str:
-    """What Django's questions are given to read: one answer a line."""
-    return "".join(f"{answer}\n" for answer in answers.split())
+    """What Django's questions are given to read: one answer a line. An answer may hold spaces inside quotes or
+    brackets: `1 'to do'`, `1 datetime.date(2026, 1, 1)`."""
+    return "".join(f"{answer}\n" for answer in ANSWER.findall(answers))
 
 
 def nobody_answered(module: str, dry: str = "") -> ScaffoldError:
+    who = "a preview can't wait for an answer" if dry else "nobody is at the keyboard"
     return ScaffoldError(
-        "Django asks the question above, and nobody is at the keyboard. Fix: choose, and run it again with the "
+        f"Django asks the question above, and {who}. Fix: choose, and run it again with the "
         f"answer, like `make new-migration MODULE={module}{dry} ANSWER=2`"
         ' (a choice that asks on: ANSWER="1 0"; more questions: ANSWER="2 y").'
     )
@@ -76,7 +79,8 @@ def nobody_answered(module: str, dry: str = "") -> ScaffoldError:
 
 def told_to_stop() -> ScaffoldError:
     return ScaffoldError(
-        "Django stopped, as that answer says. Fix: give the field a default in the model, and run it again."
+        "Django stopped, as that answer says. Fix: change the field in the model (a default, or "
+        "`null=True`; `default=timezone.now` in place of `auto_now_add`), and run it again."
     )
 
 
@@ -107,6 +111,8 @@ def previews(root: Path, module: str, answers: str = "") -> list[tuple[str, str 
     if done.returncode != 0:
         sys.stderr.write(done.stdout + done.stderr)
         raise ScaffoldError("makemigrations failed (see above). Fix that, then run the preview again.")
+    if answers:  # what each answer went to, a fault in one, and the file they make
+        print(done.stdout, flush=True)
     found: dict[str, str | None] = {}
     at = 0
     while (named := NEXT_FILE.search(done.stdout, at)) is not None:
@@ -191,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"No migration to write: the models of `{args.module}` match its migrations.")
         for line in report(ROOT, "would write", files):
             print(line)
+        if files and args.answer:
+            print(f'To write it, with the same answers: make new-migration MODULE={args.module} ANSWER="{args.answer}"')
         return 0
     try:
         new = create(ROOT, args.module, args.answer)

@@ -38,7 +38,7 @@
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "4436c760ef25d30f09b642cc373ea214b3997ded0241f50ebcebde069f672734"
+      "sha256": "d015151dd81e5fc2fb10078236fbcf92778581150157ffbe31fe6834634dd034"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
@@ -622,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "8b0fd7152fcf39dabff28aa687753b8b3e058415a63cb10f2895cf7ec3aa0516"
+      "sha256": "b80aa1a9e64667bcf105ff067530f189c3862d8552ca298a97c4b85f5d140cdf"
     },
     "AGENTS.md": {
       "kind": "seeded",

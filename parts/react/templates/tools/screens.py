@@ -30,6 +30,7 @@ ROLE_SCREENS = Path(stack.MODULES, "accounts/role_screens.json")
 SNAPSHOTS = Path("frontend/e2e/rules/__snapshots__")  # each role's menu, for e2e/rules/roles.spec.ts
 RULE_SPECS = "frontend/e2e/rules"  # the browser tests that open every screen
 SOURCES = Path("frontend/src")
+ABOUT_SCREENS = re.compile(r"screen(?!\.)", re.IGNORECASE)  # not `screen.getByText`, a test's
 SCREENS_BEGIN, SCREENS_END = "// screens:begin", "// screens:end"
 SPREAD_ROLES = "...roles"  # `roles: [...roles]` means every role
 
@@ -279,11 +280,10 @@ def uses(root: Path, screen: str, needles: list[str]) -> list[str]:
         if "/shared/api/" in rel or rel in skip or rel.endswith("routeTree.gen.ts"):
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            # `"orders"` is also a list's cache key or a word in a sentence: only src/app, or a line about screens,
-            # means the screen by it.
-            if any(n in line for n in needles) or (
-                f'"{screen}"' in line and ("/src/app/" in rel or "screen" in line.lower())
-            ):
+            # `"orders"` is also a list's cache key or a word in a sentence. It means the screen in src/app, in a line
+            # about screens, and in links.ts, where a page that goes leaves its name behind.
+            names = rel.endswith("shared/links.ts") or ("/src/app/" in rel and ".test." not in rel)
+            if any(n in line for n in needles) or (f'"{screen}"' in line and (names or ABOUT_SCREENS.search(line))):
                 found.append(f"{rel}:{number}  {line.strip()}")
     return found
 

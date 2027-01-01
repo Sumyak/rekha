@@ -73,7 +73,7 @@ def copied(repo: Repo) -> list[Finding]:
     if len(groups) > SHOWN:
         rest = groups[SHOWN:]
         named = ", ".join(f"`{name}` ({places[0]})" for name, places, _ in rest[:NAMED])
-        more = f", and {len(rest) - NAMED} others" if len(rest) > NAMED else ""
+        more = f", and {len(rest) - NAMED} more" if len(rest) > NAMED else ""
         what = f"{len(rest)} more helpers are copied" if len(rest) > 1 else "one more helper is copied"
         out.append(Finding(ID, "rules", None, "info", what, named + more, FIX))
     return out

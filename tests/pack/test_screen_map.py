@@ -153,8 +153,13 @@ def test_screens_command_leaves_out_a_word_that_is_no_screen(copy, rendered):
     data = repo / "frontend/src/features/counting/data.ts"
     data.parent.mkdir(parents=True, exist_ok=True)
     data.write_text('const key = ["count-item", 1];\nconst at = screenById("count-item");\n')
+    (repo / "frontend/src/app/keys.test.tsx").write_text(
+        'const key = ["count-item"];\nscreen.getByText("count-item");\n'
+    )
     said = tool(repo, "screens.py", "count-item").stdout
-    assert "data.ts:2" in said and "data.ts:1" not in said and "routes/count-item.tsx" in said
+    assert (
+        "data.ts:2" in said and "data.ts:1" not in said and "keys.test" not in said and "routes/count-item.tsx" in said
+    )
 
 
 def test_screens_command_names_the_screens_it_knows_when_asked_for_a_missing_one(rendered):

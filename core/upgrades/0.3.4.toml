@@ -2,4 +2,4 @@
 schema_version = 1
 
 [[change]]
-says = "The preview of a database change asks the same questions as the change itself, so what it says about your stored data is about the real file."
+says = "The preview of a database change asks the same questions as the change itself, so it shows the real file."
