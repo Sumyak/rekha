@@ -1127,7 +1127,7 @@
     "backend/modules/core/scoping.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "39a85929a6874cc0735a7dbeb061b59eb3f7b19243a7e4be8537b86f08620568"
+      "sha256": "622899da9eaedea1c01a83f15fb9cd422cd31f0f1eb71f7c6be32367f9110a6a"
     },
     "backend/modules/core/seen/__init__.py": {
       "kind": "owned",
@@ -1627,7 +1627,7 @@
     "backend/tests/test_scoping.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "513a557f5fa9ac12d980fd67a537cfbb1c85c3786824e4616dd72fd49b396a38"
+      "sha256": "73fd93a9784eaf5cede6289a8af3a1b549d76bc2d400d355e4d4dde609f89f1e"
     },
     "backend/tests/test_seed.py": {
       "kind": "seeded",

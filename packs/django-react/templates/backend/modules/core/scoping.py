@@ -316,7 +316,8 @@ def _linked(model: Any, key: str, value: Any) -> tuple[Any, Any]:
 
 class ScopedManager(models.Manager):
     """Refuses outside scoped(); inside it, one organisation's rows. Related managers are made from it,
-    so `shelf.boxes.all()` is scoped too. A custom manager of a scoped table subclasses this one."""
+    so `shelf.boxes.all()` is scoped too. A custom manager of a scoped table subclasses this one; one that
+    leaves rows out goes beside `objects`, under a name of its own (rekha.E004)."""
 
     _queryset_class = ScopedQuerySet
 
@@ -362,6 +363,19 @@ class ScopedModel(models.Model):
                     f"like {cls.__name__}.objects.filter({field.name}=...) inside scoped(organisation). {WHY}",
                     obj=cls,
                     id="rekha.E001",
+                )
+            )
+        plain = cls._meta.managers_map.get("objects")
+        if isinstance(plain, ScopedManager) and not type(plain).get_queryset.__module__.startswith("modules.core."):
+            name = type(plain).__name__
+            errors.append(
+                checks.Error(
+                    f"{cls._meta.label}.objects has a get_queryset of its own ({name}). Django saves, refreshes and "
+                    f"follows keys through `objects`, so a row that it leaves out can't be saved, and a link to it "
+                    f"fails.\nFix: take `objects` out of the class (it inherits a plain one) and give this one "
+                    f"another name, like `active = {name}()`; who uses it then sees that some rows are left out.",
+                    obj=cls,
+                    id="rekha.E004",
                 )
             )
         return errors

@@ -447,6 +447,39 @@ def test_a_key_to_a_shared_table_must_be_hidden():
         apps.clear_cache()
 
 
+def test_a_manager_that_leaves_rows_out_has_a_name_of_its_own():
+    """Django saves and follows keys through `objects`: a row it hides can't be saved."""
+
+    class OpenOnly(ScopedManager):
+        def get_queryset(self) -> Any:
+            return super().get_queryset().exclude(name="closed")
+
+    class ScopeHides(ScopedModel):
+        name = models.CharField(max_length=10)
+        objects = OpenOnly()  # pyright: ignore[reportAssignmentType]
+
+        class Meta(ScopedModel.Meta):
+            app_label = "core"
+            managed = False
+
+    class ScopeShows(ScopedModel):
+        name = models.CharField(max_length=10)
+        open = OpenOnly()
+
+        class Meta(ScopedModel.Meta):
+            app_label = "core"
+            managed = False
+
+    try:
+        found = [e.msg for e in ScopeHides.check() if e.id == "rekha.E004"]
+        assert len(found) == 1 and "core.ScopeHides.objects" in found[0] and "`active = OpenOnly()`" in found[0]
+        assert [e for e in ScopeShows.check() if e.id == "rekha.E004"] == []
+    finally:
+        for name in ("scopehides", "scopeshows"):
+            apps.all_models["core"].pop(name)
+        apps.clear_cache()
+
+
 def test_a_query_runs_only_in_the_scope_that_made_it(world):
     Shelf = world.Shelf
     with scoped(world.a):
