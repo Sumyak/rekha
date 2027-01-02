@@ -1,0 +1,26 @@
+{#- tools/checks/scoped_data.toml: every query is scoped to one organisation (section 05). Owned: the
+    add-check skill changes it with the owner's decision, and a later render writes the same.
+    tools/checks/scoped_data.py says what each key means. -#}
+# The scoped-data rules: every query is scoped to one organisation (section 05). The guard is
+# Postgres row level security (modules/core/db.ts); backend/tests/database.test.ts tests it.
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first). Run: tools/checks/run.py scoped-data
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+{% if item.rule.source == "never" %}
+models = {{ item.params.models | tojson }}
+# the never as the profile had it when this was written (make rules prints it; plan 08 T3)
+profile = {{ item.rule.fingerprint | toml_str }}
+message = {{ ("the owner's rule: " ~ (item.rule.text | one_line | clause)) | toml_str }}
+{% else %}
+# Tables that are shared by every organisation on purpose, as module.Model, each with a decision.
+{% if flags.has_ai %}
+# ai.AiSpend is what AI cost each day, over the whole product: a total with nobody's data in it.
+{% endif %}
+exempt = [{% if flags.has_ai %}"ai.AiSpend"{% endif %}]
+message = "one organisation's data can reach another"
+{% endif %}
+fix = "give the table `organisationId: organisationId()` and `...inOrganisation(t)` (from #modules/core/api.ts), and read and write its rows inside scoped(organisation)"
+{% endfor %}

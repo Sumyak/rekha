@@ -28,13 +28,17 @@ if TYPE_CHECKING:
 Triple = tuple[str, str, str]  # (rule id, capability, proof type)
 IN_REPO = Path(__file__).with_name("in_repo.py")
 FILLED = rekha.ROOT / "tests" / "fixtures" / "samples"
-PLANTED = "backend/tests/rules/planted"
 WHOLE_VERIFY_S = 1800
 
 
 def need(ok: object, what: str) -> None:
     if not ok:
         raise RuntimeError(what)
+
+
+def planted_folder(sample: Sample) -> str:
+    """Where this stack keeps the planted tests."""
+    return tomllib.loads(read(sample.repo / "tools/stack.toml"))["rule_tests"] + "/planted"
 
 
 def answer(sample: Sample, *question: str) -> Any:
@@ -75,6 +79,8 @@ RESTING: dict[str, set[str]] = {
     "regulated-high": {"R-APPEND", "R-NEVER-2", "R-NEVER-3"},  # wait for their model and module
     "prototype-low": {"R-NEVER-2", "R-NEVER-3"},  # prose only; waits for its module
 }
+# A Node repo proves the same rules as a Django one.
+IN_FORCE["node-high"], RESTING["node-high"] = IN_FORCE["regulated-high"], RESTING["regulated-high"]
 
 
 def in_force_problem(name: str, required: Sequence[Sequence[str]], resting: Mapping[str, str]) -> str:
@@ -125,7 +131,8 @@ def unproven(required: Sequence[Triple], shown: Mapping[Triple, str]) -> dict[Tr
 def planted_tests(repo: Sample) -> dict[Triple, str]:
     """How each planted test ended, by what pytest says ran. A skipped one is no proof."""
     junit = repo.work / f"{repo.repo.name}.xml"
-    repo.run("uv", "run", "pytest", "-q", PLANTED, "-p", "no:cacheprovider", f"--junitxml={junit}", timeout=1800)
+    folder = planted_folder(repo)
+    repo.run("uv", "run", "pytest", "-q", folder, "-p", "no:cacheprovider", f"--junitxml={junit}", timeout=1800)
     need(junit.exists(), "the planted tests didn't run")
     ended: dict[str, set[str]] = {}
     for case in ElementTree.parse(junit).iter("testcase"):
@@ -133,7 +140,7 @@ def planted_tests(repo: Sample) -> dict[Triple, str]:
         how = "failed" if tags & {"failure", "error"} else "skipped" if "skipped" in tags else "passed"
         ended.setdefault(case.get("classname", "").rsplit(".", 1)[-1], set()).add(how)
     out: dict[Triple, str] = {}
-    for path in sorted((repo.repo / PLANTED).glob("r_*.py")):
+    for path in sorted((repo.repo / folder).glob("r_*.py")):
         [(capability, rule)] = re.findall(r'expect_(?:change_)?broken\("([^"]+)", "([^"]+)"', path.read_text())
         how = ended.get(path.stem, {"never ran"})
         out[rule, capability, "planted"] = "passed" if how == {"passed"} else f"its planted test {', '.join(how)}"
@@ -174,7 +181,7 @@ STEPS_AIM_S, CONTEXT_AIM_S = 10.0, 2.0  # the aims; only twice the aim fails, so
 
 
 def step_plan08(sample: Sample) -> int:
-    from tests.samples import walks  # its helpers are the scenarios', which read this package
+    from tests.samples import walks, walks_node  # its helpers are the scenarios', which read this package
 
     copy = sample.copy("plan08")
     repo = walks.Room(copy)
@@ -182,16 +189,21 @@ def step_plan08(sample: Sample) -> int:
     high = bool(profile["answers"]["H1"])
     repo.git("switch", "-q", "-c", "task")
     did = sample.found.did
-    (walks.flows_at_high if high else walks.flows_without_jobs)(repo, did)
-    rule = walks.rule_at_high(repo, did) if high else walks.rule_at_low(repo, did)
-    module = "orders" if high else "bookings"
-    walks.plan(repo, module, did)
+    module, wrote = "orders" if high else "bookings", walks.WROTE
+    if profile["pack"] == "node-react":
+        walks_node.flows(repo, did)
+        rule, wrote = walks_node.rule(repo, did), walks_node.WROTE
+        walks_node.plan(repo, did)
+    else:
+        (walks.flows_at_high if high else walks.flows_without_jobs)(repo, did)
+        rule = walks.rule_at_high(repo, did) if high else walks.rule_at_low(repo, did)
+        walks.plan(repo, module, did)
     repo.commit("Flows, a rule in force, and a feature with its plan")
     repo.green()
     did.append("make verify passes with all of it")
     rule.take_away_a_proof(did)
     layers = tomllib.loads(repo.read("architecture/layers.toml"))["layers"]
-    within_the_budget(copy, [m for layer in layers for m in layer], did, walks.WROTE.format(module=module))
+    within_the_budget(copy, [m for layer in layers for m in layer], did, wrote.format(module=module))
     sample.found.medians.update(timings(copy, module))
     over = too_slow(sample.found.medians)
     for line in [*did, *(f"{k}: {v:.1f} s" for k, v in sample.found.medians.items())]:
@@ -312,7 +324,7 @@ ARGUMENTS = (
     "NAME=x", "MODULE=x", "MODULES=x", "ROLES=a", "ECO=pypi", "KIND=later", "STEPS=x.y", "RULE=R-X", "TARGET=x",
     "ID=0001", "PR=12",
 )  # fmt: skip
-SCRIPT = re.compile(r"(?<![\w./-])((?:tools|backend)/[\w./-]+\.py)\b")
+SCRIPT = re.compile(r"(?<![\w./-])((?:tools|backend)/[\w./-]+\.(?:py|ts))\b")
 RULE_LINE = re.compile(r"^([A-Za-z0-9][\w.-]*(?:[ \t]+[A-Za-z0-9][\w.-]*)*)[ \t]*:(?![=:])", re.M)
 NO_OP = re.compile(r"(?:true|false|echo|printf|exit(?:\s+\d+)?)\b|:(?:\s|$)|$")
 # Calls that do nothing but say something or end the script.

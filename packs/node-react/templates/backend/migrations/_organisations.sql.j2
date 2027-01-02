@@ -1,0 +1,18 @@
+-- The role the app is while it works for one organisation (modules/core/db.ts). It owns no table, so row level security
+-- holds it to that organisation's rows.
+do $$ begin
+  create role app_scoped nologin;
+exception when duplicate_object or unique_violation then null; -- another database of this server made it
+end $$;
+do $$ begin execute format('grant app_scoped to %I', current_user); end $$;
+grant usage on schema public to app_scoped;
+alter default privileges in schema public grant select, insert, update, delete on tables to app_scoped;
+
+-- The organisation in scope. With none it stops, so a forgotten scope never looks like an empty list.
+create function app_organisation() returns bigint language plpgsql stable as $$
+begin
+  if coalesce(current_setting('app.organisation', true), '') = '' then
+    raise exception 'No organisation is in scope. Fix: work inside scoped(...), or write organisationId out inside unscoped(...).';
+  end if;
+  return current_setting('app.organisation')::bigint;
+end $$;

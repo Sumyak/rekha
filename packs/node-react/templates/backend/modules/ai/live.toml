@@ -1,0 +1,22 @@
+# Which version of each AI job is live, and the settings it runs at. To change one: write the new version or settings
+# here, then `make ai-eval NAME=<job>`, which asks every eval case at these settings and writes the record the ai-gate
+# check wants. A job that isn't listed gives its callers a Fallback.
+#
+#   [jobs]
+#   summarise_order = 1
+#
+#   [settings.summarise_order]
+#   model = "..."
+#   max_tokens = 2000      # optional: effort, temperature (many models refuse it), max_chars, max_tool_calls,
+#   backup = "..."         # send_contacts (they are masked), and a second model, with its own evals (BACKUP=1)
+#
+#   [prices."..."]         # each model's price, in USD for a million tokens
+#   input = 2.0
+#   output = 10.0
+
+[jobs]
+
+# The owner's: how much AI may cost in a day, over the whole product, and how long an answer is kept.
+[limits]
+usd_per_day = 5
+keep_answers_days = 30

@@ -1,0 +1,31 @@
+# Rekha's tools, which are Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+*.tsbuildinfo
+
+# Secrets and local settings: never committed (nothing here is read from .env files)
+.env
+.env.*
+.claude/settings.local.json
+
+# Rekha's local logs, and Semgrep's own environment (R-SAST; `make setup` makes it)
+.rekha/logs/
+.rekha/venvs/
+# What the guard refused (one line each, without the command)
+.claude/guard/log/
+# The night run on this computer (`make nightly-on`): its own copy of main, its logs and its last result
+.rekha/nightly/
+
+# Editors and systems
+.DS_Store
+.idea/
+.vscode/

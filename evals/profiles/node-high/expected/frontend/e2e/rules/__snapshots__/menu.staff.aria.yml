@@ -1,0 +1,7 @@
+- list:
+    - listitem:
+        - link "Home":
+            - /url: /staff/home
+    - listitem:
+        - link "Place order":
+            - /url: /place-order

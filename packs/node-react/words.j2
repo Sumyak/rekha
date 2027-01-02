@@ -1,0 +1,41 @@
+{#- How the skills an adapter writes name this stack's things: `{% import "pack/words.j2" as stack %}`. Every pack with
+the scaffolds has one, with the same names. -#}
+{% set ext = "ts" %}
+{% set module = "a folder in backend/modules with its own tables and one public api.ts" %}
+{% set migration = "a numbered SQL file in `backend/migrations`" %}
+{% set migration_tests = "`migrated`, from `#tests/setup.ts`" %}
+{% set seed = "backend/seed.ts" %}
+{% set transaction = "transaction" %}
+{% set search = "`querystring: OrderFilters`" %}
+{% set wired = "named `wired <rule id> <way in> <case>`" %}
+{% set job_tries = "`job(name, { tries: 3 }, ...)`" %}
+{% set gave_up = "gaveUp" %}
+{% set idempotency_key = "idempotencyKey" %}
+{% set later_gave_up = "`later(name, { gaveUp: <function> }, ...)`" %}
+{% set ai_scripted = "`ai.scripted(...)`" %}
+{% set gave_up_test = "make the step it calls fail (`vi.spyOn` its adapter), then `runLater(\"<name>\")` once for each try, with the clock three hours on each time (`vi.setSystemTime`)" %}
+{% macro scoped_traps() -%}
+- A link between two tables of organisations is `sameOrganisation(t, t.customerId, customers)`, never `.references(...)`: Postgres then refuses a link to another organisation's row.
+- A unique key names the organisation first: `unique().on(t.organisationId, t.number)`; so does an upsert's `target`.
+- Inside `unscoped("why", ...)` a new row needs its `organisationId` written out.
+- To work for every organisation in turn (a nightly job): read the ids in `unscoped`, then one `scoped(id, ...)` for each, so one that fails doesn't stop the others.
+{%- endmacro %}
+{% macro later_ai() -%}
+```ts
+export const sort = later(
+  "orders.sort_message.sort",
+  // no more tries come (a dead worker, a bug): a person sorts it, if the message still waits
+  { outside: true, tries: 4, gaveUp: async (db, { messageId }) => {} },
+  async ({ messageId }: { key: string; messageId: number }) => {
+    const { text } = ...; // read it in a transaction that ends here
+    const result = await ai.run("sort_message", text, { about: `messages:${messageId}` }); // organisationId too, where there are several
+    if ("fallback" in result) {
+      if (result.fallback === "in_progress") throw new NotSent("in_progress"); // another worker is asking the same: later
+      // a person sorts it: save that, in a transaction
+    } else {
+      // save the proposal, with result.runId, only if the message still waits for it
+    }
+  },
+);
+```
+{%- endmacro %}

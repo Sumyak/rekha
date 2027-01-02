@@ -92,3 +92,28 @@ In `double` the key is optional, so a caller that leaves it out still writes a r
 | `make context` asked about ways in that the rule's `checked:` list already names | It reads the list |
 | `before_migration` didn't say where a row's organisation comes from, and the model registry is refused across modules | It names the fixture |
 | This kit kept copies of two files that Rekha writes, which had fallen behind: `make verify` was red before the agent began | `new.sh` changes the two lines |
+
+## The same five on the Node pack, 2027-01-02 (R134)
+
+`node/`: the shop, the kit and the hidden tests in TypeScript (`node/new.sh <job> <folder>`, `node/score.sh <job> <folder>`), on the `node-high` sample, with the same words from the owner. On the shop as it starts, 13 of the 14 for `slots` fail. Opus 5.6, one run each, all five at once:
+
+| Job | Hidden tests | Tokens, minutes | Django, its second run |
+|---|---|---|---|
+| `slots` | 14 of 14 | 124,000, 5.7 | 120,000, 4.4 |
+| `webhook` | 10 of 10 | 166,000, 7.5 | 151,000, 5.4 |
+| `list` | 3 of 3 | 140,000, 6.6 | 148,000, 5.9 |
+| `summary` | 3 of 3 | 154,000, 7.5 | 149,000, 4.5 |
+| `numbers` | 8 of 8 | 139,000, 5.1 | 144,000, 4.5 |
+
+Each ended with `make verify` green on a branch of its own. The minutes are of five agents on one machine with four processors.
+
+| What stood in the way | Now |
+|---|---|
+| In a folder whose name ends in `_w…`, such as `shop-webhook`, every test with a database failed: the name was cut at the wrong place | Only a worker's number is cut |
+| A scheduled job was told the time it was queued, where its comment said the time it was due: after an outage a job that trusts it skips a day | It is the time it was due, and the comment says that only the last missed one runs |
+| No way for a module's test to hold a job's schedule | `declaredJobs` in `#tests/setup.ts`; `make new-job CRON=…` writes the test |
+| R-PURE refused a hash in `logic.ts` | Hashes of `node:crypto` are let through, chance isn't |
+| `make new-feature` named another address than the one it had made; a migration of indexes only was called `change` | The right address; the indexes' names |
+| Only `docs/deploy.md` said that the version before still runs during a release | The add-migration skill says it too |
+
+Named and left: `make new-feature` writes `logic.ts` also for a list with no rules, and a layering mistake in a new test shows only in the full `make verify` (both as on Django); `docs/data-safety.md` doesn't know of tables this kit laid over the repo.

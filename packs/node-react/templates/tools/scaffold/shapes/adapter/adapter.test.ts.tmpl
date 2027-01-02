@@ -1,0 +1,12 @@
+import { expect, test } from "vitest";
+
+import { @CLASS@, Fake@CLASS@ } from "../adapters.ts";
+
+test("the tests get the fake, which acts once for each key", async () => {
+  const service = @CLASS@.build() as Fake@CLASS@;
+  expect(service).toBeInstanceOf(Fake@CLASS@);
+  const first = await service.send(1, { idempotencyKey: "order:1" });
+  expect(await service.send(1, { idempotencyKey: "order:1" })).toBe(first);
+  expect([...service.calls]).toEqual([["order:1", 2]]);
+  expect([...service.done.keys()]).toEqual(["order:1"]);
+});

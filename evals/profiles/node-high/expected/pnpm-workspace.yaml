@@ -1,0 +1,26 @@
+packages:
+  - frontend
+# R-COOLDOWN: a release must be 7 days old before pnpm will install it (minutes).
+minimumReleaseAge: 10080
+# Resolve dependencies as they stood when the newest exact pin was published (the pins are older than the
+# cooldown). pnpm's default takes the newest release old enough, and fails (ERR_PNPM_NO_MATURE_MATCHING_VERSION)
+# when that one needs a dependency published within the cooldown, instead of going back to an older one.
+resolutionMode: time-based
+# R-LOCK: install scripts run only for packages named here, as `name: true`. None is: none needs one,
+# and an install stops if a package wants to run one. Adding a name is an ask-first item. `name: false`
+# says that a package's script isn't needed: esbuild (which drizzle-kit and Vite bring) works without it.
+allowBuilds:
+  esbuild: false
+# R-CVE: versions with known holes, each moved to the release that fixes it. The API client's generator
+# (@hey-api/openapi-ts) pins the first three, and the packages that need minimatch (eslint's) were released before its
+# fix. Once nothing asks for such a version, a line does nothing, pnpm says that it matched no dependency, and it can go.
+# @fastify/static asks for glob 14, which gets no fix, and drizzle-kit brings an old esbuild it only reads its
+# settings with: what they use of both is the same in the releases here.
+# Renovate leaves them alone: changing one needs a decision, as any change to this file does.
+overrides:
+  "cross-spawn@7.0.6": 7.1.2
+  "js-yaml@4.2.0": 4.3.3
+  "semver@7.8.4": 7.8.6
+  "minimatch@>=11.0.0 <11.0.25": 11.0.25
+  "glob@14": 15.0.14
+  "@esbuild-kit/core-utils>esbuild": 0.25.12

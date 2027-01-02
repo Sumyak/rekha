@@ -1,0 +1,52 @@
+# Rules that apply because of what a change does, not where it is (plan 08 T4). Written by Rekha (owned).
+# `make context MODULE=<m>` prints the kinds the module's files show; `make context CHANGED=1` the kinds the
+# change's files show. A kind is seen in a file whose path matches one of `files`, or (`content`) in a code file whose text
+# matches the pattern. A rule this repo doesn't have (its answers) is left out; `nevers = true` adds the owner's banned-api
+# nevers that name the file's module (a call allowed only there). Kinds a script can't see in files (sending a
+# notification, changing who can sign in) are left to the reviewer, never guessed.
+schema_version = 1
+
+[[kind]]
+name = "a dependency file or lockfile"
+files = ["package.json", "frontend/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "pyproject.toml", "uv.lock", "docker-compose.yml"]
+rules = ["R-COOLDOWN", "R-LOCK", "R-CVE"]
+says = "the package is locked and its release has waited out the cooldown"
+
+[[kind]]
+name = "a schemas.ts or an endpoint.ts"
+files = ["backend/modules/*/*/schemas.ts", "backend/modules/*/*/endpoint.ts", "backend/config/app.ts"]
+rules = ["R-GEN"]
+says = "make api; routes are closed by default"
+
+[[kind]]
+name = "a migration"
+files = ["backend/migrations/*.sql"]
+rules = ["R-MIGR", "R-APPEND"]
+says = "make new-migration; ask first when DRY=1 says it needs a yes"
+
+[[kind]]
+name = "an adapters.ts or a gateway file"
+files = ["backend/modules/*/adapters.ts", "backend/modules/*/*/adapters.ts", "backend/modules/*/gateway.ts", "backend/modules/*/*/gateway.ts"]
+rules = []
+nevers = true
+says = "an idempotency key; only through the gateway"
+
+[[kind]]
+name = "a logging call, a prompt, a fixture"
+files = ["backend/modules/ai/prompts/**", "**/fixtures/**", "backend/seed.ts"]
+content = '\blog(?:ger)?\.(?:trace|debug|info|warn|error|fatal)\('
+rules = ["R-LOGS", "R-PII"]
+says = "ids, never personal data"
+
+[[kind]]
+name = "a table or a query"
+files = ["backend/modules/*/tables.ts"]
+content = '\bpgTable\(|\bdb\s*\.\s*(?:select|insert|update|delete|execute)\b'
+rules = ["R-TENANT"]
+says = "scoped to the organisation"
+
+[[kind]]
+name = "the accounts module, sign-in, roles"
+files = ["backend/modules/accounts/**", "frontend/src/shared/auth.ts", "frontend/src/shared/roles.ts"]
+rules = ["R-ASK"]
+says = "docs/facts.md › Ask first"

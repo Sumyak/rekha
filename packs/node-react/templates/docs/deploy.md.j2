@@ -1,0 +1,63 @@
+---
+last_verified: {{ created }}
+---
+# Deploying
+
+No host is chosen yet, so no pipeline is written. The live site is one service on one domain that serves the API and the built React app: `pnpm install --frozen-lockfile`, `pnpm --dir frontend build` (it writes `frontend/dist`), then `node backend/config/server.ts`. To run, it needs only `frontend/dist` and what `pnpm install --frozen-lockfile --prod` installs. Node {{ versions.node }} runs the TypeScript as it is: the back end has no build step. The database is Postgres {{ versions.postgres }}.{% if flags.has_jobs %} Background jobs run as a second service from the same image: `node backend/config/worker.ts`.{% endif %}
+
+
+Each release runs `node backend/config/migrate.ts` once, before the new version starts. The old version still runs then, so a migration leaves what it uses: drop a column in the release after the one that stopped using it.
+{% if flags.has_jobs %}
+
+**When a worker dies.** Later actions recover on their own: every 10 minutes the worker queues a job again for any waiting action that lost its own. An action that failed its last try, or whose provider takes no idempotency key and may have acted (`outcome_unknown`), waits for a person: `make later` lists them, and says how to settle each one. Check the provider first, then mark the action done (it happened) or retry it (it didn't; an `outcome_unknown` one needs the "checked" flag too). In production, run the same command in the worker's service: `node backend/config/later.ts`, with `--done <id>`, or `--retry <id>` and `--checked`.
+
+**When a release adds a later action.** Release the worker first, or the two together. A worker that doesn't have an action's handler yet leaves the action to a person (`no_handler`): `make later` lists it, and its retry runs it once the new worker is up.
+{% endif %}
+
+## Know when it is down
+
+Give an uptime checker (many are free) {% if flags.has_jobs %}these two addresses{% else %}this address{% endif %}, and the owner's email to write to: nobody else says that the live site stopped.
+
+- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too.
+{% if flags.has_jobs %}
+- `/api/health/jobs` fails when no worker is running (`no worker`) or a job waits more than 15 minutes past its time (`late`: the worker is busy, or stuck). The app itself looks fine then. A release stops the worker for a moment, so have the checker write only when it failed for 5 minutes. Don't give this one to the host's check of the app: restarting the app doesn't help.
+{% endif %}
+
+## Uploaded files
+
+They are in the database, and so in its backups, up to 20 MB each (`FILE_MAX_MB`). With many or large files the database grows and its backups slow down: then the owner chooses a file service, and `backend/modules/core/files.ts` is where it goes. Features stay as they are; the files already kept are copied over once.
+
+{% include "core/partials/nightly.md.j2" %}
+
+The owner sets every value in the host's settings. Never put a value in this repo, in a doc, or in a PR. Names only:
+
+## Required in production
+
+| Name | What it is |
+|---|---|
+| `DATABASE_URL` | The host's Postgres address (starts with postgres:// or postgresql://) |
+
+The host must give the site HTTPS, and say so in `X-Forwarded-Proto` as most do: every request that came without it is sent to the HTTPS address, and the session cookie goes over nothing else.
+
+## Optional in production
+
+| Name | What it is |
+|---|---|
+| `PORT` | The port the server listens on; most hosts set it themselves |
+| `TIME_ZONE` | The product's time zone; UTC by default |
+| `APP_ENV` | `production` by default where `DATABASE_URL` is set |
+| `LOG_LEVEL` | `debug`, `info` (the default), `warn` or `error` |
+| `DB_POOL_SIZE` | How many database connections each process may hold; 10 by default |
+| `FILE_MAX_MB` | The largest upload, in MB; 20 by default |
+| `API_DOCS` | `1` shows the API's description at `/api/openapi.json`; off by default |
+
+## Local only (`make` sets them)
+
+| Name | What it is |
+|---|---|
+| `APP_DB_NAME` | This worktree's database name, from its folder name |
+| `APP_DB_PORT` | This worktree's database port |
+| `APP_WEB_PORT` | This worktree's API port; the frontend uses this one plus 1000 |
+| `ADAPTERS_FAKE` | Local runs and tests use fake outside services; production uses the real ones unless this is `1` |
+
+Add a new name here in the same change that first reads it in `backend/config/env.ts`.

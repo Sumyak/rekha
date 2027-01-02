@@ -1,0 +1,749 @@
+schema_version = 1
+# The node-react pack's files (section 04's tree). Backend code is the team's after init (seeded), but for the files that
+# keep a rule (owned): layout.guards in pack.toml names those.
+
+# ---- root files --------------------------------------------------------------------------------
+
+[[file]]
+src = "templates/Makefile.j2"
+dest = "Makefile"
+kind = "owned"
+
+[[file]]
+src = "templates/.gitignore"
+dest = ".gitignore"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/pyproject.toml.j2"
+dest = "pyproject.toml"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/package.json.j2"
+dest = "package.json"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/pnpm-workspace.yaml.j2"
+dest = "pnpm-workspace.yaml"
+kind = "owned"
+
+# ---- the backend -------------------------------------------------------------------------------
+
+[[file]]
+src = "templates/backend/tsconfig.json"
+dest = "backend/tsconfig.json"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/eslint.config.js"
+dest = "backend/eslint.config.js"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/.prettierrc"
+dest = "backend/.prettierrc"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/.prettierignore"
+dest = "backend/.prettierignore"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/vitest.config.ts"
+dest = "backend/vitest.config.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/seed.ts.j2"
+dest = "backend/seed.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/config/app.ts.j2"
+dest = "backend/config/app.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/config/env.ts"
+dest = "backend/config/env.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/config/modules.ts"
+dest = "backend/config/modules.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/config/server.ts"
+dest = "backend/config/server.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/config/openapi.ts"
+dest = "backend/config/openapi.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/config/browser_database.ts"
+dest = "backend/config/browser_database.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/config/migrate.ts.j2"
+dest = "backend/config/migrate.ts"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/config/worker.ts"
+dest = "backend/config/worker.ts"
+kind = "seeded"
+role = "product"
+when = "flags.has_jobs"
+
+[[file]]
+src = "templates/backend/config/later.ts.j2"
+dest = "backend/config/later.ts"
+kind = "owned"
+when = "flags.has_jobs"
+
+[[file]]
+src = "templates/backend/config/tests/health.test.ts.j2"
+dest = "backend/config/tests/health.test.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/core/api.ts.j2"
+dest = "backend/modules/core/api.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/core/adapters.ts"
+dest = "backend/modules/core/adapters.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/core/clock.ts"
+dest = "backend/modules/core/clock.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/core/errors.ts"
+dest = "backend/modules/core/errors.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/core/events.ts"
+dest = "backend/modules/core/events.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/core/http.ts"
+dest = "backend/modules/core/http.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/core/logging.ts"
+dest = "backend/modules/core/logging.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/core/db.ts.j2"
+dest = "backend/modules/core/db.ts"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/modules/core/tables.ts.j2"
+dest = "backend/modules/core/tables.ts"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/modules/core/files.ts.j2"
+dest = "backend/modules/core/files.ts"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/modules/core/jobs.ts.j2"
+dest = "backend/modules/core/jobs.ts"
+kind = "owned"
+when = "flags.has_jobs"
+
+[[file]]
+src = "templates/backend/modules/core/later.ts.j2"
+dest = "backend/modules/core/later.ts"
+kind = "owned"
+when = "flags.has_jobs"
+
+[[file]]
+src = "templates/backend/modules/core/tasks.ts.j2"
+dest = "backend/modules/core/tasks.ts"
+kind = "owned"
+when = "flags.has_jobs"
+
+[[file]]
+src = "templates/backend/modules/core/tests/small.test.ts"
+dest = "backend/modules/core/tests/small.test.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/core/tests/log.test.ts"
+dest = "backend/modules/core/tests/log.test.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/core/AGENTS.md.j2"
+dest = "backend/modules/core/AGENTS.md"
+kind = "seeded"
+role = "instruction"
+
+[[file]]
+src = "templates/backend/modules/core/CLAUDE.md"
+dest = "backend/modules/core/CLAUDE.md"
+kind = "seeded"
+role = "instruction"
+
+[[file]]
+src = "templates/backend/modules/accounts/api.ts.j2"
+dest = "backend/modules/accounts/api.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/guard.ts.j2"
+dest = "backend/modules/accounts/guard.ts"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/modules/accounts/roles.ts.j2"
+dest = "backend/modules/accounts/roles.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/sessions.ts.j2"
+dest = "backend/modules/accounts/sessions.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/tables.ts.j2"
+dest = "backend/modules/accounts/tables.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/passwords.ts"
+dest = "backend/modules/accounts/passwords.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/role_screens.json.j2"
+dest = "backend/modules/accounts/role_screens.json"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/signin/endpoint.ts"
+dest = "backend/modules/accounts/signin/endpoint.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/signin/schemas.ts"
+dest = "backend/modules/accounts/signin/schemas.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/tests/signin.test.ts.j2"
+dest = "backend/modules/accounts/tests/signin.test.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/tests/roles.test.ts"
+dest = "backend/modules/accounts/tests/roles.test.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/AGENTS.md"
+dest = "backend/modules/accounts/AGENTS.md"
+kind = "seeded"
+role = "instruction"
+
+[[file]]
+src = "templates/backend/modules/accounts/CLAUDE.md"
+dest = "backend/modules/accounts/CLAUDE.md"
+kind = "seeded"
+role = "instruction"
+
+# ---- the AI module (if B4): the only caller of AI providers ------------------------------------
+
+[[file]]
+src = "templates/backend/modules/ai/api.ts.j2"
+dest = "backend/modules/ai/api.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/provider.ts"
+dest = "backend/modules/ai/provider.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/versions.ts"
+dest = "backend/modules/ai/versions.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/runs.ts.j2"
+dest = "backend/modules/ai/runs.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/evaluate.ts.j2"
+dest = "backend/modules/ai/evaluate.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tables.ts.j2"
+dest = "backend/modules/ai/tables.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/adapters.ts"
+dest = "backend/modules/ai/adapters.ts"
+kind = "seeded"
+role = "product"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/live.toml"
+dest = "backend/modules/ai/live.toml"
+kind = "seeded"
+role = "product"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tests/job.ts.j2"
+dest = "backend/modules/ai/tests/job.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tests/runs.test.ts"
+dest = "backend/modules/ai/tests/runs.test.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tests/evaluate.test.ts"
+dest = "backend/modules/ai/tests/evaluate.test.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tests/jobs.test.ts"
+dest = "backend/modules/ai/tests/jobs.test.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/prompts/.gitkeep"
+dest = "backend/modules/ai/prompts/.gitkeep"
+kind = "seeded"
+role = "product"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/answers/.gitkeep"
+dest = "backend/modules/ai/answers/.gitkeep"
+kind = "seeded"
+role = "product"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/evals/.gitkeep"
+dest = "backend/modules/ai/evals/.gitkeep"
+kind = "seeded"
+role = "product"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/eval_cases/files/.gitkeep"
+dest = "backend/modules/ai/eval_cases/files/.gitkeep"
+kind = "seeded"
+role = "product"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/tasks.ts.j2"
+dest = "backend/modules/ai/tasks.ts"
+kind = "owned"
+when = "flags.has_ai and flags.has_jobs"
+
+[[file]]
+src = "templates/backend/modules/ai/AGENTS.md"
+dest = "backend/modules/ai/AGENTS.md"
+kind = "seeded"
+role = "instruction"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/CLAUDE.md"
+dest = "backend/modules/ai/CLAUDE.md"
+kind = "seeded"
+role = "instruction"
+when = "flags.has_ai"
+
+[[file]]
+src = "templates/backend/modules/ai/command.ts"
+dest = "backend/modules/ai/command.ts"
+kind = "owned"
+when = "flags.has_ai"
+
+# ---- every module the interview named, in the shapes `make new-module` copies ------------------
+
+[[file]]
+src = "templates/backend/modules/_module/api.ts.j2"
+dest = "backend/modules/{{ module }}/api.ts"
+kind = "seeded"
+role = "product"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/backend/modules/_module/tables.ts.j2"
+dest = "backend/modules/{{ module }}/tables.ts"
+kind = "seeded"
+role = "product"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/backend/modules/_module/adapters.ts.j2"
+dest = "backend/modules/{{ module }}/adapters.ts"
+kind = "seeded"
+role = "product"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/backend/modules/_module/tasks.ts.j2"
+dest = "backend/modules/{{ module }}/tasks.ts"
+kind = "seeded"
+role = "product"
+when = "flags.has_jobs"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/backend/modules/_module/AGENTS.md.j2"
+dest = "backend/modules/{{ module }}/AGENTS.md"
+kind = "seeded"
+role = "instruction"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+[[file]]
+src = "templates/tools/scaffold/shapes/module/CLAUDE.md.tmpl"
+dest = "backend/modules/{{ module }}/CLAUDE.md"
+kind = "seeded"
+role = "instruction"
+for_each = "modules.layers | sum(start=[])"
+as = "module"
+
+# ---- the first feature (SQ7), in the shape `make new-feature` copies ---------------------------
+
+[[file]]
+src = "templates/backend/modules/_feature/endpoint.ts.j2"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/endpoint.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/_feature/service.ts.j2"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/service.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/_feature/logic.ts.j2"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/logic.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/_feature/schemas.ts.j2"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/schemas.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/_feature/tests_logic.test.ts.j2"
+dest = "backend/modules/{{ modules.first }}/{{ modules.first_feature }}/tests/logic.test.ts"
+kind = "seeded"
+role = "product"
+
+# ---- the first migration: made from the tables.ts files (a test makes it again and compares) ---
+
+[[tree]]
+src = "templates/backend/migrations/start/one"
+dest = "backend/migrations"
+kind = "seeded"
+role = "product"
+when = "not answers.E3 and not flags.has_jobs and not flags.has_ai"
+
+[[tree]]
+src = "templates/backend/migrations/start/one_ai"
+dest = "backend/migrations"
+kind = "seeded"
+role = "product"
+when = "not answers.E3 and not flags.has_jobs and flags.has_ai"
+
+[[tree]]
+src = "templates/backend/migrations/start/one_jobs"
+dest = "backend/migrations"
+kind = "seeded"
+role = "product"
+when = "not answers.E3 and flags.has_jobs and not flags.has_ai"
+
+[[tree]]
+src = "templates/backend/migrations/start/one_jobs_ai"
+dest = "backend/migrations"
+kind = "seeded"
+role = "product"
+when = "not answers.E3 and flags.has_jobs and flags.has_ai"
+
+[[tree]]
+src = "templates/backend/migrations/start/org"
+dest = "backend/migrations"
+kind = "seeded"
+role = "product"
+when = "answers.E3 and not flags.has_jobs and not flags.has_ai"
+
+[[tree]]
+src = "templates/backend/migrations/start/org_ai"
+dest = "backend/migrations"
+kind = "seeded"
+role = "product"
+when = "answers.E3 and not flags.has_jobs and flags.has_ai"
+
+[[tree]]
+src = "templates/backend/migrations/start/org_jobs"
+dest = "backend/migrations"
+kind = "seeded"
+role = "product"
+when = "answers.E3 and flags.has_jobs and not flags.has_ai"
+
+[[tree]]
+src = "templates/backend/migrations/start/org_jobs_ai"
+dest = "backend/migrations"
+kind = "seeded"
+role = "product"
+when = "answers.E3 and flags.has_jobs and flags.has_ai"
+
+# ---- tests of the whole backend, and what every test gets --------------------------------------
+
+[[file]]
+src = "templates/backend/tests/global.ts.j2"
+dest = "backend/tests/global.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/tests/setup.ts.j2"
+dest = "backend/tests/setup.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/tests/access.test.ts.j2"
+dest = "backend/tests/access.test.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/tests/database.test.ts.j2"
+dest = "backend/tests/database.test.ts"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/tests/later.test.ts.j2"
+dest = "backend/tests/later.test.ts"
+kind = "owned"
+when = "flags.has_jobs"
+
+[[file]]
+src = "templates/backend/tests/seed.test.ts.j2"
+dest = "backend/tests/seed.test.ts"
+kind = "seeded"
+role = "product"
+
+# ---- docs --------------------------------------------------------------------------------------
+
+[[file]]
+src = "templates/docs/data-safety.md.j2"
+dest = "docs/data-safety.md"
+kind = "seeded"
+role = "product"
+when = "flags.has_sensitive_data"
+
+[[file]]
+src = "templates/docs/deploy.md.j2"
+dest = "docs/deploy.md"
+kind = "seeded"
+role = "product"
+
+# ---- tools -------------------------------------------------------------------------------------
+
+[[file]]
+src = "templates/tests/rules/__init__.py"
+dest = "tests/__init__.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tests/rules/__init__.py"
+dest = "tests/rules/__init__.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/verify_steps.toml.j2"
+dest = "tools/verify_steps.toml"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/context_stack.py"
+dest = "tools/context_stack.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/context_kinds.toml"
+dest = "tools/context_kinds.toml"
+kind = "owned"
+
+[[tree]]
+src = "templates/tools/scaffold/shapes"
+dest = "tools/scaffold/shapes"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/scaffold/scaffold_common.py"
+dest = "tools/scaffold/scaffold_common.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/scaffold/new_feature.py"
+dest = "tools/scaffold/new_feature.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/new_adapter.py"
+dest = "tools/scaffold/new_adapter.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/new_migration.py"
+dest = "tools/scaffold/new_migration.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/new_workflow.py"
+dest = "tools/scaffold/new_workflow.py"
+kind = "owned"
+mode = "755"
+
+[[file]]
+src = "templates/tools/scaffold/new_job.py"
+dest = "tools/scaffold/new_job.py"
+kind = "owned"
+mode = "755"
+when = "flags.has_jobs"
+
+[[file]]
+src = "templates/tools/checks/tsfacts.py"
+dest = "tools/checks/tsfacts.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/tsfacts.mjs"
+dest = "tools/checks/tsfacts.mjs"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/server_roles.py"
+dest = "tools/checks/server_roles.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/boundary.py"
+dest = "tools/checks/boundary.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/log_shape.py"
+dest = "tools/checks/log_shape.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/pii_guard.py"
+dest = "tools/checks/pii_guard.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/rule_test.py"
+dest = "tools/checks/rule_test.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/immutable_record.py"
+dest = "tools/checks/immutable_record.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scoped_data.py"
+dest = "tools/checks/scoped_data.py"
+kind = "owned"
+
+[[file]]
+src = "templates/tools/checks/scanners/semgrep.yml.j2"
+dest = "tools/checks/scanners/semgrep.yml"
+kind = "owned"
+when = "derived.dep.semgrep"

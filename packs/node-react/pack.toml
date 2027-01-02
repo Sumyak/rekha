@@ -1,0 +1,283 @@
+schema_version = 1
+name = "node-react"
+detect = ["backend/config/app.ts", "frontend/package.json"]
+requires = ["uv", "node", "docker", "gh"]  # uv: Rekha's own tools are Python, whatever the app is written in
+flags = { has_ui = true, has_db = true, has_api_contract = true }
+parts = ["react"]  # the front end, in parts/react: its files, checks, commands and pins
+
+# Names a product's module or first feature can't take: the pack's own modules, the backend's other folders, and the
+# files every module has. tools/scaffold/scaffold_common.py keeps the same lists (a test checks they match).
+reserved_modules = ["core", "accounts", "ai", "config", "tests", "modules", "migrations", "module", "feature", "node_modules"]
+# "index" and "sign_in" are the frontend's own routes, and a feature's screen is the route named after it. "route",
+# "lazy", "loader" and "component" are file names the router reads its own way.
+reserved_features = [
+    "tests", "api", "tables", "adapters", "tasks", "handlers", "index", "sign_in",
+    "route", "lazy", "loader", "component",
+]
+# A role's home page is `/<role>/home`, and every address under `/api` is the server's (frontend/vite.config.ts).
+reserved_roles = ["api"]
+
+# Where things are, for the tools of Rekha's core (rekha/layout.py says what each key means).
+[layout]
+modules = "backend/modules"
+rule_tests = "tests/rules"
+installed = ["node_modules", ".venv"]
+migrations = ["backend/migrations/*.sql"]
+tables = ["backend/modules/*/tables.ts"]
+env = "backend/config/env.ts"
+sign_in = "/_auth"
+proxied = ["/api/", "/_auth/"]
+generated = ["backend/migrations/schema.json"]
+shared = [
+    "backend/modules/core/", "backend/migrations/", "backend/tests/", "architecture/", "tools/", "backend/config/",
+    ".github/", "Makefile", "docker-compose.yml", "pyproject.toml", "uv.lock", "package.json", "pnpm-lock.yaml",
+    "pnpm-workspace.yaml", "renovate.json",
+]
+guards = [
+    "backend/config/migrate.ts",
+    "backend/modules/accounts/guard.ts",
+    "backend/modules/core/db.ts",
+    "backend/modules/core/files.ts",
+    "backend/modules/core/jobs.ts",
+    "backend/modules/core/later.ts",
+    "backend/modules/core/tables.ts",
+    "backend/modules/core/tasks.ts",
+    "backend/tests/database.test.ts",
+    "backend/tests/later.test.ts",
+]
+
+[layout.run]
+migrate = ["node", "backend/config/migrate.ts"]
+seed = ["node", "backend/seed.ts"]
+browser_database = ["node", "config/browser_database.ts"]
+serve = ["node", "config/server.ts"]
+schema = ["node", "backend/config/openapi.ts"]
+later = ["node", "backend/config/later.ts", "--json"]
+
+[layout.browser_env]
+APP_ENV = "local"
+
+[layout.sides.backend]
+folder = "backend"
+language = "typescript"
+code = ["backend/**/*.ts"]
+plant = "backend/modules/core/*.ts"
+settings = ["backend/config/**"]
+# What isn't in a module of the team's own, and in one what config/modules.ts loads by its name.
+whole = '(?!backend/modules/[^/]+/).*|backend/modules/(?:(?:accounts|core|ai)/.*|[^/]+/(?:tasks|handlers|[^/]+/workflow)\.ts)'
+loaded = 'backend/modules/[^/]+/(?:tables|api|adapters)\.ts'
+
+# Each make target -> the stack's own command. `make` runs these through the Makefile; the
+# Makefile is the one place a person, an agent and CI start from (section 04).
+[commands]
+setup = "tools/setup.py"
+dev = "docker compose up -d --wait db, backend/config/migrate.ts, backend/seed.ts (the demo logins), then backend/config/server.ts (again at each change) and pnpm dev"
+worker = "backend/config/worker.ts"
+fix = "prettier --write and eslint --fix, over the backend and the frontend"
+lint = "tools/verify.py --only lint"
+typecheck = "tools/verify.py --only types"
+test = "tools/verify.py --only unit"
+verify-fast = "tools/verify.py --fast"
+verify = "tools/verify.py"
+e2e = "tools/verify.py --only e2e"
+verify-full = "tools/verify.py --full"
+api = "tools/api.py, which also writes role_screens.json from the screen map and lets the router write the route tree"
+health = "tools/health/run.py"
+cleanup = "tools/health/cleanup.py: what nothing uses any more; it removes nothing"
+db-reset = "tools/db_reset.py: delete this folder's own local database and start an empty one, after the person types its name in a terminal"
+decision = "tools/decision.py new"
+merge = "tools/merge.py: where GitHub's checks don't run: run them here on a pull request as main would be with it, then merge it"
+check-pr = "tools/merge.py --check: the same checks on a pull request, and nothing merged"
+nightly-on = "tools/health/schedule.py on: the owner's: this computer's scheduler (launchd, or the user's crontab) runs the night run each night at 02:23, in a copy of its own on main (R099)"
+nightly-off = "tools/health/schedule.py off: the owner's: takes out exactly what nightly-on put in, and the night copy"
+nightly-status = "tools/health/schedule.py status: on or off, the next run, and how the last one went"
+new-module = "tools/scaffold/new_module.py"
+new-feature = "tools/scaffold/new_feature.py"
+new-adapter = "tools/scaffold/new_adapter.py"
+new-migration = "tools/scaffold/new_migration.py"
+new-job = "tools/scaffold/new_job.py"
+context = "tools/context.py"
+plan = "tools/plan.py new"
+plan-clarify = "tools/plan.py clarify"
+plan-resume = "tools/plan.py resume"
+plan-done = "tools/plan.py done"
+new-workflow = "tools/scaffold/new_workflow.py"
+rules = "tools/rules.py sync"
+rule-activate = "tools/rules.py activate"
+later = "backend/config/later.ts"
+new-ai-job = "tools/scaffold/new_ai_job.py"
+ai-eval = "backend/modules/ai/command.ts"
+
+# Container images by reference: a release tag and its multi-platform digest, as in the django-react pack.
+[images]
+postgres = "postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9"
+
+# Exact pins (SQ2), each at least 7 days old on the day they were checked against npm and PyPI: 2027-01-01.
+# drizzle-orm and drizzle-kit: the newest release, not the 1.0 release candidates.
+[versions]
+python = "3.13"
+node = "24"
+postgres = "17"
+fastify = "5.12.10"
+fastify_cookie = "11.1.6"
+fastify_helmet = "13.2.1"
+fastify_multipart = "10.1.10"
+fastify_static = "11.0.0"
+fastify_swagger = "9.10.0"
+fastify_type_provider_zod = "7.0.0"
+openapi_types = "12.1.3"
+zod = "4.6.7"
+drizzle_orm = "0.45.4"
+drizzle_kit = "0.31.11"
+pg = "8.23.1"
+types_pg = "8.23.1"
+pg_boss = "12.43.0"
+pino = "10.4.0"
+smol_toml = "1.9.1"  # the AI module reads live.toml with it, where a product uses AI
+# For Rekha's own tools.
+pytest = "9.2.0"
+ruff = "0.17.6"
+pre_commit = "4.7.0"
+semgrep = "1.188.0"
+pnpm = "12.27.0"
+uv = "0.13.12"
+
+# One table per core capability, as in the django-react pack. A rule whose capability has no table here is left out of
+# the repo, and the playback says so.
+[capabilities.boundary]
+template = "checks/boundary.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py boundary: every import of the backend read by TypeScript itself and held to architecture/layers.toml, and the frontend's eslint-plugin-boundaries rules"
+
+[capabilities.banned-api]
+template = "checks/banned_api.toml.j2"
+planted = "core:planted/rule.py.j2"
+prove = "core:templates/tools/checks/banned_api.py"
+check = "tools/checks/run.py banned-api: ESLint over the backend and the frontend, a comment scan for TODOs; an owner's never is read as what it names (a package, a function, a web address in the strings that build it, a setting, words)"
+
+[capabilities.generated-path]
+template = "checks/generated_path.toml.j2"
+planted = "core:planted/change.py.j2"
+check = "tools/checks/run.py generated-path: a generated file changes only together with what it is made from; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo"
+
+[capabilities.immutable-path]
+template = "core:checks/immutable_path.toml.j2"
+planted = "core:planted/change.py.j2"
+check = "tools/checks/run.py immutable-path: a file under the glob that is on main never changes; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo"
+
+[capabilities.immutable-record]
+template = "checks/immutable_record.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "Postgres triggers, `select app_append_only('<table>')` in the table's migration, refuse UPDATE, DELETE and TRUNCATE on it (backend/tests/database.test.ts proves that they refuse); tools/checks/run.py immutable-record: no query, raw SQL or migration changes or deletes its rows, and nothing switches the triggers off"
+
+[capabilities.scoped-data]
+template = "checks/scoped_data.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "Postgres row level security holds every query inside scoped(organisation) to that organisation's rows (backend/tests/database.test.ts checks every table); tools/checks/run.py scoped-data: every table outside accounts and core has its organisationId and inOrganisation, a link between two of them holds the organisation too, and only core reaches the database itself"
+
+[capabilities.secret-scan]
+template = "core:checks/secret_scan.toml.j2"
+planted = "core:planted/rule.py.j2"
+planted_dest = "tests/rules/planted/{{ rule.slug }}_scan.py"
+check = "tools/checks/run.py secret-scan: gitleaks (pinned, installed by make setup, its sha256 checked at every run) with its default rules over every file git would commit, its findings redacted; gitleaks:allow comments and .gitleaksignore files change nothing"
+
+[capabilities.deny-read]
+
+[capabilities.git-guard]
+
+[capabilities.test-integrity]
+template = "checks/test_integrity.toml.j2"
+planted = "core:planted/change.py.j2"
+check = "tools/checks/run.py test-integrity: a change adds no skip, only, fails or todo marker, and a deleted test file is named; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo"
+
+[capabilities.pii-guard]
+template = "checks/pii_guard.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py pii-guard: a scan of tests, fixtures and seed data for real-looking email, phone, id and card values, and of backend code for personal fields reaching a log line or an error; modules/core/logging.ts masks emails and phone numbers in every log line"
+
+[capabilities.ai-gate]
+template = "core:checks/ai_gate.toml.j2"
+planted = "core:planted/rule.py.j2"
+planted_dest = "tests/rules/planted/{{ rule.slug }}_gate.py"
+check = "tools/checks/run.py ai-gate: every job in backend/modules/ai/live.toml (and its backup model) has an eval record at its live settings, with at least 3 runs per case, every case passed and no safety case failed, the sha256 of the prompt, answer shape and cases it ran, its price and the day's limit, and a manual eval's evidence folder under docs/research/"
+
+[capabilities.ask-gate]
+template = "core:checks/ask_gate.toml.j2"
+planted = "core:planted/change.py.j2"
+check = "tools/checks/run.py ask-gate: a migration that changes or deletes what is stored, and a never's own files, come with a decision that quotes the owner and names the file; a change is compared with main (tools/checks/against_main.py), and the planted test makes one in a scratch repo. A never's commands are refused by the guard (.claude/guard/guard.py)"
+
+[capabilities.log-shape]
+template = "checks/log_shape.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py log-shape: every log call at warning or above inside a catch passes the error as `err`"
+
+[capabilities.dep-cooldown]
+template = "core:checks/dep_cooldown.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py dep-cooldown: uv's exclude-newer, pnpm's minimumReleaseAge and Renovate's minimumReleaseAge equal the repo's cooldown, nothing switches pnpm's lockfile age check off, uv.lock holds no file uploaded inside the cooldown, every per-package exemption has an exception, and so has every package locked from a git repository or a URL; pnpm's settings are all in pnpm-workspace.yaml (no include, config packages or pnpmfile); pnpm refuses a too-new pnpm-lock.yaml entry at each locked install"
+
+[capabilities.dep-lock]
+template = "core:checks/dep_lock.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py dep-lock: every Python project and pnpm workspace has its lockfile, not git-ignored, in step with it (`uv lock --check --offline`, `pnpm install --frozen-lockfile --lockfile-only --offline`) and hashing every file; install scripts run only for allowBuilds' packages (no include, config packages or pnpmfile sets them elsewhere), and at High uv never builds from source"
+
+[capabilities.dep-audit]
+template = "core:checks/dep_audit.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/dep_audit.py (network; the workflows: every pull request, and each night where something is at stake): OSV-Scanner (pinned, sha256-checked) over uv.lock and pnpm-lock.yaml, each finding fixed or excepted, logged in .rekha/logs/audit.json, and new_packages.py refuses an added package whose first release is under 90 days old; tools/checks/run.py dep-audit (offline): every exception has a reason, the day it was written, an expiry at most 90 days later and a decision, and recorded reports are triaged"
+
+[capabilities.sast]
+template = "checks/sast.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py sast: ESLint patterns over the backend for SQL built from text, commands, code run from text, unsafe HTML, weak hashes and switched-off TLS; where something is at stake, Semgrep (pinned, its own environment) with tools/checks/scanners/semgrep.yml over the backend and the frontend, `// nosemgrep` ignored"
+
+[capabilities.pr-shape]
+template = "core:checks/pr_shape.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/pr_shape.py, in the pull request workflow: the PR's body (read from the event file, never through a shell) has each of section 08's seven headings with something written under it; a section holding only the template's placeholder (an HTML comment) or a word like N/A is empty, and only Defaulted and Picks made for you may say None. tools/checks/run.py pr-shape checks a body saved as `*.pr.md` the same way"
+
+[capabilities.doc-fresh]
+template = "core:checks/doc_fresh.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py doc-fresh: every AGENTS.md is under 100 lines, names only paths, modules and make targets that exist, and has its CLAUDE.md; docs past their last_verified limit are reported"
+
+[capabilities.rule-test]
+template = "checks/rule_test.toml.j2"
+planted = "core:planted/rule.py.j2"
+check = "tools/checks/run.py rule-test: docs/rules.md is read, and each behaviour rule needs a test_<rule slug>_table in its module that vitest runs, a test.each over its cases"
+
+# R100: what this pack adds to the read-only readiness score of a repo Rekha didn't set up (`rekha health --repo`).
+[readiness]
+stacks = ["JavaScript"]
+
+[[readiness.check]]
+id = "lint-backend"
+level = 2
+where = "backend/"
+what = "the backend has no lint settings, so each agent writes TypeScript its own way"
+fix = "add an ESLint or Biome configuration that covers backend/, and run it in CI"
+any_of = [{ file = "backend/eslint.config.*" }, { file = "backend/biome.json" }, { file = "eslint.config.*" }, { file = "biome.json" }, { file = ".eslintrc*" }, { file = "backend/.eslintrc*" }]
+
+[[readiness.check]]
+id = "types-backend"
+level = 2
+where = "backend/tsconfig.json"
+what = "the backend's types are never checked, so a wrong call is found only when it runs"
+fix = "add backend/tsconfig.json with \"strict\": true, and run `tsc --noEmit` in CI"
+any_of = [{ file = "backend/tsconfig.json" }, { file = "tsconfig.json" }]
+
+[[readiness.check]]
+id = "lint-frontend"
+level = 2
+where = "frontend/"
+what = "the frontend has no lint settings (ESLint or Biome)"
+fix = "add frontend/eslint.config.js (or biome.json), and run it in CI"
+any_of = [{ file = "frontend/eslint.config.*" }, { file = "frontend/.eslintrc*" }, { file = "frontend/biome.json" }, { file = "biome.json" }, { file = "eslint.config.*" }]
+
+[[readiness.check]]
+id = "types-frontend"
+level = 2
+where = "frontend/tsconfig.json"
+what = "the frontend has no TypeScript settings, so its types are never checked"
+fix = "add frontend/tsconfig.json with \"strict\": true, and run `tsc --noEmit` in CI"
+any_of = [{ file = "frontend/tsconfig.json" }]

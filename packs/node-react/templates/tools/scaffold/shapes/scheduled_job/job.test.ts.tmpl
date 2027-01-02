@@ -1,0 +1,13 @@
+import { expect, test } from "vitest";
+
+import { declaredJobs, runJob } from "#tests/setup.ts";
+
+test("the worker queues @NAME@ itself", () => {
+  expect(declaredJobs()).toContainEqual({ name: "@MODULE@.@NAME@", cron: "@CRON@" });
+});
+
+test("@TITLE@: a second run for the same day does no harm", async () => {
+  await runJob("@MODULE@.@NAME@");
+  await runJob("@MODULE@.@NAME@");
+  expect.fail("Say here what the job must have done, once.");
+});

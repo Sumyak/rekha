@@ -1,0 +1,18 @@
+{% if answers.E3 %}
+{% include "templates/backend/migrations/_organisations.sql.j2" %}
+
+{% endif %}
+-- Records that are never changed or deleted: `select app_append_only('receipts');` in the migration that makes the
+-- table. Postgres then refuses it whatever the code does; a correction is a new row that points to the one it corrects.
+create function app_refuse_change() returns trigger language plpgsql as $$
+begin
+  raise exception 'R-APPEND broken in table %: % refused; its rows are never changed or deleted. Fix: record the change as a new row that points to this one.', tg_table_name, tg_op;
+end $$;
+create function app_append_only(target regclass) returns void language plpgsql as $$
+begin
+  execute format('create trigger app_append_only_row before update or delete on %s for each row execute function app_refuse_change()', target);
+  execute format('create trigger app_append_only_truncate before truncate on %s for each statement execute function app_refuse_change()', target);
+  execute format('alter table %s enable always trigger app_append_only_row', target);
+  execute format('alter table %s enable always trigger app_append_only_truncate', target);
+end $$;
+

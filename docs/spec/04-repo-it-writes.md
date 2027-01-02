@@ -1,4 +1,4 @@
-# 04 · The repo it writes (Django + React pack)
+# 04 · The repo it writes (Django + React pack; the Node pack at the end)
 
 Everything `/rekha:init` renders, and why. Parts marked *(if …)* depend on interview answers.
 
@@ -243,6 +243,26 @@ What the two higher levels add reads "to build with the first such field", with 
 
 - `make dev` ends with the app's address and a demo login per role.
 - `make db-reset` throws away this folder's own local database, after the person types its name in a terminal. It refuses an agent, another project's or folder's container, a remote Docker and production settings, and says why.
+
+## The Node + React pack (R134)
+
+The same repo with its back end in Node and TypeScript (`packs/node-react/`), for an owner whose team knows that better. Nobody is asked: the interview starts with Django, and takes this pack when the owner's own words call for Node or TypeScript. The front end, the pages, the commands, the rules and the borders are the same, and so is the shape of a feature: `endpoint.ts`, `schemas.ts`, `service.ts`, `logic.ts`, `tests/`. What stands in for what:
+
+| Need | Django pack | Node pack |
+|---|---|---|
+| Language | Python 3.13, pyright | TypeScript on Node 24, which runs it as it is: no build step; `tsc`, typed ESLint |
+| API and its contract | Django Ninja | Fastify, with Zod for what goes in and out; the OpenAPI schema is made from it |
+| Database | Django's ORM | Drizzle, whose queries read as SQL |
+| Migrations | Django's | Numbered SQL files, written from the change in `tables.ts` and run by a small runner; `ANSWER=orders.note=remark` says that something was renamed, and `ANSWER=merged`, after a merge, that the SQL files have it all already |
+| One organisation's rows | A manager that refuses an unscoped query | Postgres row level security: inside `scoped(...)` the app is a role that sees only that organisation, raw SQL included |
+| Transactions | `transaction.atomic()` | `scoped` and `unscoped` open one, and every function that reads or writes is given its `db` |
+| Background jobs *(if E4)* | Procrastinate | pg-boss, also in Postgres, also queued in the change's own transaction |
+| Sign-in | django-allauth | A small module of its own: a session cookie, scrypt, a limit on tries; the same addresses for the front end |
+| Tests | pytest | Vitest, each test in a transaction that is rolled back |
+| Borders | import-linter | The repo's own TypeScript reads each import, held against the same `architecture/layers.toml` |
+| Commands and checks | Python, run by uv | The same: Rekha's tools are Python in a repo of any stack |
+
+Django's admin has no stand-in. No rule is dropped: each has a check here too, proved by its planted violation (section 05's table names Django's tools).
 
 ## An app that exists (R128)
 

@@ -1,0 +1,3 @@
+
+/** @TITLE@. Queue it in a change's own transaction, `await @CONST@.queue(db, {})`; the worker (`make worker`) runs it. */
+export const @CONST@ = job("@MODULE@.@NAME@", { tries: 3 }, () => Promise.reject(new Error("Write the job here.")));

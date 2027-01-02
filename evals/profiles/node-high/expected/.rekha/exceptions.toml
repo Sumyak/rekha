@@ -1,0 +1,18 @@
+# The owner's recorded exceptions to R-COOLDOWN, R-CVE, R-SAST and the secret scan (R-SECRETS).
+# Each entry excuses one finding until it expires, at most 90 days after it is written and after its
+# decision was made; then the check is red again until the finding is fixed or the exception is renewed
+# on purpose (a fresh decision, reason and written date: moving the dates on under the old decision
+# renews nothing). tools/checks/exceptions.py reads them, and an entry without a reason, a written date,
+# an expiry or a dated decision in docs/decisions/, or one reaching past the 90 days, is itself a broken
+# rule.
+#
+#   [[exception]]
+#   rule = "R-CVE"
+#   target = "GHSA-xxxx-xxxx-xxxx"     # R-COOLDOWN: a package; R-CVE: an advisory id or alias;
+#                                      # R-SAST: <path>:<code>; R-SECRETS: <path>:<gitleaks rule>
+#   reason = "the vulnerable function is never called"
+#   written = 2026-12-15               # the day it is written
+#   expires = 2027-03-01               # at most 90 days after written, and after the decision's date
+#   decision = "0007"                  # docs/decisions/0007-*.md, made with `make decision` (it dates it)
+#
+# Adding one is an ask-first item: the owner decides, and the decision is recorded first.

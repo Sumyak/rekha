@@ -1,0 +1,9 @@
+# gitleaks' settings for R-SECRETS (tools/checks/secret_scan.py passes this file with --config, so a
+# .gitleaks.toml elsewhere in the repo changes nothing). gitleaks' own default rules, every one of
+# them. A false positive isn't allowed here or with a `gitleaks:allow` comment: it gets an exception
+# in .rekha/exceptions.toml, with a reason, the day written, an expiry (at most 90 days later) and a
+# decision. Written by Rekha.
+title = "Rekha secret scan"
+
+[extend]
+useDefault = true

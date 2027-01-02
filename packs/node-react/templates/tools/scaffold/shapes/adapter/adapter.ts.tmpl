@@ -1,0 +1,25 @@
+
+/** The real @TITLE@ service: the only place that talks to it. Keep every call short and safe to retry. */
+export class @CLASS@ extends Adapter {
+  static override readonly fake = (): @CLASS@ => new Fake@CLASS@();
+
+  /** A call that changes something at the service. Each such method takes the caller's idempotency key and sends it on, so
+   * a call made again (a later action's retry, after a crash) acts once. Use `this.fetch`. */
+  send(itemId: number, { idempotencyKey }: { idempotencyKey: string }): Promise<string> {
+    return Promise.reject(new NotSent(`Send ${itemId} to @TITLE@ here, with the key ${idempotencyKey}.`));
+  }
+}
+
+/** An offline stand-in with the same methods, for tests and local runs. Like the service, it acts once for each key however
+ * often it is called: `calls` counts the calls, `done` keeps each key's result. */
+export class Fake@CLASS@ extends @CLASS@ {
+  readonly calls = new Map<string, number>();
+  readonly done = new Map<string, string>();
+
+  override send(itemId: number, { idempotencyKey }: { idempotencyKey: string }): Promise<string> {
+    this.calls.set(idempotencyKey, (this.calls.get(idempotencyKey) ?? 0) + 1);
+    const result = this.done.get(idempotencyKey) ?? `sent-${itemId}`;
+    this.done.set(idempotencyKey, result);
+    return Promise.resolve(result);
+  }
+}

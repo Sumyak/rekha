@@ -1,0 +1,5 @@
+# The routes that may have `config: { open: true }` in backend/config/app.ts. The owner opens one more with a decision whose
+# `- What changed:` says open to anyone: `<operation id>`; it isn't added here.
+public_api = ["/api/health", {% if flags.has_jobs %}"/api/health/jobs", {% endif %}"/api/openapi.json"]
+# The lines of backend/config/app.ts that give out the built frontend, which everybody may load.
+public_files = ["(route.config = { ...route.config, open: true })"]

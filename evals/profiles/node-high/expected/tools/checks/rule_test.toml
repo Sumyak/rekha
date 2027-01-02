@@ -1,0 +1,21 @@
+# The rule-test rules: every behaviour rule in docs/rules.md has its table test, in its module
+# (section 05). Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the
+# owner's decision first); tools/checks/rule_test.py says what each key means. Run: tools/checks/run.py rule-test
+
+[[instance]]
+rule = "R-RULES"
+# true where something is at stake: a behaviour rule is also tested through each way in
+every_way_in = true
+kind = "registry"
+message = "a behaviour rule and its table test don't match"
+fix = "write the rule's table test: a test.each over the rule's cases in its module's tests, whose title starts with test_<rule slug>_table (the add-check skill says how)"
+
+[[instance]]
+rule = "R-NEVER-3"
+# true where something is at stake: a behaviour rule is also tested through each way in
+every_way_in = true
+module = "orders"
+# the never as the profile had it when this was written (make rules prints it; plan 08 T3)
+profile = "e39b2609b5269e7977557221e8441d99e6a8b5d48df2828dbf2534ce4187b054"
+message = "the owner's rule: Never send an order reminder after 9 pm"
+fix = "write test_r_never_3_table in backend/modules/orders/tests/, a test.each over the rule's cases"

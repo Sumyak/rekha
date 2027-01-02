@@ -1,0 +1,41 @@
+{#- tools/checks/sast.toml: the common security flaws of AI-written code are caught (section 05).
+    Owned: the add-check skill changes it with the owner's decision, and a later render writes the
+    same. tools/checks/sast.py says what each key means. -#}
+# The sast rule: ESLint patterns over the backend{% if instances and instances[0].params.semgrep %}, and Semgrep with the pack's rules
+# (tools/checks/scanners/semgrep.yml) over the backend and the frontend{% else %}; Semgrep joins them once something is at stake{% endif %} (section 05). Written by
+# Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision first); a false positive gets an
+# exception in .rekha/exceptions.toml. Run: tools/checks/run.py sast
+{#- SQL put together outside the call that runs it: a text that starts as SQL does and takes a value in, unless it is
+    the tagged sql`...`, and one more piece of a `where`. #}
+{% set sql = "/^\\s*(?:(?:select|SELECT)\\s[^]*\\b(?:from|FROM)\\b|(?:insert into|INSERT INTO|delete from|DELETE FROM)\\b|(?:update|UPDATE)\\s+\\S+\\s+(?:set|SET)\\b|(?:with|WITH)\\s+\\w+\\s+(?:as|AS)\\s*\\()/" %}
+{% set compared = "/\\b(?:where|and|or|set|on)\\s+[\\w.\\x22]+\\s*(?:=|<>|!=|<=?|>=?|i?like|in)\\s*\\(?'?%?$/i" %}
+{% set selectors = [
+  ("sql-from-text", ":matches(CallExpression[callee.property.name=/^(execute|query)$/] > :matches(TemplateLiteral:has(> :not(CallExpression[callee.property.name=/^escape(Identifier|Literal)$/]).expressions), BinaryExpression[operator='+']).arguments, CallExpression[callee.property.name='raw'] > :not(Literal).arguments, :not(TaggedTemplateExpression) > TemplateLiteral:has(> :not(CallExpression[callee.property.name=/^escape(Identifier|Literal)$/]).expressions)[quasis.0.value.raw=" ~ sql ~ "], :not(TaggedTemplateExpression) > TemplateLiteral:has(> :not(CallExpression[callee.property.name=/^escape(Identifier|Literal)$/]).expressions):has(> TemplateElement[tail=false][value.raw=" ~ compared ~ "]), BinaryExpression[operator='+'][right.type!='Literal']:has(Literal[value=" ~ sql ~ "]), CallExpression[callee.property.name='join'][callee.object.type='ArrayExpression'][callee.object.elements.0.value=" ~ sql ~ "]:has(ArrayExpression > :not(Literal)))", "SQL is put together from text, so a value in it can change the statement", "write it with Drizzle, or as sql`...${value}`, which sends each value apart"),
+  ("command-from-text", ":matches(ImportDeclaration[source.value=/^(node:)?child_process$/] > ImportSpecifier[imported.name=/^(exec|execSync)$/], CallExpression[callee.property.name=/^(exec|execSync)$/][callee.object.name=/^(child_process|childProcess|cp)$/], Property[key.name='shell'][value.value=true])", "A command runs through the shell, where text from outside can add another", "use execFile or spawn with a list of arguments, and no `shell`"),
+  ("code-from-text", ":matches(CallExpression[callee.name=/^(eval|Function)$/], NewExpression[callee.name='Function'], ImportDeclaration[source.value=/^(node:)?vm$/])", "Text is run as code", "call a function directly; parse data with JSON.parse"),
+  ("weak-hash", "CallExpression[callee.name=/^create(Hash|Hmac)$/] > Literal[value=/^(md5|sha1)$/i].arguments, CallExpression[callee.property.name=/^create(Hash|Hmac)$/] > Literal[value=/^(md5|sha1)$/i].arguments", "MD5 and SHA-1 can be forged", "use sha256; for a password, hashPassword (backend/modules/accounts/passwords.ts)"),
+  ("tls-off", ":matches(Property[key.name='rejectUnauthorized'][value.value=false], Identifier[name='NODE_TLS_REJECT_UNAUTHORIZED'])", "The other side's certificate isn't checked, so anyone on the way can read and change what is sent", "take it out; give the connection the right certificate authority instead"),
+  ("token-from-math-random", "VariableDeclarator[id.name=/token|secret|password|otp|apiKey/i] CallExpression[callee.object.name='Math'][callee.property.name='random']", "Math.random() can be guessed", "use randomBytes, randomInt or randomUUID from node:crypto"),
+] %}
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+selector_side = "backend"
+selector_files = ["backend/**/*.ts"]
+semgrep = {{ "true" if item.params.semgrep else "false" }}
+{% if item.params.semgrep %}
+semgrep_config = "tools/checks/scanners/semgrep.yml"
+semgrep_files = ["backend/**/*.ts", "frontend/src/**/*.ts", "frontend/src/**/*.tsx"]
+{% endif %}
+message = "code has a common security flaw"
+fix = "if it is a false positive, record an exception in .rekha/exceptions.toml with a reason, the day it is written, an expiry at most 90 days later and a decision"
+{% for code, selector, what, how in selectors %}
+
+[[instance.selectors]]
+code = {{ code | toml_str }}
+selector = {{ selector | toml_str }}
+what = {{ what | toml_str }}
+fix = {{ how | toml_str }}
+{% endfor %}
+{% endfor %}

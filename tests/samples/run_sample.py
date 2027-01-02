@@ -41,6 +41,7 @@ from typing import IO
 
 import rekha
 from rekha.pack import load_pack
+from rekha.preflight import NODES
 from rekha.render import render
 from tests.samples import steps as later_steps
 
@@ -251,6 +252,11 @@ def step_render(sample: Sample) -> int:
 
 
 def step_setup(sample: Sample) -> int:
+    # Health and the steps after it run tools without `make`, which finds the repo's Node beside an older default one.
+    engines = json.loads((sample.repo / "package.json").read_text(encoding="utf-8"))["engines"]
+    beside = NODES.format(re.findall(r"\d+", engines["node"])[0])
+    if os.path.exists(f"{beside}/node"):
+        sample.env["PATH"] = beside + os.pathsep + sample.env.get("PATH", "")
     return sample.run("make", "setup", timeout=TIMEOUTS["setup"])
 
 

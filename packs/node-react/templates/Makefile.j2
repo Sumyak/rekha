@@ -1,0 +1,65 @@
+# Rendered by Rekha: the one list of commands for people, agents and CI. Run these, never the
+# bare tools. Nothing is read from environment files: the database name and ports come from
+# tools/worktree_env.py (from this folder's name) and are passed on as plain variables. The tools themselves are
+# Rekha's: every command first unpacks them from .rekha/tools.pyz, so a new version or a hand edit can't linger.
+
+{% include "core/partials/make_head.j2" %}
+FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
+
+# `make` with no goal runs the quick check.
+.DEFAULT_GOAL := verify-fast
+
+comma := ,
+need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
+
+.PHONY: setup dev {% if flags.has_jobs %}worker {% endif %}fix lint typecheck test verify-fast verify e2e verify-full api health cleanup screens db-reset decision new-module new-feature new-screen new-adapter new-migration{% if flags.has_jobs %} new-job{% endif %} context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate{% if flags.has_ai %} new-ai-job ai-eval{% endif %}{% if flags.has_jobs %} later{% endif %} merge check-pr nightly-on nightly-off nightly-status
+
+
+setup:
+	@$(TOOL) tools/setup.py
+
+dev:
+	@$(TOOL) tools/setup.py --dev
+	@node backend/config/migrate.ts
+	@node backend/seed.ts
+	@echo ""; echo "Open the app: http://127.0.0.1:$(FRONTEND_PORT)"; \
+	echo "(http://127.0.0.1:$(APP_WEB_PORT) is the API. It starts again at each change in backend/; a new migration needs \`make dev\` again.)"; \
+	echo ""
+	@trap 'kill 0' INT TERM EXIT; \
+	node --watch-path=backend backend/config/server.ts & \
+	pnpm --dir frontend dev --port $(FRONTEND_PORT) & \
+	wait
+{% if flags.has_jobs %}
+
+worker:
+	@$(TOOL) tools/setup.py --db-only
+	@node backend/config/migrate.ts && node backend/config/worker.ts
+{% endif %}
+
+{% include "core/partials/make_db.j2" %}
+
+{% include "core/partials/make_merge.j2" %}
+
+fix:
+	@left=0; \
+	for side in backend frontend; do \
+		(cd $$side && pnpm exec eslint --fix .) || left=1; \
+		(cd $$side && pnpm exec prettier --write --list-different .) || left=1; \
+	done; \
+	exit $$left
+
+{# `make new-migration EMPTY=1`: one whose SQL a person writes. #}
+{% set own_migrations = true %}
+{% set ai_eval %}
+# Asks the real provider every eval case at the live settings, and writes the record that lets the version go live.
+ai-eval:
+	$(call need,NAME,make ai-eval NAME=summarise_order [BACKUP=1])
+	@$(TOOL) tools/setup.py --db-only
+	@node backend/config/migrate.ts && node backend/modules/ai/command.ts "$(NAME)"$(if $(BACKUP), --backup)
+{% endset %}
+{% include "core/partials/make_tools.j2" %}
+{% if flags.has_jobs %}
+
+later:
+	@$(TOOL) tools/setup.py --db-only && node backend/config/later.ts $(if $(RETRY),--retry "$(RETRY)") $(if $(DONE),--done "$(DONE)") $(if $(CHECKED),--checked)
+{% endif %}

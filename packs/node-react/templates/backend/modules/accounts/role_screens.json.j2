@@ -1,0 +1,16 @@
+{
+{% for role in roles %}
+  {% set comma = "," if not loop.last else "" %}
+  {% set screens = [role ~ "-home"] + ([modules.first_feature | replace("_", "-")] if role in modules.first_roles else []) %}
+  {% set line = "  " ~ (role | tojson) ~ ": " ~ (screens | tojson) ~ comma %}
+  {% if line | length <= 120 %}
+{{ line }}
+  {% else %}
+  {{ role | tojson }}: [
+    {% for screen in screens %}
+    {{ screen | tojson }}{{ "," if not loop.last else "" }}
+    {% endfor %}
+  ]{{ comma }}
+  {% endif %}
+{% endfor %}
+}

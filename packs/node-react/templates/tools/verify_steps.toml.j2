@@ -1,0 +1,150 @@
+# The verify ladder as data: tools/verify.py runs the steps for a level, in order. A step that
+# fails stops the tests after it (the groups unit, e2e and slow), not the quick steps. The quick steps (no tests,
+# no `db`, not `alone`) only read the code and run side by side, so none may write a file another one reads. Rekha writes this file; to change a step, record a decision.
+#
+#   id       the step's name, printed with its time
+#   group    what `make lint`, `make typecheck`, `make test`, `make e2e` select
+#   run      the command, as an argv list (never a shell string)
+#   levels   fast | verify | full: which runs include the step
+#   paths    globs: in a fast run the step is skipped unless a changed file matches
+#   when_changed  levels (besides fast) where the step also runs only when a path that differs from main
+#            matches `paths` (a deleted or moved file counts); a CI job (CI=true), --full and --only run it
+#            always, and so does a repo where git can't say what changed (no `main` or `origin/main`)
+#   tests    the folders whose tests the step runs (`make test ONLY=...`, a plan's evidence)
+#   runner   what runs them: pytest (the default), vitest, node or playwright
+#   cwd      the folder to run in (default: the repo root)
+#   per_file in a fast run, append the changed files that match `paths`; otherwise append `targets`
+#   scope    "modules": in a fast run, append the test folders of the changed backend modules
+#   needs    paths that must exist; if one doesn't, the step is skipped, and the run says so
+#   db       the step needs the database running
+#   alone    two runs at once in one folder take turns at this step (it uses the folder's own servers and ports)
+#   long     a quick step that takes longest: it starts before the others
+#   last     a folder of tests that run after the others, also when `make e2e ONLY=` names some of both
+#   shard    in `make verify` and above, split the test files over parallel shards, each with its own database
+#   ok_codes exit codes that count as a pass (pytest exits 5 when nothing was collected)
+{% for side, name in [("backend", "backend"), ("ts", "frontend")] %}
+
+[[step]]
+id = "format-{{ side }}"
+group = "format"
+# --ignore-unknown: a fast run and the commit hook name each changed file, and Prettier exits 2 for one
+# it has no parser for (a picture, a font).
+run = ["pnpm", "exec", "prettier", "--check", "--ignore-unknown"]
+levels = ["fast", "verify", "full"]
+paths = ["{{ name }}/**"]
+cwd = "{{ name }}"
+per_file = true
+targets = ["."]
+{% endfor %}
+{% for side, name in [("backend", "backend"), ("ts", "frontend")] %}
+
+[[step]]
+id = "lint-{{ side }}"
+long = true
+group = "lint"
+# --no-warn-ignored: a fast run names each changed file, and eslint prints "File ignored because of a matching
+# ignore pattern" for a generated one, which buried the real failure.
+run = ["pnpm", "exec", "eslint", "--no-warn-ignored"]
+levels = ["fast", "verify", "full"]
+paths = ["{{ name }}/**{{ "/*.ts" if name == "backend" }}"]
+cwd = "{{ name }}"
+per_file = true
+targets = ["."]
+{% endfor %}
+{% for side, name in [("backend", "backend"), ("ts", "frontend")] %}
+
+[[step]]
+id = "types-{{ side }}"
+long = true
+group = "types"
+run = ["pnpm", "exec", "tsc", "--noEmit"]
+levels = ["fast", "verify", "full"]
+paths = ["{{ name }}/**", "package.json"]
+cwd = "{{ name }}"
+{% endfor %}
+
+[[step]]
+id = "migrations"
+group = "migrations"
+run = ["node", "backend/config/migrate.ts", "--check"]
+levels = ["verify", "full"]
+paths = ["backend/**"]
+
+[[step]]
+id = "api-drift"
+group = "api-drift"
+run = ["uv", "run", "python", "-P", "tools/api.py", "--check"]
+levels = ["verify", "full"]
+paths = ["backend/**", "frontend/src/shared/api/**", "frontend/src/app/nav.ts", "frontend/src/shared/roles.ts"]
+
+[[step]]
+id = "routes-drift"
+group = "api-drift"
+run = ["uv", "run", "python", "-P", "tools/routes.py", "--check"]
+levels = ["verify", "full"]
+paths = ["frontend/src/app/**", "frontend/vite.config.ts", "frontend/package.json"]
+
+{% include "core/partials/steps_repo.toml.j2" %}
+
+# Each role's menu snapshot (frontend/e2e/rules/__snapshots__) is written from the screen map; the rule checks
+# themselves run in `checks`, the vitest and Playwright halves in unit-ts and e2e.
+[[step]]
+id = "menu-snapshots"
+group = "checks"
+run = ["uv", "run", "python", "-P", "tools/screens.py", "--check-role-screens"]
+levels = ["fast", "verify", "full"]
+paths = ["frontend/src/app/nav.ts", "frontend/src/shared/roles.ts", "frontend/e2e/rules/__snapshots__/**", "backend/modules/accounts/role_screens.json"]
+
+# The guard proves itself on the Python its hook runs with: the computer's own, which may be old.
+[[step]]
+id = "guard"
+group = "checks"
+run = ["python3", ".claude/guard/guard.py", "--check"]
+levels = ["fast", "verify", "full"]
+paths = [".claude/**"]
+
+# Each rule's check proved on a planted violation.
+[[step]]
+id = "unit-rules"
+group = "unit"
+run = ["uv", "run", "pytest", "-q", "-m", "not slow"]
+tests = ["tests/"]
+levels = ["verify", "full"]
+paths = ["tests/**", "tools/**", "docs/rules.md", "architecture/**", "pyproject.toml"]
+when_changed = ["verify"]
+ok_codes = [0, 5]
+
+[[step]]
+id = "unit-backend"
+group = "unit"
+run = ["pnpm", "exec", "vitest", "run", "--passWithNoTests"]
+tests = ["backend/"]
+runner = "vitest"
+levels = ["fast", "verify", "full"]
+paths = ["backend/**", "package.json"]
+cwd = "backend"
+scope = "modules"
+db = true
+
+[[step]]
+id = "unit-ts"
+group = "unit"
+run = ["pnpm", "exec", "vitest", "run"]
+tests = ["frontend/"]
+runner = "vitest"
+levels = ["fast", "verify", "full"]
+paths = ["frontend/**"]
+cwd = "frontend"
+
+[[step]]
+id = "e2e"
+group = "e2e"
+run = ["pnpm", "exec", "playwright", "test"]
+tests = ["frontend/e2e/"]
+last = "frontend/e2e/rules/"
+runner = "playwright"
+levels = ["full"]
+paths = ["backend/**", "frontend/**"]
+cwd = "frontend"
+db = true
+alone = true

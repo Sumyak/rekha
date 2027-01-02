@@ -15,13 +15,17 @@ from typing import Any
 
 import rekha
 from rekha.interview import replay
-from rekha.pack import load_pack
+from rekha.pack import Pack, load_pack
 from rekha.profile import Profile, load_profile
 from tests.helpers import fixture
 
 PROFILES = rekha.ROOT / "evals" / "profiles"
-NAMES = ("regulated-high", "prototype-low")
+NAMES = ("regulated-high", "prototype-low", "node-high")  # node-high: the High one again, on the Node pack
 DATE = "2026-12-20"  # every sample's `created`: `rekha interview --answers … --date 2026-12-20`
+
+
+def pack_of(name: str) -> Pack:
+    return load_pack(rekha.ROOT, "node-react" if name.startswith("node-") else "django-react")
 
 
 def answers(name: str) -> Path:
@@ -71,6 +75,5 @@ def variant(name: str, *, out: Path | None = None, **changes: Any) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     answers_path = folder / "answers.json"
     answers_path.write_text(json.dumps(given, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    pack = load_pack(rekha.ROOT, "django-react")
-    replay(answers_path, folder, pack, created=created)
+    replay(answers_path, folder, pack_of(name), created=created)
     return folder / ".rekha" / "profile.json"

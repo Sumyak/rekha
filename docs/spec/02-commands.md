@@ -29,6 +29,7 @@ rekha/
                            templates, the repo's health checks (section 06)
   parts/react/             the React front end, which packs share (section 06)
   packs/django-react/      the first stack pack (sections 04, 06)
+  packs/node-react/        the same repo with a back end in Node and TypeScript (section 04)
   adapters/claude/         the Claude Code adapter: the guard, settings, the repo's skills (section 06)
   adapters/codex, cursor, gemini   the same guard and skills for those programs (section 06)
   skills/init, skills/health, skills/change, skills/upgrade

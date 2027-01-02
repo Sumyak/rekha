@@ -1,0 +1,31 @@
+# Rekha's own tools are Python, whatever the app is written in: this holds what they need, and nothing of the app
+# (that is package.json's).
+[project]
+name = "tools"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+    "pre-commit==4.7.0",
+]
+
+[tool.uv]
+package = false
+# R-COOLDOWN: a release must be 7 days old before uv will install it.
+exclude-newer = "7 days"
+# R-LOCK where something is at stake: never build a Python package from source; one that has no wheel is an ask-first item.
+no-build = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+python_files = ["test_*.py", "tests/rules/planted/r_*.py"]
+addopts = "-p no:cacheprovider --strict-markers"
+markers = ["slow: slow tests, run by `make verify-full` only"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["backend", "frontend", "node_modules", "tools", ".claude", ".agents"]
+force-exclude = true

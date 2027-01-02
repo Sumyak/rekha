@@ -333,7 +333,7 @@ def test_sample_repo(sample_run):
     caught, health level 3. The budget is spec 05's."""
     found = whole(sample_run)
     assert list(sample_run.seconds_by_step) == FULL_RUN
-    name = "regulated-high" if "regulated-high" in sample_run.project else "prototype-low"
+    [name] = [n for n in NAMES if n in sample_run.project]
     assert found.unproven == [] and found.proven == sorted(steps.IN_FORCE[name])
     assert found.health_level is not None and found.health_level >= 3
     assert sample_run.seconds_by_step["verify"] < VERIFY_BUDGET_S
@@ -344,7 +344,7 @@ def test_sample_repo(sample_run):
 def test_each_flow_kind_scaffolds_and_verifies(sample_run):
     did = whole(sample_run).did
     flows = {line for line in did if line.startswith("flow")}
-    if "regulated-high" in sample_run.project:
+    if "-high" in sample_run.project:
         assert flows == {
             "flow: transaction", "flow: later", "flow: external", "flow refused: a step in a higher module"
         }  # fmt: skip
@@ -357,8 +357,9 @@ def test_each_flow_kind_scaffolds_and_verifies(sample_run):
 def test_a_rule_is_switched_on_and_fails_by_name_without_its_proof(sample_run):
     """At High a test through the way in for each case; at Low the table test alone."""
     rule = [line for line in whole(sample_run).did if line.startswith("rule")]
-    if "regulated-high" in sample_run.project:
-        case = "no `boundary` case for endpoint POST /api/orders/send_reminder/{item_id}"
+    if "-high" in sample_run.project:
+        route = "remind/:orderId" if "node-high" in sample_run.project else "send_reminder/{item_id}"
+        case = f"no `boundary` case for endpoint POST /api/orders/{route}"
         assert rule == ["rule: in force with its wiring tests", f"rule: fails by name ({case})"]
     else:
         assert rule == [
