@@ -21,7 +21,7 @@ Exceptions (1)
 Unresolved (2): ask the owner, don't pick
   0151 cites R-NEVER-9, which docs/rules.md doesn't have
   docs/parked.md:5 names 0147: Does 0147's refund include delivery? Yes, all of it 2027-02-04
-Decisions for all of orders (3 current)
+Decisions for all of orders (3 current; 3 more for its features: FEATURE=<name>, or ALL=1)
   0139  2027-01-01  A SAST finding in the cancel service is a false alarm
   0040  2027-01-09  Staff can edit an order until it is packed
   0012  2026-12-22  Order numbers are per shop and never reused

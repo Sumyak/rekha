@@ -13,8 +13,9 @@ import { settings } from "#config/env.ts";
 // The @ may be written as a web address carries it (%40, or %2540 when encoded twice).
 const EMAIL = /(?<![\p{L}\p{N}_.%+-])(?:(?!%(?:25)?40)[\p{L}\p{N}_.%+-])+(?:@|%(?:25)?40)(?:[\p{L}\p{N}_-]+\.)+\p{L}{2,}/giu;
 // +44 20 7946 0958, (415) 867-5309, 98765 43210, 9876543210. Dates, times and IP addresses don't match.
+// Also after a line break that JSON wrote as \n.
 const PHONE =
-  /(?<![\w.+-])(?<!\d[ .-])(?:\+\d[\d ().-]{6,20}\d|(?:\(\d{2,5}\)\s?|\d{2,5}[ .-])\d{2,5}(?:[ .-]\d{2,5})?|\d{9,12})(?!\w)(?![ .-]\d)/g;
+  /(?:(?<![\w.+-])|(?<=\\[nrt]))(?<!\d[ .-])(?:\+\d[\d ().-]{6,20}\d|(?:\(\d{2,5}\)\s?|\d{2,5}[ .-])\d{2,5}(?:[ .-]\d{2,5})?|\d{9,12})(?!\w)(?![ .-]\d)/g;
 
 /** `text` with each email address and phone number replaced by [email] or [phone]. */
 export function mask(text: string): string {

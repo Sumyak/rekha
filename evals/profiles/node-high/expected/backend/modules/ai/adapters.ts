@@ -43,6 +43,8 @@ export type Scripted = object | string | Error;
 export class FakeModelAdapter extends ModelAdapter {
   readonly script: Scripted[] = [];
   readonly asked: Question[] = [];
+  /** `scripted` was called, so a job that isn't live answers too. */
+  linedUp = false;
 
   override ask(question: Question): Promise<Reply> {
     this.asked.push({ ...question, turns: [...question.turns] });

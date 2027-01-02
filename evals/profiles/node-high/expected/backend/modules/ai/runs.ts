@@ -21,7 +21,7 @@ import { and, desc, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
 
 import { type Db, log, mask, now, scoped, today, wholeProduct } from "#modules/core/api.ts";
 
-import { ModelAdapter } from "./adapters.ts";
+import { FakeModelAdapter, ModelAdapter } from "./adapters.ts";
 import {
   Busy,
   type Finders,
@@ -231,15 +231,15 @@ export async function run<Answer = Record<string, unknown>>(
 ): Promise<Proposal<Answer> | Fallback> {
   const ours: Ours = (work, options) => scoped(organisationId, work, options);
   const none = (fallback: Reason, runId: number | null = null): Fallback => ({ fallback, runId });
+  const adapter = connect();
   let version;
   try {
-    version = await liveVersion(job);
+    version = await liveVersion(job, adapter instanceof FakeModelAdapter && adapter.linedUp);
   } catch (error) {
     if (!(error instanceof JobNotLive)) throw error;
     log.warn({ err: error, job }, "An AI job isn't live");
     return none("not_live");
   }
-  const adapter = connect();
   if (!(adapter instanceof ModelAdapter)) return none(adapter);
   const look: Look = (find) => ours(find, { readOnly: true });
   const answerer = `${adapter.constructor.name} ${adapter.host}`;

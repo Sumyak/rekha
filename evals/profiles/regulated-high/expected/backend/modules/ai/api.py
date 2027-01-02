@@ -12,6 +12,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from django.conf import settings
+
 from modules.ai.adapters import FakeModelAdapter
 from modules.ai.provider import (
     Busy,
@@ -54,10 +56,15 @@ def scripted(*replies: Any) -> Iterator[list[Question]]:
 
         with ai.scripted(ai.Unavailable(), ai.Unavailable()):
             ...                                                # the page without AI
+
+    A job that isn't live yet answers here too, at its newest version, so its callers can be tested before it goes live.
     """
+    before = FakeModelAdapter.lined_up
     FakeModelAdapter.script[:] = replies
     FakeModelAdapter.asked.clear()
+    FakeModelAdapter.lined_up = settings.ADAPTERS_FAKE  # never where the real provider would answer
     try:
         yield FakeModelAdapter.asked
     finally:
         FakeModelAdapter.script.clear()
+        FakeModelAdapter.lined_up = before

@@ -38,7 +38,7 @@
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "039decaf0866f95f1ce682e5807472003003a65ed45dfc05e92a3624aa821019"
+      "sha256": "052a66885cb7ac7b90debf318771927935e32090f474fa79044b95caa02fc615"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
@@ -622,12 +622,12 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "0dd7f4c46d19443649bf4b60d231f17e9f2c5dcffa8e1c2d3f9738e9c1b28f6f"
+      "sha256": "3b3d8e167d2a1d1ab65f7614f30d794d2fd88da4eee4705bdca4f3eec5fed8ae"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "35286077672105c6fe222ba729de35911b116e6b9de4287c2f9b350b42336008"
+      "sha256": "14f2644747189f768560e525ad279f842625ec19701a051a70c0fe36c18d7bfa"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -657,7 +657,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1cf008bd638e1857cab2bbf72696fb27533ac08941bcd5eaf94ca92d8812b6a5"
+      "sha256": "c549ad56084606eb16eefbc57f88a6f0ab3fa3fa23f3b8033bfe1b494364c4e3"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -712,7 +712,7 @@
     "backend/config/tests/test_api_auth.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "cddbb85038244e75beaeac14936f5cd6151c594686a036507da9b8b82a848a68"
+      "sha256": "958e4eddfd39291679dba0c96d9826a66aaa3a21c8e3d0e4268b99d4e8c73b6e"
     },
     "backend/config/tests/test_browser_database.py": {
       "kind": "seeded",
@@ -737,7 +737,7 @@
     "backend/config/tests/test_openapi_export.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ee28f700ed255d1da084568d09c30a1915761d3f2e6fd4b521b34f426cba23fe"
+      "sha256": "9ec7b59b7f62552395ad6437afbeafb2a9cf98ed8b2831e549be998a916d9250"
     },
     "backend/config/tests/test_settings.py": {
       "kind": "seeded",
@@ -1032,7 +1032,7 @@
     "backend/modules/core/logging.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "8c48ba63e28479335648b2207c92a4b73164feb230c1fadf9802dc9e70856343"
+      "sha256": "4ef9d2e84cafd64ec73e07930763e6e923893b859dee19c4e14fc94ec347c649"
     },
     "backend/modules/core/read_only.py": {
       "kind": "owned",
@@ -1067,7 +1067,7 @@
     "backend/modules/core/tests/test_logging.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "fedbbf3d14374c8ec01c4e03d4ca2d79c45f1fb7c0858eb26b1c8b4da3ed1c4d"
+      "sha256": "133b29028d45785d5726b4f6904db8ff1d2f3b5499eb2ab0be8491c3b91cf421"
     },
     "backend/modules/core/tests/test_read_only.py": {
       "kind": "seeded",
@@ -1252,7 +1252,7 @@
     "backend/tests/test_seed.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1281e4e51e060abdbf4ee7b29cb0f41200e8094cdd8aa8290de604769558547e"
+      "sha256": "e7d87705938bb5cec08b06e52de74302ec85df67e4662b454304796df8dd0463"
     },
     "docker-compose.yml": {
       "kind": "seeded",
@@ -1327,7 +1327,7 @@
     "docs/rules.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3ca4d2e5ae32082aaa2f63b285a6c3364eefcaedf07565fc577f847964809c5c"
+      "sha256": "a73c81ee53a32358a705b4164e0f4f38b8ddf8eeaab50374da65848bad0f85c6"
     },
     "docs/spec/bookings.md": {
       "kind": "seeded",
@@ -1537,7 +1537,7 @@
     "frontend/src/app/states.test.tsx": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d06ea91e57022dddb5b65061796551dfd7c53ac2070c5830b325648722bdd08e"
+      "sha256": "26025ed17e66562f79f94d1bc5e0f76cb3c6643da7244104ab99fb60b8683ea8"
     },
     "frontend/src/features/book_slot/View.test.tsx": {
       "kind": "seeded",
@@ -1692,7 +1692,7 @@
     "frontend/src/test/states.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "7f4351d7f0f010f6956fa7ac09091785ca53c2f07a1ef765da55938ea6e63e80"
+      "sha256": "f403cc78d7c83250c346b40a943b4508ae68cf2976d9d19d3efc2011e62a9101"
     },
     "frontend/src/vite-env.d.ts": {
       "kind": "seeded",
@@ -1866,6 +1866,6 @@
     }
   },
   "profile_sha256": "3dcad1c7a4a563c934f2ef828961c58e79eac5e54aaa259a839d6c556b89f153",
-  "rekha_version": "0.4.3",
+  "rekha_version": "0.4.4",
   "schema_version": 1
 }

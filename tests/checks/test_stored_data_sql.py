@@ -253,3 +253,61 @@ def test_a_loss_that_hides_behind_something_harmless(text, why):
 )
 def test_what_only_looks_like_one(text):
     assert sql.changes(text) == []
+
+
+def keeps(
+    body: str, name: str = "keep", head: str = "CREATE OR REPLACE FUNCTION", returns: str = "RETURNS trigger"
+) -> str:
+    return f"{head} {name}() {returns} LANGUAGE plpgsql AS $$ BEGIN {body}; END $$;"
+
+
+HOLDS, EMPTY = keeps("RAISE EXCEPTION 'no'"), keeps("RETURN OLD")
+TRIGGER = "CREATE TRIGGER t BEFORE DELETE ON orders FOR EACH ROW EXECUTE FUNCTION keep();"
+LITE = "CREATE TRIGGER t BEFORE DELETE ON orders BEGIN SELECT {}; END;"
+DJANGO = "from django.db import migrations\n{}\nclass Migration(migrations.Migration):\n    operations = [{}]\n"
+
+
+@pytest.mark.parametrize(
+    ("earlier", "new"),
+    [
+        (HOLDS, EMPTY),
+        (HOLDS, "DROP FUNCTION IF EXISTS keep();" + keeps("RETURN OLD", '"public"."keep"', "CREATE FUNCTION")),
+        (HOLDS, f"DO $x$ BEGIN {EMPTY} END $x$;"),
+        (HOLDS, EMPTY.replace("keep()", "/* why; */ keep() -- as before; but\n")),
+        (f"exports.up = (k) => k.raw(`{HOLDS}`)", f"export async function up(k) {{ await k.raw(`{EMPTY}`) }}"),
+        (HOLDS, 'const F = "keep";\nexport const up = (k) => k.raw(`' + EMPTY.replace("keep", "${F}") + "`)"),
+        (
+            HOLDS,
+            'export const up = (k) => k.raw("' + EMPTY.replace("() ", "()\\n").replace("keep", '\\"keep\\"') + '")',
+        ),
+        (f'def upgrade():\n    op.execute("""{HOLDS}""")\n', f'def upgrade():\n    op.execute("""{EMPTY}""")\n'),
+        (
+            DJANGO.format("FN = 'keep'", 'RunSQL(f"""' + HOLDS.replace("keep", "{FN}") + '""")'),
+            DJANGO.format("", repr(EMPTY)),
+        ),
+        (DJANGO.format("", '"CREATE FUNCTION "\n  "keep()' + HOLDS.split("keep()")[1] + '"'), EMPTY),
+        (TRIGGER, TRIGGER.replace("keep", "other").replace("CREATE", "CREATE OR REPLACE", 1)),
+        (TRIGGER, f"DROP TRIGGER t ON orders; {TRIGGER.replace('keep', 'other')}"),
+        (TRIGGER, TRIGGER.replace("DELETE", "INSERT")),
+        (LITE.format("RAISE(ABORT, 'no')"), "DROP TRIGGER t;" + LITE.format("1")),
+    ],
+)
+def test_a_protection_made_anew_asks(earlier: str, new: str):
+    """The name stays, and every row may be deleted from then on (a large live app's copy, 2 January 2027)."""
+    assert "may protect less than before" in (sql.made_anew(new, [earlier]) or "")
+
+
+@pytest.mark.parametrize(
+    ("earlier", "new"),
+    [
+        (HOLDS, HOLDS.replace("BEGIN", "BEGIN\n ")),
+        (TRIGGER, TRIGGER.replace("FUNCTION", "PROCEDURE")),
+        (HOLDS, "-- CREATE FUNCTION keep() RETURNS trigger AS $$ x $$ stays\nALTER TABLE a ADD b int;"),
+        (HOLDS, keeps("RETURN OLD", "crm.keep").replace("x", "y") + keeps("RETURN OLD", "other")),
+        (TRIGGER, TRIGGER.replace("orders", "refunds").replace("keep", "other")),
+        (HOLDS, f"export const up = (k) => k.raw(`SELECT 1`);\nexport const down = (k) => k.raw(`{EMPTY}`);"),
+        (HOLDS, keeps("RETURN 1", returns="RETURNS int")),
+    ],
+)
+def test_a_protection_that_stays_or_another_one_does_not_ask(earlier: str, new: str):
+    assert sql.made_anew(new, [earlier.replace(" keep", " billing.keep") if "crm." in new else earlier]) is None

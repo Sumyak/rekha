@@ -9,7 +9,7 @@
  *
  * Written by Rekha.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { parse } from "smol-toml";
 import { z } from "zod";
@@ -71,19 +71,25 @@ const Limits = z.object({ usd_per_day: z.number(), keep_answers_days: z.int() })
 type Table = Record<string, unknown>;
 const live = (): { jobs?: Table; settings?: Table; prices?: Table; limits?: Table } => parse(read("live.toml"));
 
-/** The version of `job` that is live, with its settings. A name that isn't a job is a mistake in the code. */
-export async function liveVersion(job: string): Promise<Version> {
+/** The made-up model of a job that isn't live yet, in a test: it costs nothing. */
+const REHEARSED = "rehearsed";
+
+/** The version of `job` that is live, with its settings. A name that isn't a job is a mistake in the code. `rehearsed` (a
+ * test lined up answers): a job that isn't in live.toml yet runs at its newest version. */
+export async function liveVersion(job: string, rehearsed = false): Promise<Version> {
   if (!/^[a-z][a-z0-9_]{0,63}$/.test(job) || !existsSync(new URL(`prompts/${job}/`, files.folder))) {
     throw new TypeError(
       `${JSON.stringify(job)} isn't an AI job. Fix: name a folder of backend/modules/ai/prompts/, like summarise_order.`,
     );
   }
   const { jobs, settings: all, prices } = live();
-  const number = whole.safeParse(jobs?.[job]);
+  const made = readdirSync(new URL(`prompts/${job}/`, files.folder)).flatMap((name) => /^v(\d+)\.md$/.exec(name)?.[1] ?? []);
+  const rehearsal = rehearsed && jobs?.[job] === undefined && made.length > 0;
+  const number = whole.safeParse(rehearsal ? Math.max(...made.map(Number)) : jobs?.[job]);
   if (!number.success) {
     throw new JobNotLive(`The AI job \`${job}\` has no live version. Fix: put it in live.toml, then make ai-eval.`);
   }
-  const given = all?.[job] as Table | undefined;
+  const given = rehearsal ? { model: REHEARSED, max_tokens: 2000 } : (all?.[job] as Table | undefined);
   if (given?.model === undefined || given.max_tokens === undefined) {
     throw new JobNotLive(`The AI job \`${job}\` has no model and max_tokens in live.toml. Fix: write [settings.${job}].`);
   }
@@ -94,7 +100,7 @@ export async function liveVersion(job: string): Promise<Version> {
   }
   const { backup, ...settings } = checked.data;
   for (const model of [settings.model, backup]) {
-    if (model !== undefined && !Price.safeParse(prices?.[model]).success) {
+    if (model !== undefined && model !== REHEARSED && !Price.safeParse(prices?.[model]).success) {
       throw new JobNotLive(`live.toml has no price for ${model}. Fix: write [prices."${model}"]: input and output.`);
     }
   }
@@ -120,6 +126,7 @@ export function limits(): { usdPerDay: number; keepAnswersDays: number } {
 
 /** What a call cost, at live.toml's prices (USD for a million tokens). */
 export function usd(model: string, tokensIn: number, tokensOut: number): number {
+  if (model === REHEARSED) return 0;
   const price = Price.parse(live().prices?.[model]);
   return (tokensIn * price.input + tokensOut * price.output) / 1_000_000;
 }

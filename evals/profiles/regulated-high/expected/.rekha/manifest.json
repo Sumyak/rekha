@@ -33,7 +33,7 @@
     ".claude/skills/add-ai-job/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d001005e62d315bd124eecdae4c7f1550ce52d44fabe77fed07ba4fdde4bce34"
+      "sha256": "f912c150ad8f52f00e0448a49218815c07028e3bdd93cc0e8159450a0a314ccf"
     },
     ".claude/skills/add-check/SKILL.md": {
       "kind": "seeded",
@@ -48,7 +48,7 @@
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3c8f69fce9e55267c3d00e9fcfd39bfa7b5debd6d1f3d3f38c92aa1dd8d61a29"
+      "sha256": "fcaca4b72120dda3881f265a89d99216fe78bce467bba35bbb50035d2c306a63"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
@@ -632,12 +632,12 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "67c82dcaa1c61080bc38f5550f7b0227c5134927cb08686dae2519b6d855419b"
+      "sha256": "3db0e7f65ab7a2c571476c18ebe9da8056bb79fed1ac0717057e394440f0e4c4"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "280c79e9ee880837e86275b798c365ec6aff6855b2ea810ab7cb635f3d8d9c6a"
+      "sha256": "034bf879a7b321ce5d09437a49efc1ca7bd60d63fb15a9e4b88ca89cfb13f79d"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -667,7 +667,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "42cbfe7a5fa606aef5bd08314d81280ce3b161a8f71a05666d9821294f0fcd11"
+      "sha256": "1f1f1e0e1043e5815587e8be191cc7cb4beec5eeff1c16f0a7edc52a9115313e"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -722,7 +722,7 @@
     "backend/config/tests/test_api_auth.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "8a8ce4e262adad40ef28e2067b719ea03519c7075c161de3b8e3616d3b7104a5"
+      "sha256": "48aeca1dd3fd745450a6b94bc6fc82d1437c1f7ce3341efe12530830a187cd0e"
     },
     "backend/config/tests/test_browser_database.py": {
       "kind": "seeded",
@@ -747,7 +747,7 @@
     "backend/config/tests/test_openapi_export.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ee28f700ed255d1da084568d09c30a1915761d3f2e6fd4b521b34f426cba23fe"
+      "sha256": "9ec7b59b7f62552395ad6437afbeafb2a9cf98ed8b2831e549be998a916d9250"
     },
     "backend/config/tests/test_settings.py": {
       "kind": "seeded",
@@ -897,7 +897,7 @@
     "backend/modules/ai/adapters.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "b47ecc94f82c2b23084887dbe33fa43210305ccc19fcfef10adfa5a11208f84d"
+      "sha256": "1e0aa56909b9bb69c54db1fd7015a481ff90439528fdbfcd7918116070efc301"
     },
     "backend/modules/ai/answers/__init__.py": {
       "kind": "seeded",
@@ -907,7 +907,7 @@
     "backend/modules/ai/api.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "a4895184561efe599db34beda7fe37da929d0d1699af7db3c1da405cd68830d9"
+      "sha256": "de51f2d15a891e8a469a0b8e2d6709b7212c20aa0d4e2d96470e4acd1c5a7aa9"
     },
     "backend/modules/ai/eval_cases/.gitkeep": {
       "kind": "seeded",
@@ -977,7 +977,7 @@
     "backend/modules/ai/runs.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "65fc56ec26286c491355487ea74d994091e9ede290f43027197c4c7bc805a564"
+      "sha256": "6ebb1e7ff235689c497f08ecdb91423583dcd52fe45e264283cccc114cd8e400"
     },
     "backend/modules/ai/tasks.py": {
       "kind": "owned",
@@ -1007,12 +1007,12 @@
     "backend/modules/ai/tests/test_runs.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "429b7d5c18236ec28d08b8af0e3539febe3876393f5d1156583547a7811366d2"
+      "sha256": "654a92a7919f03d29c0ee6a4b09e02bd2606e241dbfe2e68feeefc3aa37fdcbb"
     },
     "backend/modules/ai/versions.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "780348640a4530452c4efc4ef71251299a23b64d7621c7a46762ddc54b0a1bc4"
+      "sha256": "a2304cea2fc1de86faf2498360af42c7c7597f727a2f2aaca2ad9da646a2d6ca"
     },
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
@@ -1117,7 +1117,7 @@
     "backend/modules/core/logging.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "8c48ba63e28479335648b2207c92a4b73164feb230c1fadf9802dc9e70856343"
+      "sha256": "4ef9d2e84cafd64ec73e07930763e6e923893b859dee19c4e14fc94ec347c649"
     },
     "backend/modules/core/management/__init__.py": {
       "kind": "owned",
@@ -1257,7 +1257,7 @@
     "backend/modules/core/tests/test_logging.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "fedbbf3d14374c8ec01c4e03d4ca2d79c45f1fb7c0858eb26b1c8b4da3ed1c4d"
+      "sha256": "133b29028d45785d5726b4f6904db8ff1d2f3b5499eb2ab0be8491c3b91cf421"
     },
     "backend/modules/core/tests/test_read_only.py": {
       "kind": "seeded",
@@ -1662,7 +1662,7 @@
     "backend/tests/test_seed.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "efe94328b2c38cd0c5ac6a7f2bbc8b011d6b224ce44c599ba2c68228ed93eb70"
+      "sha256": "e7d87705938bb5cec08b06e52de74302ec85df67e4662b454304796df8dd0463"
     },
     "backend/tests/test_seen.py": {
       "kind": "owned",
@@ -1752,7 +1752,7 @@
     "docs/rules.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "995fc897df00eb59c1759e1eee45a383bbe20a87a14428d427e4197fa70c08e3"
+      "sha256": "21527360e8d0a3ca697ca0dcf49e830c9be924e31391c8a661f144c77a586ea1"
     },
     "docs/spec/orders.md": {
       "kind": "seeded",
@@ -1987,7 +1987,7 @@
     "frontend/src/app/states.test.tsx": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d06ea91e57022dddb5b65061796551dfd7c53ac2070c5830b325648722bdd08e"
+      "sha256": "26025ed17e66562f79f94d1bc5e0f76cb3c6643da7244104ab99fb60b8683ea8"
     },
     "frontend/src/features/place_order/View.test.tsx": {
       "kind": "seeded",
@@ -2142,7 +2142,7 @@
     "frontend/src/test/states.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "7f4351d7f0f010f6956fa7ac09091785ca53c2f07a1ef765da55938ea6e63e80"
+      "sha256": "f403cc78d7c83250c346b40a943b4508ae68cf2976d9d19d3efc2011e62a9101"
     },
     "frontend/src/vite-env.d.ts": {
       "kind": "seeded",
@@ -2346,6 +2346,6 @@
     }
   },
   "profile_sha256": "febaf3f32f07ca82134fc52a08294629cf25f4719f00d91f5a33ceb8cc1ef183",
-  "rekha_version": "0.4.3",
+  "rekha_version": "0.4.4",
   "schema_version": 1
 }

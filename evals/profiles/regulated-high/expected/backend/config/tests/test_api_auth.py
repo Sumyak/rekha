@@ -13,7 +13,7 @@ from django.contrib.auth import get_user_model
 from django.db import DataError, transaction
 from django.http import HttpRequest
 
-from config.api import api, not_to_be_kept
+from config.api import api, half_a_character, not_to_be_kept
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -100,3 +100,10 @@ def test_a_text_that_postgres_cannot_keep_is_the_callers_mistake():
     assert not_to_be_kept(HttpRequest(), raised.value).status_code == 422
     with pytest.raises(DataError, match="too long"):  # any other is still ours to look into
         not_to_be_kept(HttpRequest(), DataError("value too long"))
+    with pytest.raises(UnicodeEncodeError) as half:
+        get_user_model().objects.filter(email="gas \ud83d").exists()
+    assert half_a_character(HttpRequest(), half.value).status_code == 422
+    with pytest.raises(UnicodeEncodeError) as other:
+        "\u20ac".encode("ascii")
+    with pytest.raises(UnicodeEncodeError, match="ordinal"):
+        half_a_character(HttpRequest(), other.value)
