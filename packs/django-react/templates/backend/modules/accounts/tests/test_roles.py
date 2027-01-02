@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.http import HttpRequest
 from django.test import override_settings
 from django.urls import include, path
@@ -49,7 +50,7 @@ def test_require_role_needs_a_role():
 
 def signed_in(role: str) -> HttpRequest:
     request = HttpRequest()
-    request.user = SimpleNamespace(is_authenticated=True, role=role)  # type: ignore[assignment]
+    request.user = get_user_model()(role=role)
     return request
 
 

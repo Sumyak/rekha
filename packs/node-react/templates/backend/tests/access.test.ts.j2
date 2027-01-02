@@ -74,12 +74,13 @@ test("whoever is signed in opens their own organisation only, however the code g
       return found;
     },
   };
-  const made = await buildApp();
-  for (const [name, way] of Object.entries(ways)) {
-    made.post(`/made/${name}`, { config: requireRole(ROLES[0]) }, way);
-    made.post(`/made/across/${name}`, { config: { ...requireRole(ROLES[0]), across: true } }, way);
-    made.post(`/made/open/${name}`, { config: { open: true } }, way);
-  }
+  const made = await buildApp(async (app) => {
+    for (const [name, way] of Object.entries(ways)) {
+      app.post(`/${name}`, { config: requireRole(ROLES[0]) }, way);
+      app.post(`/across/${name}`, { config: { ...requireRole(ROLES[0]), across: true } }, way);
+      app.post(`/open/${name}`, { config: { open: true } }, way);
+    }
+  });
   const signedIn = await clientAs(ROLES[0], ours, made);
   const answers = async (where: string) => {
     const all = Object.keys(ways).map((name) => signedIn.post(`/made/${where}${name}`, { a: "body" }));

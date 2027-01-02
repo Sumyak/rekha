@@ -18,7 +18,7 @@ import { settings } from "#config/env.ts";
 import { loadModules } from "#config/modules.ts";
 import { guard } from "#modules/accounts/api.ts";
 import { routes as accounts, signInRoutes } from "#modules/accounts/signin/endpoint.ts";
-import { log } from "#modules/core/api.ts";
+import { log, type Routes } from "#modules/core/api.ts";
 import { databaseAnswers } from "#modules/core/db.ts";
 import { troubleWithJobs } from "#modules/core/jobs.ts";
 import { routes as placeOrder } from "#modules/orders/place_order/endpoint.ts";
@@ -50,7 +50,8 @@ function holdsNul(error: Error): boolean {
   return first.code === "22021" || first.code === "22P05"; // in a text, in a json
 }
 
-export async function buildApp(): Promise<FastifyInstance> {
+/** The app, with every route. A test may give it routes of its own (`more`, under /made). */
+export async function buildApp(more?: Routes): Promise<FastifyInstance> {
   await loadModules();
   const logger: FastifyBaseLogger = log;
   const app: FastifyInstance = Fastify({
@@ -127,6 +128,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   // routes:begin (`make new-feature` adds one line here)
   await app.register(placeOrder, { prefix: "/api/orders/place_order" });
   // routes:end
+  if (more) await app.register(more, { prefix: "/made" });
 
   // The live site's server also gives out the built frontend; an address it doesn't know is a screen's.
   if (settings.live) {

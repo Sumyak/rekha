@@ -857,7 +857,7 @@
     "backend/modules/accounts/tests/test_roles.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "6cb65372f243c95f10be28fda280eb6b556a2c0bcff867295b240842df28fa90"
+      "sha256": "082725a55e4ed4fd8244174d9dfcc817712e416e23bce36301b20750230995ad"
     },
     "backend/modules/accounts/tests/test_signin.py": {
       "kind": "seeded",

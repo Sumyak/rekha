@@ -672,7 +672,7 @@
     "backend/config/app.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "0e2abed71154b22e522d5651af5ac52d3bc01cdd6a66247667185d490822fba3"
+      "sha256": "0dc8e28a1c68142fab90b675363c212a1c9649e0f2c97c90209612899081c8c9"
     },
     "backend/config/browser_database.ts": {
       "kind": "seeded",
@@ -1107,7 +1107,7 @@
     "backend/tests/access.test.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "eb2c54887aa73b18bedd39cf699d06400b0891b0c1bb431870a2eb77e6222251"
+      "sha256": "d496f6ee398a85d4457d86fb984238e66122f978ef127e3b319e6aa38203db15"
     },
     "backend/tests/database.test.ts": {
       "kind": "owned",
