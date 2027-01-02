@@ -190,7 +190,7 @@ check = "a Postgres trigger, AppendOnly in the model's migration, refuses UPDATE
 [capabilities.scoped-data]
 template = "checks/scoped_data.toml.j2"
 planted = "core:planted/rule.py.j2"
-check = "ScopedModel's managers refuse queries outside scoped(organisation) and see one organisation's rows inside it (backend/tests/rules/test_tenant_leak.py checks every model and manager); tools/checks/run.py scoped-data: every model outside accounts and core is a ScopedModel, with no unscoped manager, no raw SQL, and its keys to shared tables hidden"
+check = "ScopedModel's managers refuse queries outside scoped(organisation) and see one organisation's rows inside it (backend/tests/rules/test_tenant_leak.py checks every model and manager), and while a route answers somebody, no other organisation opens unless the route says `across=True`, which needs the owner's decision (R-ROLES); tools/checks/run.py scoped-data: every model outside accounts and core is a ScopedModel, with no unscoped manager, no raw SQL, and its keys to shared tables hidden"
 
 # T7: R-SECRETS' scan half (plan 04's deny-read is the other half, so the planted test has its own name).
 [capabilities.secret-scan]

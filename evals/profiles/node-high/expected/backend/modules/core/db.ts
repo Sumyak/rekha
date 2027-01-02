@@ -10,6 +10,10 @@
  * Postgres itself keeps organisations apart: inside `scoped` the app is a role that row level security holds to the
  * rows of the organisation in scope (modules/core/organisations.ts), so a query that forgets its `where`, and raw SQL
  * too, can't show or change another organisation's.
+ *
+ * While the app answers somebody who is signed in, it opens that person's organisation and no other, whichever way the
+ * code goes there. Only a route with `across: true` in its `config` may, and the owner decides which
+ * (docs/decisions/README.md).
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 
@@ -75,9 +79,31 @@ export const enter = (db: Db, organisationId: number | null): Promise<unknown> =
       set_config('app.organisation', ${organisationId === null ? "" : String(organisationId)}, true)`,
   );
 
+/** Whom the app is answering. */
+interface Answering {
+  organisationId: number | null;
+  across: boolean;
+}
+const answering = new AsyncLocalStorage<Answering>();
+/** Until `work` and all it starts have ended, only `who`'s organisation opens. For accounts' guard (guard.ts). */
+export const answerFor = (who: Answering, work: () => void): void => answering.run(who, work);
+
+function allowed(organisationId: number | null): void {
+  const who = answering.getStore();
+  if (!who || who.across || (organisationId !== null && organisationId === who.organisationId)) return;
+  const what = organisationId === null ? "every organisation's rows were" : "another organisation than theirs was";
+  throw new Error(
+    `R-TENANT broken: ${what} opened while answering somebody who is signed in. ` +
+      "Fix: use `inMyOrganisation(request, ...)`. Is this page meant to read across organisations, like a head office's " +
+      "totals? Ask the owner; on a yes, `across: true` in the route's `config` and a decision (docs/decisions/README.md). " +
+      "Why: docs/rules.md#r-tenant",
+  );
+}
+
 /** One transaction that sees and changes the rows of one organisation only. */
 export function scoped<T>(organisationId: number, work: Work<T>, options: Options = {}): Promise<T> {
   if (!Number.isSafeInteger(organisationId)) throw new TypeError("scoped() needs an organisation's id.");
+  allowed(organisationId);
   return run(work, options, (db) => enter(db, organisationId));
 }
 
@@ -85,8 +111,13 @@ export function scoped<T>(organisationId: number, work: Work<T>, options: Option
  * adds needs its `organisationId` written out. */
 export function unscoped<T>(why: string, work: Work<T>, options: Options = {}): Promise<T> {
   if (!why.trim()) throw new TypeError("unscoped() needs a reason.");
+  allowed(null);
   return run(work, options, (db) => enter(db, null));
 }
+
+/** `unscoped` for what belongs to the whole product and is shown to nobody, whoever is being answered: what AI cost
+ * today. For Rekha's own modules. */
+export const wholeProduct = <T>(why: string, work: Work<T>): Promise<T> => answering.exit(() => unscoped(why, work));
 
 /** The organisation in scope, or null inside `unscoped`. */
 export async function organisationInScope(db: Db): Promise<number | null> {

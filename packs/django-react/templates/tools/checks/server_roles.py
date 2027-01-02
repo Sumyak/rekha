@@ -41,7 +41,8 @@ def is_code(rel: str) -> bool:
 
 
 def hits(
-    instance: dict[str, Any], rel: str, text: str, screen_ids: set[str], opened: Container[str], root: Path
+    instance: dict[str, Any], rel: str, text: str, screen_ids: set[str], opened: Container[str], across: Container[str],
+    root: Path,
 ) -> list[tuple[int, str, str]]:
     """(line, what, fix) for each way into the API in this file that the roles don't guard."""
     if rel.endswith("urls.py"):
@@ -49,7 +50,10 @@ def hits(
     if not re.search(r"\bninja\b|\badd_router\b|\badd_api_operation\b", text):
         return []
     public = set(checklib.strings(instance.get("public_api"), "public_api"))
-    return scan_api(text, rel, screen_ids, public, rel == "backend/config/api.py", opened)
+    return [
+        *scan_api(text, rel, screen_ids, public, rel == "backend/config/api.py", opened),
+        *scan_across(text, across),
+    ]
 
 
 def _name(node: ast.expr) -> str | None:
@@ -194,6 +198,34 @@ def scan_api(
     return out
 
 
+def scan_across(text: str, across: Container[str]) -> list[tuple[int, str, str]]:
+    """Each `across=` of a guard that isn't on a route of its own which the owner's decision names."""
+    tree = checklib.parse(text)
+    if tree is None:
+        return []
+    said: dict[int, str] = {}  # the guard -> the operation id of the route it stands on
+    for node in ast.walk(tree):
+        for deco in node.decorator_list if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) else ():
+            if isinstance(deco, ast.Call) and (auth := _kw(deco, "auth")) is not None:
+                said[id(auth.value)] = _operation_id(deco) or ""
+    return [
+        (
+            node.lineno,
+            f"{f'the route `{said[id(node)]}`' if said.get(id(node)) else '`across`'} reads every organisation's rows "
+            "for who is signed in",
+            "leave `across` off and work inside scoped(the signed-in user's organisation). Is it meant to, like a head "
+            "office's totals? The owner decides: write `auth=require_screen(..., across=True)` on the route itself, give "
+            "it an `operation_id`, then `make decision`, with their words and a `- What changed:` that starts with "
+            f"reads across organisations: `{said.get(id(node)) or '<operation id>'}`",
+        )
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and _name(node.func) in GUARDS
+        and _kw(node, "across") is not None
+        and said.get(id(node), "") not in across
+    ]
+
+
 def scan_urls(text: str, allowed: list[str]) -> list[tuple[int, str, str]]:
     """Django URLs outside the API. Each `path(...)` and `re_path(...)` must be one the owner listed."""
     tree = checklib.parse(text)
@@ -232,10 +264,17 @@ UNKNOWN_SCREEN = (
 )
 
 
+ACROSS = (
+    "from ninja import Router\n\nfrom modules.accounts.api import Role, require_role\n\nrouter = Router()\n\n\n"
+    '@router.get("/planted", auth=require_role(*Role, across=True))\ndef planted(request):\n    return {"planted": True}\n'
+)
+
+
 def planted(tag: str) -> dict[str, str]:
     """API routes that anyone, a foreign check, or a screen that doesn't exist lets in."""
     return {
         f"backend/modules/core/_{tag}_open.py": OPEN_ROUTE,
         f"backend/modules/core/_{tag}_other.py": OTHER_AUTH,
         f"backend/modules/core/_{tag}_screen.py": UNKNOWN_SCREEN,
+        f"backend/modules/core/_{tag}_across.py": ACROSS,
     }

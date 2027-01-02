@@ -10,6 +10,9 @@ from ninja.security import SessionAuth
 from modules.accounts.models import Organisation
 {% endif %}
 from modules.accounts.roles import ROLE_SCREENS, Role
+{% if answers.E3 %}
+from modules.core.api import answer_for
+{% endif %}
 
 if TYPE_CHECKING:
     from modules.accounts.models import User
@@ -33,11 +36,19 @@ class RoleAuth(SessionAuth):
 
     No session: 401. A session with the wrong role: 403 (not 404, so the mistake is plain). A
     state-changing request must carry the CSRF token, as with every session cookie.
+{% if answers.E3 %}
+
+    While the route answers, only the user's own organisation opens. `across=True` lifts that, for a page that is meant
+    to read across organisations: the owner decides which (docs/decisions/README.md).
+{% endif %}
     """
 
-    def __init__(self, roles: frozenset[Role]):
+    def __init__(self, roles: frozenset[Role]{% if answers.E3 %}, *, across: bool = False{% endif %}):
         super().__init__()
         self.roles = roles
+{% if answers.E3 %}
+        self.across = across
+{% endif %}
 
     def authenticate(self, request: HttpRequest, key: str | None) -> Any:
         user = super().authenticate(request, key)
@@ -45,17 +56,20 @@ class RoleAuth(SessionAuth):
             return None
         if user.role not in self.roles:
             raise HttpError(403, "This role can't do that.")
+{% if answers.E3 %}
+        answer_for(user.organisation_id, across=self.across)
+{% endif %}
         return user
 
 
-def require_role(*roles: Role) -> RoleAuth:
+def require_role(*roles: Role{% if answers.E3 %}, across: bool = False{% endif %}) -> RoleAuth:
     """Use as `auth=require_role(Role.X, Role.Y)` on a route (or a router)."""
     if not roles:
         raise ValueError("require_role needs at least one role. Fix: name the roles that may use the route.")
-    return RoleAuth(frozenset(roles))
+    return RoleAuth(frozenset(roles){% if answers.E3 %}, across=across{% endif %})
 
 
-def require_screen(screen_id: str) -> RoleAuth:
+def require_screen(screen_id: str{% if answers.E3 %}, *, across: bool = False{% endif %}) -> RoleAuth:
     """Use as `auth=require_screen("orders")` on the routes a screen calls: the roles that have the
     screen in the screen map (`ROLE_SCREENS`, written from the frontend's nav.ts) get in, every other
     role gets a 403. The server enforces the same map the menu shows."""
@@ -65,7 +79,7 @@ def require_screen(screen_id: str) -> RoleAuth:
             f"No role has the screen {screen_id!r}. Fix: use a screen id from frontend/src/app/nav.ts "
             "(`make screens NAME=...` lists them), or add the screen with `make new-screen`."
         )
-    return RoleAuth(roles)
+    return RoleAuth(roles{% if answers.E3 %}, across=across{% endif %})
 
 
 def current_user(request: HttpRequest) -> "User":

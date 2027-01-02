@@ -271,7 +271,8 @@ def _interview(args: argparse.Namespace) -> int:
     if args.answers is not None or args.out is not None:
         if args.action is not None or args.answers is None or args.out is None:
             raise UsageError("replay takes --answers FILE --out DIR and no action")
-        pack = load_pack(rekha.ROOT, _pack_name(args))
+        named = read_json_object(args.answers, what="answers file") if args.answers.is_file() else {}
+        pack = load_pack(rekha.ROOT, _pack_name(args, named))
         interview.replay(args.answers, args.out, pack, created=args.date)
         print(f"Wrote {args.out / interview.PROFILE}")
         return OK
@@ -288,9 +289,7 @@ def _interview(args: argparse.Namespace) -> int:
         stack, checked = getattr(args, "pack", None), args.qid in interview.PACK_CHECKED
         name = _pack_name(args, interview.read_draft(draft_path)) if checked else stack
         pack = load_pack(rekha.ROOT, name) if name else None  # also so that a wrong name isn't kept
-        interview.record_answer(
-            draft_path, args.qid, value, source=args.source, pack=pack if checked else None, stack=stack
-        )
+        interview.record_answer(draft_path, args.qid, value, source=args.source, pack=pack, stack=stack)
         owned.record(Path.cwd())  # the owner's own interview, begun here (rekha.owned): it refused beside a profile
         print(f"Saved {args.qid} to {draft_path}")
         if args.qid == "B3" and pack is not None:

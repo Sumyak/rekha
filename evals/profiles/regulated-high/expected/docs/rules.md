@@ -115,7 +115,7 @@ Every rule this repo keeps, one entry each: what it says, the kind of check that
 <a name="r-tenant"></a>
 ### R-TENANT: Every query is scoped to one organisation
 - Capability: scoped-data
-- Check: ScopedModel's managers refuse queries outside scoped(organisation) and see one organisation's rows inside it (backend/tests/rules/test_tenant_leak.py checks every model and manager); tools/checks/run.py scoped-data: every model outside accounts and core is a ScopedModel, with no unscoped manager, no raw SQL, and its keys to shared tables hidden
+- Check: ScopedModel's managers refuse queries outside scoped(organisation) and see one organisation's rows inside it (backend/tests/rules/test_tenant_leak.py checks every model and manager), and while a route answers somebody, no other organisation opens unless the route says `across=True`, which needs the owner's decision (R-ROLES); tools/checks/run.py scoped-data: every model outside accounts and core is a ScopedModel, with no unscoped manager, no raw SQL, and its keys to shared tables hidden
 - Planted violation: backend/tests/rules/planted/r_tenant.py
 - Why: a Rekha default; follows answer E3
 

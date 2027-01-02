@@ -3,7 +3,7 @@
 {% if flags.has_db %}{% set names = names + ["AppendOnly", "read_only", "send_file"] %}{% endif %}
 {% if flags.has_jobs %}{% set names = names + ["job", "KeyConflict", "NotSent", "Permanent", "later", "trouble_with_jobs"] %}{% endif %}
 {% if answers.E3 %}
-{% set names = names + ["ScopedManager", "ScopedModel", "ScopedQuerySet", "UnscopedQuery", "organisation_in_scope", "scoped", "unscoped"] %}
+{% set names = names + ["ScopedManager", "ScopedModel", "ScopedQuerySet", "UnscopedQuery", "answer_for", "only_theirs", "organisation_in_scope", "scoped", "unscoped", "whole_product"] %}
 {% endif %}
 {% set seen = 'health-children' in (answers.B2 | default([])) %}
 {% if seen %}{% set names = names + ["SensitiveManager", "SensitiveModel", "SensitiveQuerySet", "unnamed", "who_saw"] %}{% endif %}
@@ -31,9 +31,12 @@ from modules.core.scoping import (
     ScopedModel,
     ScopedQuerySet,
     UnscopedQuery,
+    answer_for,
+    only_theirs,
     organisation_in_scope,
     scoped,
     unscoped,
+    whole_product,
 )
 {% endif %}
 {% if seen %}

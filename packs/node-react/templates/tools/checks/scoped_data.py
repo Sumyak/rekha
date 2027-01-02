@@ -10,15 +10,13 @@ rows (modules/core/db.ts), and backend/tests/database.test.ts checks every table
   be plain);
 - only core, config and the tests reach the database themselves (`pg` and the like), or say who the app is there
   (`set role`, `set_config`, `app.organisation`);
-- nothing outside tasks.ts opens `unscoped(...)`: what answers a person sees one organisation. Work that is meant to
-  cross them is in the instance's `across` (orders/totals/service.ts:thisMonth, by decision);
+- only Rekha's own modules use `answerFor` and `wholeProduct`, which say whose data opens while a request is answered;
 - no table has a second policy (Postgres shows a row that any one of them lets through);
 - no migration takes the guard off: a policy dropped, row level security disabled, a view without `security_invoker`, or
   a `security definer` function, which both run as the tables' owner, whom no policy holds.
 An owner's rule names its `models` instead: each must be there and scoped.
 
-The [[instance]] in tools/checks/scoped_data.toml: `exempt` and `across` (R-TENANT) or `models` (an owner's rule),
-`message`, `fix`.
+The [[instance]] in tools/checks/scoped_data.toml: `exempt` (R-TENANT) or `models` (an owner's rule), `message`, `fix`.
 Written by Rekha; standard library only, plus the repo's own TypeScript."""
 
 from __future__ import annotations
@@ -38,18 +36,12 @@ import context_stack  # noqa: E402 (tools/context_stack.py)
 CAPABILITY = "scoped-data"
 BACKEND, MODULES, MIGRATIONS = tsfacts.BACKEND, tsfacts.MODULES, f"{tsfacts.BACKEND}/migrations"
 LABEL = re.compile(r"([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9]*)")
-PLACE = re.compile(r"[a-z][\w/]*\.ts:\w+")
-CROSSES = "`{name}` reads every organisation's rows (`unscoped`)"
-ASK = (
-    "use `inMyOrganisation(request, ...)`, or scoped(...) with the signed-in user's organisation. Is it meant to cross "
-    "organisations, like a head office's totals? Ask the owner; on a yes add `{}` to `across` in "
-    "tools/checks/scoped_data.toml, with a decision that quotes them, and test that only those people get it"
-)
 SHARED = ("accounts", "core")  # their tables are checked by backend/tests/database.test.ts
 ITS_OWN = (f"{MODULES}/core/", f"{BACKEND}/config/", f"{BACKEND}/tests/")
 DRIVERS = re.compile(
     r"pg|pg-.+|postgres|drizzle-orm/(?:node-postgres|postgres-js|pg-proxy|neon.*)|@neondatabase/.+|knex|@prisma/client"
 )
+REKHAS = re.compile(r"\b(answerFor|wholeProduct)\b")
 WHO = re.compile(
     r"(?i)\bset_config\s*\(|\b(?:re)?set\s+(?:local\s+|session\s+)?(?:role|session\s+authorization)\b|\bapp\.organisation\b"
 )
@@ -72,11 +64,6 @@ def validate(instance: dict[str, Any]) -> None:
                 raise checklib.DataError(
                     f"{where}: `{label}` in {key} isn't module.Model. Fix: write it like orders.Receipt."
                 )
-    for place in checklib.strings(instance.get("across"), f"{where}: across"):
-        if not PLACE.fullmatch(place):
-            raise checklib.DataError(
-                f"{where}: `{place}` in across isn't a file and its function. Fix: write it like orders/totals/service.ts:thisMonth."
-            )
 
 
 def targets(instance: dict[str, Any]) -> list[str]:
@@ -106,19 +93,6 @@ def linked(call: dict[str, Any]) -> str | None:
         return None
     there = [each.get("path", "") for each in first.get("object", {}).get("foreignColumns", {}).get("list", [])]
     return None if any(each.endswith(".organisationId") for each in there) else next(iter(there), "")
-
-
-def crossings(rel: str, facts: tsfacts.Facts) -> list[tuple[int, str]]:
-    """(line, the function or constant at the top of the file) for each use of `unscoped`, under any name."""
-    lines = {c["line"] for c in facts["calls"] if tsfacts.origin(rel, facts, c["callee"])[1] == "unscoped"}
-    lines |= {
-        b["line"] for b in facts["binds"] if tsfacts.origin(rel, facts, b["value"].get("name", ""))[1] == "unscoped"
-    }
-    found = []
-    for line in sorted(lines):
-        around = [(d["line"], name) for name, d in facts["defines"].items() if d["line"] <= line]
-        found.append((line, max(around)[1] if around else "module"))
-    return found
 
 
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
@@ -174,14 +148,6 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 what = f"`{name}` links to `{to or 'another table'}` and would accept another organisation's row"
                 how = "take it out and add `sameOrganisation(t, t.<column>, <table>)` beside `...inOrganisation(t)`"
                 broken(rel, call["line"], what, how)
-        across = set(checklib.strings(instance.get("across"), "across"))
-        for rel, facts in code.items():
-            if rel.startswith(tuple(f"{MODULES}/{each}/" for each in SHARED)) or rel.endswith("/tasks.ts"):
-                continue
-            for line, name in crossings(rel, facts):
-                place = f"{rel.removeprefix(MODULES + '/')}:{name}"
-                if rel.startswith(f"{MODULES}/") and place not in across:
-                    broken(rel, line, CROSSES.format(name=name), ASK.format(place))
         free = [
             (rel, range(line, line + code[rel]["defines"][name.partition(".")[2]]["text"].count("\n") + 1))
             for name, (rel, line, _) in tables.items() if rel in code and (rel, line) in exempt
@@ -202,6 +168,10 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                         "use the `db` that scoped(...) gives",
                     )
             text = (root / rel).read_text(encoding="utf-8", errors="replace")
+            ours = rel == f"{MODULES}/accounts/guard.ts" or rel.startswith(f"{MODULES}/ai/")
+            for m in () if ours else REKHAS.finditer(text):
+                line = text.count("\n", 0, m.start()) + 1
+                broken(rel, line, f"`{m[1]}` is for Rekha's own modules", "use `inMyOrganisation(request, ...)`")
             for m in WHO.finditer(text):
                 broken(
                     rel,
@@ -266,7 +236,6 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
             names="id, inOrganisation, organisationId, storedFiles", name="plantedLink", sql="planted_link", columns=link,  # noqa: E501
             rest=", (t) => [...inOrganisation(t)]",
         ),
-        f"{at}_across.ts": 'import { unscoped } from "#modules/core/api.ts";\n\nexport const planted = () => unscoped("a list", async () => []);\n',  # noqa: E501
         f"{at}_driver.ts": 'import pg from "pg";\n\nexport const planted = new pg.Client();\n',
         f"{MIGRATIONS}/9999{tag}.sql": "CREATE VIEW planted AS SELECT 1;\n",
     }  # fmt: skip

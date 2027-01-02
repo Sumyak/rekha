@@ -47,7 +47,7 @@ SOURCES = ("owner", "default")
 MAX_ROUND = 4  # the question tool's limit
 RECOMMENDED = " (Recommended)"
 NAMED = "*"  # an option whose answer the owner names (a list, say)
-ANSWER_FILE_KEYS = {"answers", "nevers", "modules", "sources"}
+ANSWER_FILE_KEYS = {"answers", "nevers", "modules", "sources", "pack"}
 
 
 class InterviewError(Exception):
@@ -575,10 +575,11 @@ def record_answer(
         draft["sources"][qid] = source
         no_deciding_later(draft)
     problems = validate_profile(draft, draft=True)
-    if not problems and pack is not None and qid in NAMES_CODE:
+    # With another stack named, what was saved before is checked against it too.
+    if not problems and pack is not None and (stack or qid in NAMES_CODE):
         problems = pack_name_problems(draft, pack)
-    if not problems and pack is not None and qid == "B3":
-        problems = never_problems(draft["nevers"], pack)
+    if not problems and pack is not None and (stack or qid == "B3"):
+        problems = never_problems(draft.get("nevers", []), pack)
     if problems:
         lines = "\n".join(format_problem(p) for p in problems)
         if qid == "modules" and any(
@@ -1064,8 +1065,8 @@ KEPT_BY = {
     "immutable-path": "a check that stops an edit of {glob}",
     "immutable-record": "the database refuses to change or delete {table}, so a mistake in one is put right with a "
     "new one",
-    "scoped-data": "every list and page of {models} is kept to one organisation, and code that reads "
-    "across them fails a check until you said yes to it",
+    "scoped-data": "every list and page of {models} is kept to one organisation, and the app "
+    "refuses to open another's while it answers somebody, unless you said yes to that page",
     "pii-guard": "a search for {patterns}, in {places} and nowhere else",
     "ask-gate": "an agent stops and asks you first, for these commands and files only: {commands} {paths}",
     "rule-test": "tests in the module `{module}`, and in no other",

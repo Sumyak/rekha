@@ -622,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "18ac74a0cf659d311316d331060216c6a2aed264ad4439d15b59311995da0e22"
+      "sha256": "f1196fa9ea4dcd68d58fe9d22c692846eada0a222f1d12434836a183b24b98d8"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -657,7 +657,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "036b233ce8ff77f9d8078c865aa2bdbe6ae3370bcd76032d29677903c6367fe9"
+      "sha256": "1cf008bd638e1857cab2bbf72696fb27533ac08941bcd5eaf94ca92d8812b6a5"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -942,7 +942,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1cf83209b15ca7c23234f164d595d2a182a3bdc07f1aff108909236853b9c083"
+      "sha256": "ed5fb874db373bcce909356d0cc44e66e0c9e8a6a7884e37c81b7d6690f45a43"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",
@@ -1272,7 +1272,7 @@
     "docs/decisions/README.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ab0b9da103b7ee581db202c80f3af15db523935b8cc5ffc26d6dbcf6f9aaff00"
+      "sha256": "0a72611043d47e93b7628e5873154b27b8f453d37f31eed7ace242fb0471ac71"
     },
     "docs/deploy.md": {
       "kind": "seeded",

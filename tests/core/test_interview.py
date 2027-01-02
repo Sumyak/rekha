@@ -376,7 +376,7 @@ def test_detailed_questions_are_defaulted_and_listed(tmp_path, pack):
     alerts = [line for line in shown["page"] if line.startswith("- Alerts:")]
     assert alerts == [
         "- Alerts: on GitHub, the nightly run opens an issue when something isn't right; without GitHub nothing runs "
-        "at night, so nothing alerts you"
+        "at night until you switch it on with `make nightly-on`, and nothing alerts you"
     ]
 
 
@@ -596,6 +596,29 @@ def test_the_draft_keeps_the_stack_from_the_first_answer_to_the_profile(in_tmp, 
     code, _, err = run(capsys, "interview", "confirm", "--date", DAY)
     assert code == 0, err
     assert json.loads((in_tmp / ".rekha/profile.json").read_text())["pack"] == "node-react"
+
+
+def test_another_stack_half_way_is_checked_against_what_is_saved(in_tmp, capsys, monkeypatch):
+    monkeypatch.setattr(rekha, "ROOT", Path(__file__).parents[2])
+    data = json.loads((rekha.ROOT / "evals/profiles/node-high/profile.json").read_text())
+    for qid in ("A0", "A2"):
+        value = json.dumps(data["answers"][qid])
+        assert run(capsys, "interview", "answer", qid, value, "--pack", "node-react")[0] == 0
+    taken = {"layers": [["ninja"]], "first": "ninja", "first_feature": "list_things"}
+    code, _, err = run(capsys, "interview", "answer", "modules", json.dumps(taken))
+    assert code == 0, err
+    code, _, err = run(capsys, "interview", "answer", "A1", "A tool", "--pack", "django-react")
+    assert code == 1 and "ninja" in err, err
+    assert read_draft(in_tmp / ".rekha/profile.draft.json")["pack"] == "node-react"
+
+
+def test_an_answers_file_names_its_stack(in_tmp, capsys, monkeypatch):
+    monkeypatch.setattr(rekha, "ROOT", Path(__file__).parents[2])
+    data = json.loads((rekha.ROOT / "evals/profiles/node-high/profile.json").read_text())
+    Path("a.json").write_text(json.dumps({key: data[key] for key in ("answers", "nevers", "modules", "pack")}))
+    code, _, err = run(capsys, "interview", "--answers", "a.json", "--out", "repo")
+    assert code == 0, err
+    assert json.loads(Path("repo/.rekha/profile.json").read_text())["pack"] == "node-react"
 
 
 def test_cli_playback_and_confirm(in_tmp, capsys):

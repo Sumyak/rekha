@@ -67,12 +67,12 @@ type Send = (
 export type Client = Record<Method, Send>;
 
 /** Calls the API as a browser with these cookies does: `(await client().get("/api/health")).status`. */
-export function client(cookies: Record<string, string> = {}): Client {
+export function client(cookies: Record<string, string> = {}, of?: FastifyInstance): Client {
   const all = { csrftoken: "a-token", ...cookies };
   const send =
     (method: Method): Send =>
     async (url, body, options = {}) => {
-      const built = await (app ??= buildApp());
+      const built = of ?? (await (app ??= buildApp()));
       const headers = { "x-csrftoken": all.csrftoken, ...options.headers };
       const answer = await built.inject({ ...options, method, url, cookies: all, headers, ...(body ? { payload: body } : {}) });
       for (const { name, value } of answer.cookies) (all as Record<string, string>)[name] = value;
@@ -84,10 +84,10 @@ export function client(cookies: Record<string, string> = {}): Client {
 
 let made = 0;
 /** The same, signed in as a new user with that role, of that organisation, or (null) of none. */
-export async function clientAs(role: Role, organisationId: number | null): Promise<Client> {
+export async function clientAs(role: Role, organisationId: number | null, of?: FastifyInstance): Promise<Client> {
   const email = `${role}-${++made}@example.test`;
   await unscoped("a test", (db) => createUser(db, { email, role, password: PASSWORD, organisationId }));
-  const signedIn = client();
+  const signedIn = client({}, of);
   const { status } = await signedIn.post("/_auth/auth/login", { email, password: PASSWORD });
   if (status !== 200) throw new Error(`The test's user can't sign in (${status}).`);
   return signedIn;

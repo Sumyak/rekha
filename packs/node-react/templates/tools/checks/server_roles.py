@@ -25,6 +25,9 @@ ITS_OWN = (
 )
 # A route's own `config: { open: true }`; `open` elsewhere is only a word.
 OPEN = re.compile(r"\bconfig\b[^={}]{0,40}[:=]\s*\{[^{}]*?\b(open\s*:\s*true)\b")
+# The word as a key of an object, whatever it is given: `across: true` in a route's `config` (guard.ts).
+ACROSS = re.compile(r"[{,]\s*(across)\s*[:}]")
+TEXT = re.compile(r'"(?:[^"\\\n]|\\.)*"|' + r"'(?:[^'\\\n]|\\.)*'")
 METHODS = ("get", "post", "put", "patch", "delete", "head", "options", "all", "route")
 FIX = 'leave `config` off (every route needs a signed-in role) or narrow it with `config: requireScreen("<screen id>")`'
 
@@ -39,10 +42,11 @@ def is_code(rel: str) -> bool:
 
 
 def hits(
-    instance: dict[str, Any], rel: str, text: str, screen_ids: set[str], opened: Container[str], root: Path
+    instance: dict[str, Any], rel: str, text: str, screen_ids: set[str], opened: Container[str], across: Container[str],
+    root: Path,
 ) -> list[tuple[int, str, str]]:
     """(line, what, fix) for each way into the API in this file that the roles don't guard."""
-    if rel in ITS_OWN or not re.search(r"\bopen\b|requireScreen|requireRole|\bfastify\b", text):
+    if rel in ITS_OWN or not re.search(r"\bopen\b|\bacross\b|requireScreen|requireRole|\bfastify\b", text):
         return []
     facts = tsfacts.read(root, tsfacts.code(root)).get(rel, tsfacts.NOTHING)
     public = set(checklib.strings(instance.get("public_api"), "public_api")) if rel == APP else set()
@@ -75,6 +79,20 @@ def hits(
             "`operationId` in its schema, then `make decision`, with their words and a `- What changed:` that starts with "  # noqa: E501
             f"open to anyone: `{operation or '<operation id>'}`, and add it to OPEN in backend/tests/access.test.ts",
         ))  # fmt: skip
+    code = TEXT.sub(lambda m: " " * len(m[0]), bare)
+    for n in sorted({text.count("\n", 0, each.start(1)) + 1 for each in ACROSS.finditer(code)}):
+        route = next((c for c in facts["calls"] if c["method"] in METHODS and c["line"] <= n <= c["end"]), None)
+        named, operation = _route(route, facts) if route else (None, None)
+        if operation and operation in across:
+            continue
+        out.append((
+            n,
+            f"{f'the route `{named}`' if named else '`across`'} reads every organisation's rows for who is signed in",
+            "leave `across` off and use `inMyOrganisation(request, ...)`. Is it meant to, like a head office's totals? The "
+            "owner decides: write `across: true` in the route's own `config`, give it an `operationId` in its schema, then "
+            "`make decision`, with their words and a `- What changed:` that starts with "
+            f"reads across organisations: `{operation or '<operation id>'}`",
+        ))  # fmt: skip
     return out
 
 
@@ -98,5 +116,6 @@ def planted(tag: str) -> dict[str, str]:
         f"{at}_open.ts": HEAD + ROUTE.format("{ open: true }"),
         f"{at}_screen.ts": 'import { requireScreen } from "#modules/accounts/api.ts";\n'
         + HEAD + ROUTE.format('requireScreen("no-such-screen")'),
+        f"{at}_across.ts": HEAD + ROUTE.format("{ across: true }"),
         f"{at}_other.ts": 'import Fastify from "fastify";\n\nexport const planted = Fastify();\n',
     }  # fmt: skip

@@ -2,13 +2,17 @@
  * product's roles (401 without a session, 403 for anyone else). `config: requireScreen(...)` or `requireRole(...)`
  * narrows it. Only `config: { open: true }` opens a route to everyone, and the owner decides which may
  * (docs/decisions/README.md).
+ *
+ * While a route answers, only the signed-in user's organisation opens. `across: true` in its `config` lifts that, for a
+ * page that is meant to read across organisations: `config: { ...requireScreen("earnings"), across: true }`. That is the
+ * owner's to decide too.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import { settings } from "#config/env.ts";
-import { Refused } from "#modules/core/api.ts";
+import { answerFor, Refused } from "#modules/core/api.ts";
 
 import { type Role, ROLES } from "./roles.ts";
 import { userOf } from "./sessions.ts";
@@ -18,6 +22,7 @@ declare module "fastify" {
   interface FastifyContextConfig {
     roles?: readonly Role[];
     open?: boolean;
+    across?: boolean;
   }
   interface FastifyInstance {
     /** Every route, and who may call it. */
@@ -62,5 +67,11 @@ export function guard(app: FastifyInstance): void {
     if (!request.user) throw new Refused(401, "Sign in first.");
     if (!(config.roles ?? ROLES).some((role) => role === request.user?.role)) throw new Refused(403, "This role can't do that.");
     checkCsrf(request);
+  });
+  // Once the body is in: what reads it would lose whom the app is answering.
+  app.addHook("preValidation", (request, _, done) => {
+    if (!request.user) return done();
+    const { organisationId } = request.user;
+    answerFor({ organisationId, across: request.routeOptions.config.across ?? false }, done);
   });
 }

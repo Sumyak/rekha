@@ -47,7 +47,7 @@ function onlyUsed(given: Described): Described {
 /** Whether Postgres refused a text with a NUL character in it, which only a broken or hostile caller sends. */
 function holdsNul(error: Error): boolean {
   const first = (error.cause ?? error) as { code?: unknown };
-  return first.code === "22021";
+  return first.code === "22021" || first.code === "22P05"; // in a text, in a json
 }
 
 export async function buildApp(): Promise<FastifyInstance> {

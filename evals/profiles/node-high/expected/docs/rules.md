@@ -115,7 +115,7 @@ Every rule this repo keeps, one entry each: what it says, the kind of check that
 <a name="r-tenant"></a>
 ### R-TENANT: Every query is scoped to one organisation
 - Capability: scoped-data
-- Check: Postgres row level security holds every query inside scoped(organisation) to that organisation's rows (backend/tests/database.test.ts checks every table); tools/checks/run.py scoped-data: every table outside accounts and core has its organisationId and inOrganisation, a link between two of them holds the organisation too, and only core reaches the database itself
+- Check: Postgres row level security holds every query inside scoped(organisation) to that organisation's rows (backend/tests/database.test.ts checks every table), and while a route answers somebody, no other organisation opens unless the route says `across: true`, which needs the owner's decision (R-ROLES); tools/checks/run.py scoped-data: every table outside accounts and core has its organisationId and inOrganisation, a link between two of them holds the organisation too, and only core reaches the database itself
 - Planted violation: tests/rules/planted/r_tenant.py
 - Why: a Rekha default; follows answer E3
 

@@ -54,8 +54,10 @@ NEAR_SUPERSEDES = re.compile(
     r"^[ \t]*(?:[-*+][ \t]*)?[*_`]*super[sc]e+d[a-z]*(?:[ \t]+by)?[*_`]*[ \t]*(?:[:\uff1a]|[0-9]{4})", re.IGNORECASE
 )
 LISTS = ("Modules", "Features", "Rules", "Supersedes")
-# On "What changed": the decision that opens an address of the API to people who aren't signed in.
+# On "What changed": the decision that lets an address of the API read across organisations, and the one that opens an
+# address to people who aren't signed in.
 # At the start of a line or after a semicolon, so "no longer open to anyone: `x`" opens nothing.
+ACROSS = re.compile(r"(?:^|;)[ \t]*reads across organisations: `([A-Za-z_][A-Za-z0-9_]*)`", re.MULTILINE)
 OPEN = re.compile(r"(?:^|;)[ \t]*open to anyone: `([A-Za-z_][A-Za-z0-9_]*)`", re.MULTILINE)
 REQUIRED = ("Date", "Modules", "The owner's words", "What changed")
 WHAT = {
@@ -457,9 +459,19 @@ def open_to_anyone(root: Path) -> dict[str, str]:
     """{operation id: decision id}: the API's addresses a current decision, with the owner's words, opens to people who
     aren't signed in: `- What changed: open to anyone: `take_payment_event`; ...`, one `open to anyone:` for each. The
     screen map's check (R-ROLES) and the back end's own test of its addresses let these through and no others."""
+    return _said_yes_to(OPEN, root)
+
+
+def across_organisations(root: Path) -> dict[str, str]:
+    """The same for the addresses that may read every organisation's rows for somebody who is signed in, such as a head
+    office's totals: `- What changed: reads across organisations: `get_earnings`; ...` (R-TENANT)."""
+    return _said_yes_to(ACROSS, root)
+
+
+def _said_yes_to(said: re.Pattern[str], root: Path) -> dict[str, str]:
     decisions = load_all(root)
     replaced = replaced_by(decisions)
-    return {name: d.id for d in decisions if d.words and d.id not in replaced for name in OPEN.findall(d.changed)}
+    return {name: d.id for d in decisions if d.words and d.id not in replaced for name in said.findall(d.changed)}
 
 
 # --- the checks -----------------------------------------------------------------------------------------------

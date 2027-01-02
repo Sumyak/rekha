@@ -632,7 +632,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "c043dffaba1e7ea65e845053ce1db672d887eff0a1b0dd8b4ae4eebb15d68ffd"
+      "sha256": "aa4533d6be2b9face3b6069a1905961c74a162c7654f14e58bbb730f8face57b"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -667,7 +667,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "2c2155d378db34cdbe3a4bfe03e4c965aeeda204dc83fbdd6dbee32a236027e9"
+      "sha256": "42cbfe7a5fa606aef5bd08314d81280ce3b161a8f71a05666d9821294f0fcd11"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -807,7 +807,7 @@
     "backend/modules/accounts/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1fe8ecca466f53b0e08351da878448c3f784a70224fad5615fde89386eb620ba"
+      "sha256": "1971805d8999c8069eebe8fa187791bac74754cd42c502d3292833133fc7c5cc"
     },
     "backend/modules/accounts/migrations/0001_initial.py": {
       "kind": "seeded",
@@ -822,7 +822,7 @@
     "backend/modules/accounts/models.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "adac21bb9b5a6437dedf436d6125b9437f697f972ff9dc9006aa95062e881230"
+      "sha256": "98c9ee79bfe01c7915a33e6b7660e6fb814eb3c48985a232e471454d522c6211"
     },
     "backend/modules/accounts/role_screens.json": {
       "kind": "seeded",
@@ -977,7 +977,7 @@
     "backend/modules/ai/runs.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "340222f984f7982244c7e6150f9a626fb6b8d463bc08fca43d061c46f64035c3"
+      "sha256": "65fc56ec26286c491355487ea74d994091e9ede290f43027197c4c7bc805a564"
     },
     "backend/modules/ai/tasks.py": {
       "kind": "owned",
@@ -1017,7 +1017,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "0eae99c36571bbf31a928fd7701b256023e4212b22a08f9ad2cc1aad82b590c7"
+      "sha256": "d67c964959aa389d8c32501ca24ccf896018d8fbaba3b920f5345ed15ff2895e"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",
@@ -1037,7 +1037,7 @@
     "backend/modules/core/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "c08a1b5c12821830ae688cb90e14f049c11c9b4c85d6facbc19179563366e5c4"
+      "sha256": "e04541c486ed6c09769a3254c6fe7a0bbd2c4034dc83c4b03e15fc76a0423408"
     },
     "backend/modules/core/append_only.py": {
       "kind": "owned",
@@ -1157,7 +1157,7 @@
     "backend/modules/core/scoping.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f930bbff173b5511c85b712a2213227e25f7bb050f874b224aa4bc58eb696f11"
+      "sha256": "3ffaadf7497e4ad4931bb5179449ac05f09ccbe8cbe281f0eb57a959fcab2e91"
     },
     "backend/modules/core/seen/__init__.py": {
       "kind": "owned",
@@ -1657,7 +1657,7 @@
     "backend/tests/test_scoping.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "36062ffe266d2f4f4259814667a932994e9194bba6187fbc6656b0802bac2551"
+      "sha256": "50a199aa6a6aa9645f9295384d16c8e06a856990eaf8b48a8037e37af2b67e9a"
     },
     "backend/tests/test_seed.py": {
       "kind": "seeded",
@@ -1692,7 +1692,7 @@
     "docs/decisions/README.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ab0b9da103b7ee581db202c80f3af15db523935b8cc5ffc26d6dbcf6f9aaff00"
+      "sha256": "0a72611043d47e93b7628e5873154b27b8f453d37f31eed7ace242fb0471ac71"
     },
     "docs/deploy.md": {
       "kind": "seeded",
@@ -1752,7 +1752,7 @@
     "docs/rules.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d7e921e02f6a77bd76e4e0c1349f298a134efdd6b081c5dac7458b6c601ff7d9"
+      "sha256": "995fc897df00eb59c1759e1eee45a383bbe20a87a14428d427e4197fa70c08e3"
     },
     "docs/spec/orders.md": {
       "kind": "seeded",
@@ -2312,7 +2312,7 @@
     "tools/checks/scoped_data.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "a3eb4cd4ca37549b66f480b4782b4a9824da1838dd15a718a7bac18328d2e5c1"
+      "sha256": "8bab56191229918d72b88b496bfbb23370dcf8488968667ff91858425f36d121"
     },
     "tools/checks/secret_scan.toml": {
       "kind": "owned",

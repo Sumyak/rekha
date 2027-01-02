@@ -434,18 +434,8 @@ ABSTRACT = "from django.db import models\n\n\nclass Base(models.Model):\n    cla
             "    supplier = models.OneToOneField(to='accounts.Organisation', on_delete=models.PROTECT)\n",
             "`supplier` links to a table every organisation shares",
         ),
-        # Every organisation's rows, where somebody is shown the answer (R137).
-        (
-            "from modules.core.api import unscoped\n\n\ndef listed(Shelf):\n    with unscoped('a list'):\n"
-            "        return list(Shelf.objects.all())\n",
-            "`listed` reads every organisation's rows",
-        ),
-        (
-            "from modules.core import api\nfrom modules.core.api import unscoped as everyone\n\n\nclass Page:\n"
-            "    def rows(self, Shelf):\n        with everyone('a list'), api.unscoped('a list'):\n"
-            "            return list(Shelf.objects.all())\n",
-            "add `orders/zz_scope.py:Page` to `across`",
-        ),
+        # Rekha's own way out of what a request may open (R137).
+        ("from modules.core.api import whole_product as everyone\n", "`whole_product` is for Rekha's own modules"),
         # The hidden key's own name, used as a lookup.
         ("def run(User):\n    return User.objects.values_list('+__cents')\n", "a lookup through a hidden key"),
         ("def run(User):\n    return User.objects.filter(**{'x__+__cents__gt': 1})\n", "a lookup through a hidden key"),
@@ -529,11 +519,6 @@ def test_r_tenant_catches_each_way_round_the_scope(tmp_path, rendered, text, wor
             "    with scoped(shop):\n        yield shop\n",
         ),
         ("backend/modules/orders/zz_scope.py", "def run(a, b):\n    return a.through_road + b + '+'\n"),
-        (  # a job shows nobody what it reads
-            "backend/modules/orders/zz/tasks.py",
-            "from modules.core.api import unscoped\n\n\ndef nightly(Shelf):\n    with unscoped('totals'):\n"
-            "        return Shelf.objects.count()\n",
-        ),
     ],
 )
 def test_r_tenant_allows_scoped_models_and_the_places_left_out(tmp_path, rendered, path, text):
@@ -553,20 +538,6 @@ def test_an_exempt_model_passes(tmp_path, rendered):
     ):
         done = run_checks(repo, "scoped-data")
     assert done.returncode == 0, done.stdout
-
-
-def test_work_across_organisations_passes_once_it_is_named(tmp_path, rendered):
-    """One wrong line in an endpoint showed a branch another branch's customers, and every check stayed green (R137)."""
-    repo = copy_of(rendered("full-high"), tmp_path)
-    data = repo / "tools/checks/scoped_data.toml"
-    text = "from modules.core.api import unscoped\n\n\ndef {0}():\n    with unscoped('totals'):\n        pass\n"
-    with planting(repo, {"backend/modules/orders/zz.py": text.format("totals") + "\n\n" + text.format("rows")[39:]}):
-        data.write_text(data.read_text().replace("across = []", 'across = ["orders/zz.py:totals"]'))
-        done = run_checks(repo, "scoped-data")
-        assert done.returncode == 1 and "`rows` reads" in done.stdout and "`totals`" not in done.stdout, done.stdout
-        data.write_text(data.read_text().replace("zz.py:totals", "zz.py"))
-        assert "isn't a file and its function" in run_checks(repo, "scoped-data").stderr
-    assert done.returncode == 1
 
 
 def test_a_scoped_data_never_names_its_models(tmp_path):
