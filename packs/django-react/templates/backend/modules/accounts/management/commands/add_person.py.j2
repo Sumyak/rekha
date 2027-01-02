@@ -1,10 +1,9 @@
 """`manage.py add_person`: make a login on the live site, where there is no demo data and no public sign-up, or give
 somebody who forgot theirs a new password.
 
-{% if answers.E3 %}
-    add_person --email a@example.com --role {{ roles[0] }} --organisation "Name"    and --new-organisation to make it
-{% else %}
     add_person --email a@example.com --role {{ roles[0] }}
+{% if answers.E3 %}
+        --organisation "Name"    and --new-organisation to make it
 {% endif %}
     add_person --email a@example.com --new-password
 
