@@ -61,7 +61,7 @@ def health(request) -> tuple[int, dict[str, str]]:
             cursor.execute("SELECT 1")
     except DatabaseError:
         return 503, {"status": "no database"}
-    if not released():
+    if not settings.DEBUG and not released():  # on your computer the browser tests start the app first
         return 503, {"status": "the release step has not run"}
     return 200, {"status": "ok"}
 

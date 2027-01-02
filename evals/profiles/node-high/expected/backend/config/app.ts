@@ -120,6 +120,7 @@ export async function buildApp(more?: Routes): Promise<FastifyInstance> {
     { config: { open: true }, schema: { operationId: "getHealth", tags: ["health"], response: up } },
     async (_, reply) => {
       if (!(await databaseAnswers())) return reply.code(503).send({ status: "no database" });
+      if (settings.environment === "local") return { status: "ok" }; // where the browser tests start the app first
       return (await isReleased()) ? { status: "ok" } : reply.code(503).send({ status: "the release step has not run" });
     },
   );

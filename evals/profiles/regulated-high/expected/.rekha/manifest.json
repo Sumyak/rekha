@@ -677,7 +677,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "84ba6c210eff0cca3972af6b0d12fb1a78a4e87f380accaf996433732367bcc6"
+      "sha256": "401a9d4491273ebbdd46ab392b09a48ee923d0a02fb52bde5caa4c80b4667a36"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",

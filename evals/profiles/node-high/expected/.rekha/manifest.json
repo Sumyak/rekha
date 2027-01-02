@@ -687,7 +687,7 @@
     "backend/config/app.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "33988c44e7f5c66e70bbeec681ec6c57485cb30dd9c2416ae01e3623d9a9a1e4"
+      "sha256": "ac9909ef972cf1e56f220d218c5a61f265019213dee5be049eedce4cacb30489"
     },
     "backend/config/browser_database.ts": {
       "kind": "seeded",
