@@ -1,11 +1,16 @@
 import ast
-from collections.abc import Iterator
+import asyncio
+import os
+import signal
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from django.core.management import CommandError, call_command
 from django.db import connection, transaction
 
 from modules.core import jobs, tasks
@@ -134,6 +139,39 @@ def imports_procrastinate(path: Path) -> bool:
         if any(name == "procrastinate" or name.startswith("procrastinate.") for name in names):
             return True
     return False
+
+
+class AWorker:
+    """Procrastinate's app, with a worker that ends when `ends` does."""
+
+    def __init__(self, ends: Any):
+        self.run_worker_async = lambda **_options: ends()
+
+    @asynccontextmanager
+    async def open_async(self) -> AsyncIterator[None]:
+        yield
+
+
+def test_the_worker_knows_whether_it_was_told_to_stop(monkeypatch: pytest.MonkeyPatch):
+    async def told() -> None:
+        os.kill(os.getpid(), signal.SIGTERM)
+        await asyncio.sleep(30)
+
+    async def by_itself() -> None: ...
+
+    monkeypatch.setattr(jobs, "app", AWorker(told))
+    assert asyncio.run(jobs.work()) is True
+    monkeypatch.setattr(jobs, "app", AWorker(by_itself))
+    assert asyncio.run(jobs.work()) is False
+
+
+def test_a_worker_that_ends_by_itself_ends_with_an_error(monkeypatch: pytest.MonkeyPatch):
+    """Or a host that only starts again what failed leaves the jobs undone."""
+    monkeypatch.setattr(jobs, "run_worker", lambda: True)
+    call_command("run_worker")
+    monkeypatch.setattr(jobs, "run_worker", lambda: False)
+    with pytest.raises(CommandError, match="ended by itself"):
+        call_command("run_worker")
 
 
 def test_only_core_jobs_imports_procrastinate():

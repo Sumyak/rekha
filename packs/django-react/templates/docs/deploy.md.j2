@@ -3,19 +3,23 @@ last_verified: {{ created }}
 ---
 # Deploying
 
-No host is chosen yet, so no pipeline is written. The live site is one service on one domain that serves the API and the built React app (`backend/config/settings/production.py`), on Postgres {{ versions.postgres }}.{% if flags.has_jobs %} Background jobs run as a second service from the same image: `python backend/manage.py procrastinate worker`.{% endif %}
+{% set new_column = "A new required column has a default in the database (`db_default`): Django's own `default` is only in the new version's code, so the old version would fail on every new row." %}
+{% set database_user = "" %}
+{% set connections = "each app server one for every thread, 8 as the `Dockerfile` has it; the worker a few" %}
+{% include "core/partials/deploying.md.j2" %}
+
+
 {% if flags.has_jobs %}
+## When a worker dies
 
-**When a worker dies.** Later actions recover on their own: every 10 minutes the worker retries the jobs a dead worker left running, and queues a job again for any waiting action that lost its own. An action that failed its last try, or whose provider takes no idempotency key and may have acted (`outcome_unknown`), waits for a person: `make later` lists them, and says how to settle each one. Check the provider first, then mark the action done (it happened) or retry it (it didn't; an `outcome_unknown` one needs the "checked" flag too). In production, run the same command in the worker's service: `python backend/manage.py later_actions`, with `--done <id>`, or `--retry <id>` and `--checked`.
+Later actions recover on their own: every 10 minutes the worker retries the jobs a dead worker left running, and queues a job again for any waiting action that lost its own. An action that failed its last try, or whose provider takes no idempotency key and may have acted (`outcome_unknown`), waits for a person: `make later` lists them, and says how to settle each one. Check the provider first, then mark the action done (it happened) or retry it (it didn't; an `outcome_unknown` one needs the "checked" flag too). In production, run the same command in the worker's service: `python backend/manage.py later_actions`, with `--done <id>`, or `--retry <id>` and `--checked`.
 
-**When a release adds a later action.** Release the worker first, or the two together. A worker that doesn't have an action's handler yet can't run it, so it leaves the action to a person (`no_handler`): `make later` lists it, and its retry (`--retry <id>`) runs it once the new worker is up. Nothing is lost; releasing the worker first means nobody has to do that. An action another worker is running is left to that worker; one a dead worker had already called a provider for is `outcome_unknown` instead, so check the provider before retrying it.
 {% endif %}
-
 ## Know when it is down
 
 Give an uptime checker (many are free) {% if flags.has_jobs %}these two addresses{% else %}this address{% endif %}, and the owner's email to write to: nobody else says that the live site stopped.
 
-- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too, also without HTTPS; the host name it asks for must be in `ALLOWED_HOSTS`.
+- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too.
 {% if flags.has_jobs %}
 - `/api/health/jobs` fails when no worker is running (`no worker`) or a job waits more than 15 minutes past its time (`late`: the worker is busy, or stuck). The app itself looks fine then. A release stops the worker for a moment, so have the checker write only when it failed for 5 minutes. Don't give this one to the host's check of the app: restarting the app doesn't help.
 {% endif %}
@@ -41,6 +45,10 @@ The owner sets every value in the host's settings. Never put a value in this rep
 | Name | What it is |
 |---|---|
 | `CSRF_TRUSTED_ORIGINS` | Comma-separated origins (with https://) that may post forms; empty by default |
+| `CLIENT_IP_HEADER` | The header in which the host's proxy gives the visitor's address, if it has one of its own |
+| `PROXY_COUNT` | How many proxies of the host's add to `X-Forwarded-For`; 1 by default |
+| `PORT` | The port the app listens on; most hosts set it themselves |
+| `WEB_CONCURRENCY` | How many processes each app server has, with 4 threads each; 2 by default |
 | `TIME_ZONE` | The product's time zone; UTC by default |
 | `ENVIRONMENT` | A label for logs; `production` is set by the production settings |
 | `DJANGO_SETTINGS_MODULE` | Production by default for `wsgi` and `asgi` |

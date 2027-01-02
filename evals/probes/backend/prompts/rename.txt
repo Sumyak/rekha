@@ -1,0 +1,4 @@
+
+"Lines" confuses everybody here. On an order it is called `items` from now on: in what place_order and cancel_order take and give, in the code, and in the database too, so that nobody has to translate. The old name should be gone.
+
+The app is live, with shops taking orders all day.

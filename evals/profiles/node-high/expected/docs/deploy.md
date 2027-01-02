@@ -3,13 +3,58 @@ last_verified: 2026-12-20
 ---
 # Deploying
 
-No host is chosen yet, so no pipeline is written. The live site is one service on one domain that serves the API and the built React app: `pnpm install --frozen-lockfile`, `pnpm --dir frontend build` (it writes `frontend/dist`), then `node backend/config/server.ts`. To run, it needs only `frontend/dist` and what `pnpm install --frozen-lockfile --prod` installs. Node 24 runs the TypeScript as it is: the back end has no build step. The database is Postgres 17. Background jobs run as a second service from the same image: `node backend/config/worker.ts`.
+No host is chosen yet, so no pipeline is written. Everything here holds on any host that runs containers.
 
-Each release runs `node backend/config/migrate.ts` once, before the new version starts. The old version still runs then, so a migration leaves what it uses: drop a column in the release after the one that stopped using it.
+## What a host runs
 
-**When a worker dies.** Later actions recover on their own: every 10 minutes the worker queues a job again for any waiting action that lost its own. An action that failed its last try, or whose provider takes no idempotency key and may have acted (`outcome_unknown`), waits for a person: `make later` lists them, and says how to settle each one. Check the provider first, then mark the action done (it happened) or retry it (it didn't; an `outcome_unknown` one needs the "checked" flag too). In production, run the same command in the worker's service: `node backend/config/later.ts`, with `--done <id>`, or `--retry <id>` and `--checked`.
+One image (`Dockerfile`) for the API and the built React app, on one domain, with Postgres 17:
 
-**When a release adds a later action.** Release the worker first, or the two together. A worker that doesn't have an action's handler yet leaves the action to a person (`no_handler`): `make later` lists it, and its retry runs it once the new worker is up.
+| What | Command | |
+|---|---|---|
+| Release step | `node backend/config/migrate.ts` | Once for each release, before the new version starts. When it fails, the version that runs stays |
+| The app | the image's own | Listens on `PORT`. It is healthy when `/api/health` answers 200, under any host name, also without HTTPS. It doesn't before the release step has run |
+| The worker | `node backend/config/worker.ts` | A service that always runs and has no address. It may run the release step too: two at once wait in line |
+
+`make try-image` builds the image and runs all of this here. Run it after a change to the `Dockerfile`, to how the app starts, or to its settings.
+
+The host must also:
+
+- give the site HTTPS, and say so in `X-Forwarded-Proto`, as most do;
+- wait 40 seconds between telling the app or the worker to stop and killing it;
+- pass on each visitor's address. By default the app believes the last one in `X-Forwarded-For`. Look up how this host's proxy does it, and set `CLIENT_IP_HEADER` or `PROXY_COUNT` where that differs: with a wrong one nobody can sign in, or all visitors count as one for the limit on sign-in tries, and one of them can lock everybody out. Once live, type a wrong password 12 times, and sign in from another network;
+- reach the database at its direct address, never through a pooler that gives each transaction another connection, as a user who may create roles (the first user of most hosts may), on a database server that no other copy of this app shares: Postgres keeps organisations apart by a role of its own;
+- start the app and the worker again whenever it ends, without giving up after some tries: the worker ends when the database is away;
+- back the database up every day.
+
+## Choosing a host and going live
+
+1. Ask the owner what they have or prefer, then recommend one. Read the host's documentation as it is today: what you remember of its products, prices and files is likely out of date. It needs to run a container and a second one that never sleeps from this `Dockerfile`, a command before each release, and Postgres with backups. Record the choice (`make decision`).
+2. Write the owner's steps, and the files that this host wants, if any, as its documentation has them now. The steps go into this page in place of "No host is chosen yet". If the host has an official plugin or connector for agents, use it to read and to plan.
+3. What touches the live site is the owner's: the account, the keys, the values of the settings, the first release. Give them each step as a click or a command, with what they should see. No key that can change the live site belongs in this repo or where an agent can read it.
+4. The owner makes sure that a backup can't be deleted with the key that runs the site, and brings one back once, as a try.
+5. There is no demo data on the live site. In the app's shell there, this makes the first login and prints its password once: `node backend/config/add_person.ts --email <email> --role owner --organisation "<name>" --new-organisation`. With `--email <email> --new-password` somebody who forgot theirs gets a new one.
+6. Once people use it, the owner runs `/rekha:change` and says that the product is live: what agents may do by themselves depends on it.
+
+## A release, and going back
+
+While a release goes on, the old version and the new one run side by side on the same database. Then the owner may go back: that is the image before, released again; the database stays as the new version left it. So every change fits the version before it. When the code goes back on `main` too, its migrations stay: one that was there never changes, and a new one takes away what it added.
+
+What that asks of a change:
+
+- **Database:** add in one release, and take away or rename in a later one, when no version in use needs the old. A new required column has a default in the database, or the old version would fail on every new row.
+- **API:** an open page still calls the old version's addresses. Keep them, and what they answer, for one release more.
+- **Jobs:** a job that waits may be done by either version. An older worker doesn't know a new later action and leaves it to a person (`no_handler`; `make later` lists it, and its retry runs it): release what does the action first, and what asks for it in the next release.
+
+## More than one server
+
+Run as many of the app as you need, behind the host's load balancer: sessions, files, jobs and the count of wrong passwords are in the database, nothing is kept in a server. More workers are fine too. Keep the connections they hold together well below the database's `max_connections` (each app server `DB_POOL_SIZE`; the worker that and a few).
+
+One app with separate modules is the plan, not many small services: those add network failures, versions that must fit each other and data in several places. A module that needs a bigger or another machine gets that first as its own copy of this image. Split one out only when that was measured and isn't enough, and as the owner's decision.
+
+
+## When a worker dies
+
+Later actions recover on their own: every 10 minutes the worker queues a job again for any waiting action that lost its own. An action that failed its last try, or whose provider takes no idempotency key and may have acted (`outcome_unknown`), waits for a person: `make later` lists them, and says how to settle each one. Check the provider first, then mark the action done (it happened) or retry it (it didn't; an `outcome_unknown` one needs the "checked" flag too). In production, run the same command in the worker's service: `node backend/config/later.ts`, with `--done <id>`, or `--retry <id>` and `--checked`.
 
 ## Know when it is down
 
@@ -36,13 +81,13 @@ The owner sets every value in the host's settings. Never put a value in this rep
 |---|---|
 | `DATABASE_URL` | The host's Postgres address (starts with postgres:// or postgresql://) |
 
-The host must give the site HTTPS, and say so in `X-Forwarded-Proto` as most do: every request that came without it is sent to the HTTPS address, and the session cookie goes over nothing else.
-
 ## Optional in production
 
 | Name | What it is |
 |---|---|
 | `PORT` | The port the server listens on; most hosts set it themselves |
+| `CLIENT_IP_HEADER` | The header in which the host's proxy gives the visitor's address, if it has one of its own |
+| `PROXY_COUNT` | How many proxies of the host's add to `X-Forwarded-For`; 1 by default |
 | `TIME_ZONE` | The product's time zone; UTC by default |
 | `APP_ENV` | `production` by default where `DATABASE_URL` is set |
 | `LOG_LEVEL` | `debug`, `info` (the default), `warn` or `error` |

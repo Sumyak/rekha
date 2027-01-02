@@ -19,6 +19,7 @@ import { globSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";
 
 import { settings } from "#config/env.ts";
+import { statement } from "#modules/core/db.ts";
 
 const FOLDER = new URL("../migrations/", import.meta.url);
 const SCHEMA = new URL("schema.json", FOLDER);
@@ -30,8 +31,12 @@ const names = (): string[] =>
     .filter((file) => file.endsWith(".sql"))
     .sort();
 
-/** Run what is new on the database at `url`, as far as the migration `upTo` (for a test of the next one). */
-export async function migrateDatabase(url: string, { upTo = "~" } = {}): Promise<string[]> {
+/** Run what is new on the database at `url`, as far as the migration `upTo` (for a test of the next one). `after` runs
+ * next, while another that came at the same moment still waits. */
+export async function migrateDatabase(
+  url: string,
+  { upTo = "~", after }: { upTo?: string; after?: () => Promise<void> } = {},
+): Promise<string[]> {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   const ran: string[] = [];
@@ -56,10 +61,22 @@ export async function migrateDatabase(url: string, { upTo = "~" } = {}): Promise
       }
       ran.push(name);
     }
+    await after?.();
   } finally {
     await client.end();
   }
   return ran;
+}
+
+let released = false;
+/** Whether the release step has run for this version. Once it has, nobody asks again. */
+export async function isReleased(): Promise<boolean> {
+  if (!released) {
+    const { rows } = await statement("select name from app_migrations").catch(() => ({ rows: [] }));
+    const ran = new Set((rows as { name: string }[]).map(({ name }) => name));
+    released = names().every((name) => ran.has(name));
+  }
+  return released;
 }
 
 interface Table {
@@ -258,11 +275,10 @@ const sorted = (value: unknown): unknown =>
 
 async function main([what, name = "", ...renames]: string[]): Promise<void> {
   if (what === undefined) {
-    const ran = await migrateDatabase(settings.databaseUrl);
     const { loadModules } = await import("#config/modules.ts");
     const { prepareQueues } = await import("#modules/core/jobs.ts");
     await loadModules();
-    await prepareQueues();
+    const ran = await migrateDatabase(settings.databaseUrl, { after: prepareQueues });
     console.log(ran.length ? `Ran ${ran.join(", ")}.` : "The database is up to date.");
     return;
   }

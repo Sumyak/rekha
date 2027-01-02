@@ -18,12 +18,12 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "b9ee1157b1821af825ee0fb620b44a5107e92872d4e7467f3cad90d6bfcde277"
+      "sha256": "c54dde6dad1f5a495ac58e1528bba4fd2d18d245998e7eae6b784d88d21f87a5"
     },
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "bcaa89eed8c072de45a59f39f3de4f8a59947a3622923ff5770123045928ab06"
+      "sha256": "6986a21a85c0d42c6b8089eacf11293cc0ddf2101d2b034167f2272794a53862"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",
@@ -48,7 +48,7 @@
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "6eac6e9acc4d1e90d00432f1dbb6ec616ae77a648b5137fb392885118e7da154"
+      "sha256": "fd237c1d18cd189bd134d09607730a061a4299b4ada70cabb777a5d9afdcec24"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
@@ -589,6 +589,11 @@
       "mode": "644",
       "sha256": "45cab16a717bde58f93b3171619cf0340dbca8dfe9331fd32e82f092a57c62c9"
     },
+    ".dockerignore": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1d85f9d570d05ac17a347c6f33d9075752ce8c05d54381eacf0e8f058c7e67f7"
+    },
     ".gemini/settings.json": {
       "kind": "owned",
       "mode": "644",
@@ -612,7 +617,7 @@
     ".github/workflows/verify.yml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "2d14c5d79e3eca79ba2372d73e4d605b89b8d845be980899c49dea147c05d04a"
+      "sha256": "73c0ff5394d3efab1c6d5ca8a4508ce9207615a07bbc0e7bb6ee6bd891f66b7d"
     },
     ".gitignore": {
       "kind": "seeded",
@@ -632,22 +637,27 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "512c2e8f985a3b10f5acc55b6fcc8a88d3a768f78ac9d7afebd14196cbd929e6"
+      "sha256": "e9e3badfb364da12eb588d261df174d16fccd9e13b9f3cf8a0bba34430d5805d"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "2ce8303bf8037d494f22197e8bc9d034fca2c0405b08cd063e1da6a23c4a93f7"
+      "sha256": "66da1b4884834b32134d8f111ac74996fea770a5cca0051bb86dbdef90263ef3"
     },
     "CLAUDE.md": {
       "kind": "owned",
       "mode": "644",
       "sha256": "2d6788d0e15829f15807910daa6982b0460f52e268072a172e7d0da9268bd20f"
     },
+    "Dockerfile": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "3c52be90ce106aeaa879b52c0f1aecdf2f360256051892943ee39132c3d4267a"
+    },
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "b43cf8425dce555e9538cc93095c14c0d4fd45e8fe20acd75d75186028c238c7"
+      "sha256": "300608cc99369ae7a718d600ab7680fc0fb6b20f8113818b35ce688786394198"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -669,10 +679,15 @@
       "mode": "644",
       "sha256": "71652d3905d469250f387c1724941d663a308427776d3accbc066fc87ac1f4e8"
     },
+    "backend/config/add_person.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "eac6faba2c4a014ffdca809ae5fe0bc0334622f9a1d1ee93bab0b23d478af59a"
+    },
     "backend/config/app.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "e241e0eb6e9d1e9ba1143ebdb6a90bb7948520fc410598a6e145c81ac7929681"
+      "sha256": "ac9909ef972cf1e56f220d218c5a61f265019213dee5be049eedce4cacb30489"
     },
     "backend/config/browser_database.ts": {
       "kind": "seeded",
@@ -682,7 +697,7 @@
     "backend/config/env.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "c9401318a7e285b66cbaa48f94bc69b25d8f0561438c8989b65ddd8d0cebc8aa"
+      "sha256": "45375989ece20db2ca03854dbb3f80560ee690c2d908765cb8e2be64067df068"
     },
     "backend/config/later.ts": {
       "kind": "owned",
@@ -692,7 +707,7 @@
     "backend/config/migrate.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "5ccc35cfdf1d33539ccad3bcd3b5ecfa06fe39724501ee1616ed995c7f49b978"
+      "sha256": "e65bb19f4191cfbfdc94bb2a1e5ebae8720ce3b39f9980ac1585219eb4a37349"
     },
     "backend/config/modules.ts": {
       "kind": "seeded",
@@ -707,12 +722,17 @@
     "backend/config/server.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "96db1c7809c5b850a54579150c2e40892ac2d3869a92b84dcc0e905d5c77ff54"
+      "sha256": "c57837736521e7655837950f89ebd6b9c025976d335ee6304394628089460542"
+    },
+    "backend/config/tests/add_person.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "3c90b377aa1f197e2057d9a8bed5e10ccf1a13511d1826095b991adeeec84237"
     },
     "backend/config/tests/health.test.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "e626ebc474da533bbcabb8c3fb1b8ceaaf9d0651660151003da0aaa45a2558ff"
+      "sha256": "f873dfb1ce7e82cc20bc82ac00da2876e1723b1f80e68462908c2cb373ef6f7f"
     },
     "backend/config/worker.ts": {
       "kind": "seeded",
@@ -747,7 +767,7 @@
     "backend/modules/accounts/api.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3bafcdf2d86bb94e3138a2bf25e328a6848d441f1f76554516cb9efddb2649f7"
+      "sha256": "390f87280be6dc6e670cd4c95ede3b761c9114a4ad25e47caae87b1004cb757a"
     },
     "backend/modules/accounts/guard.ts": {
       "kind": "owned",
@@ -777,7 +797,7 @@
     "backend/modules/accounts/signin/endpoint.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "89b1e90d8d67eabc430a13a5c0aa96b0a8e22ab0730622580477f13a3a8398c1"
+      "sha256": "3b872e51d49cc7b7f53c3ead2eb0f67c3537c9a7b6c7df56dd2c6b71f6d9dbfa"
     },
     "backend/modules/accounts/signin/schemas.ts": {
       "kind": "seeded",
@@ -797,7 +817,7 @@
     "backend/modules/accounts/tests/signin.test.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "e2f9c112d779ca8d3001608c51a6577b79cf7bc98988c2c37283b424bb0160de"
+      "sha256": "5a5da1d9e546fabcf679b155120c5583bf689c7ce17613b3b19976d5e41f69ee"
     },
     "backend/modules/ai/AGENTS.md": {
       "kind": "seeded",
@@ -1172,7 +1192,7 @@
     "docs/deploy.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "a9e780fe43d11e9bd4a83a07edac5ebfd5f6f22a5b654f20ea46e7214e3f95c3"
+      "sha256": "978c269190f0f0f2dc5e115a87d220cd964338beda96ee1c1c71383629f5b7e4"
     },
     "docs/design.md": {
       "kind": "seeded",
@@ -1327,12 +1347,12 @@
     "frontend/eslint.config.js": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "4cd09c2421c07eb9e58cd11eefdbd64f25cee6872cb1dafae29ec7cf2f096236"
+      "sha256": "a6c0cfebbb49f9f877a6f4aee79e5bb5ef710db86d1380cf5f2f51164fbeabcf"
     },
     "frontend/index.html": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "a91378c8cdd8ea12ca45fa1f4904f59772d0fc61a45328e3c1cb0cbffd926bd1"
+      "sha256": "ce332067f3273bd01cd5a7b17418e86bff3719c98e95d1ebc6bb5bd825ea249f"
     },
     "frontend/package.json": {
       "kind": "seeded",
@@ -1343,6 +1363,11 @@
       "kind": "seeded",
       "mode": "644",
       "sha256": "0dbfaea898f92013444482de52925007cd5a019e82835792988eedaf95146f50"
+    },
+    "frontend/public/reload.js": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a6f5b75a83418ed952c379b63328be49e99d30e57476f2da5e0efd643ce888c1"
     },
     "frontend/src/app/context.ts": {
       "kind": "seeded",
@@ -1632,7 +1657,7 @@
     "frontend/vite.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "89e0ee0ebc62aa2a7ca3198521157d83dd08d76b53a39f3fd9769c688516e801"
+      "sha256": "8376373ff2de72f92e8d81706c058552cf5ccf92522902bc828530aaadc37f16"
     },
     "frontend/vitest.config.ts": {
       "kind": "seeded",
@@ -1997,7 +2022,7 @@
     "tools/stack.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "61a2b69acfef81e23abb238d0d1107f49c2c56501e5d5b09fc176dc67744828a"
+      "sha256": "8089ced53763eedc7d20ee10dfe4c40ee2899d03e6b69d1b8102819938bc38f8"
     },
     "tools/verify_steps.toml": {
       "kind": "owned",
@@ -2006,6 +2031,6 @@
     }
   },
   "profile_sha256": "4c6a4a75dd7f982729ca88524d5f9826f06cf721a99cf389695021da3a8f8333",
-  "rekha_version": "0.4.4",
+  "rekha_version": "0.5.0",
   "schema_version": 1
 }

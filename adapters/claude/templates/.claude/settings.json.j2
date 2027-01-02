@@ -12,6 +12,10 @@
       {
         "matcher": "Bash|Monitor|monitor|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Delete|apply_patch|grep_files",
         "hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/guard/guard.py\"", "timeout": 10}]
+      },
+      {
+        "matcher": "mcp__.*",
+        "hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/guard/guard.py\"", "timeout": 10}]
       }
     ]
   }

@@ -305,7 +305,8 @@ def _owned(repo: Repo, rel: str, entry: dict[str, Any]) -> Finding | None:
 # --- the guard and git's hooks ---------------------------------------------------------------------------------------
 
 COMMAND = f'python3 "${{CLAUDE_PROJECT_DIR}}/{GUARD}"'
-SEES = ("Bash", "Monitor", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Grep")
+# The last one stands for every tool of a connector, such as a host's own.
+SEES = ("Bash", "Monitor", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Grep", "mcp__host__deploy")
 # The only keys the guard's hook entry has. Any other can keep it from stopping a call: `async` runs it in the
 # background, `if` leaves calls out (the hooks reference's table of fields).
 HOOK_KEYS = {"type", "command", "timeout"}

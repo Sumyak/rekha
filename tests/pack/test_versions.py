@@ -134,7 +134,6 @@ def test_every_pin_exists_and_is_older_than_the_longest_cooldown(pack):
 def test_the_image_is_not_in_versions(pack):
     """The image is `postgres:<tag>@sha256:<digest>` in `[images]`; `[versions]` keeps only the major, so the
     exact-pin and registry-map tests above still hold and nothing asks PyPI or npm about an image."""
-    assert set(pack.images) == {"postgres"}
     assert "postgres" in RUNTIMES and "postgres" not in PACKAGES
     assert pack.versions["postgres"] == "17"
     assert not any("@" in v or "sha256" in v for v in pack.versions.values())

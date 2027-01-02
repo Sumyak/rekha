@@ -1,0 +1,14 @@
+# What a person notices in 0.5.0. Section 13 says how this file is read.
+schema_version = 1
+
+[[change]]
+says = "The app comes ready for any host: an image (Dockerfile), a release step, several servers at once, and a command that makes the first login on the live site. docs/deploy.md says how to go live."
+
+[[change]]
+says = "make try-image builds that image and runs it on your computer as a host would."
+
+[[change]]
+says = "For an app that is live already: set CLIENT_IP_HEADER or PROXY_COUNT if your host doesn't put the visitor's address last in X-Forwarded-For, or people may be locked out of signing in together. docs/deploy.md says which."
+
+[[change]]
+says = "The guard stops agents from changing or opening the live site through more hosts' commands, and through a host's own connector. Looking is allowed."

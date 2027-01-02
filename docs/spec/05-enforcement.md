@@ -115,7 +115,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 | R-PURE *(if H1)* | Critical rules live only in pure `logic` files | `banned-api` | Import bans in the modules H1 named |
 | R-RULES | Every behaviour rule has its tests | `rule-test` | "A rule's life", below |
 | R-COOLDOWN | New releases wait before install | `dep-cooldown` | uv `exclude-newer`, pnpm `minimumReleaseAge`, Renovate; a package that `main` doesn't have and that is younger than 90 days fails the audit, since invented names are how bad packages get in |
-| R-LOCK | Installs are locked; images pinned by digest; build code runs only when allowed | `dep-lock` | |
+| R-LOCK | Installs are locked; images pinned by digest, in Compose files and Dockerfiles; build code runs only when allowed | `dep-lock` | |
 | R-CVE | Known vulnerabilities are triaged | `dep-audit` | OSV-Scanner over both lockfiles |
 | R-SAST | Common AI-written flaws are caught | `sast` | ruff's security rules; Semgrep |
 | R-PR | Pull requests have every section filled | `pr-shape` | Section 08's four |

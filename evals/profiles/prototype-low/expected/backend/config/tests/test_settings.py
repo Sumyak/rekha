@@ -31,6 +31,9 @@ SHOWN = [
     "ADAPTERS_FAKE",
     "ENVIRONMENT",
     "CSRF_TRUSTED_ORIGINS",
+    "CACHES",
+    "DATABASES",
+    "ALLAUTH_TRUSTED_PROXY_COUNT",
 ]
 
 
@@ -40,7 +43,7 @@ def load(module: str, **variables: str) -> subprocess.CompletedProcess[str]:
         "import json, django\n"
         "django.setup()\n"
         "from django.conf import settings\n"
-        f"print(json.dumps({{k: getattr(settings, k) for k in {SHOWN!r}}}))\n"
+        f"print(json.dumps({{k: getattr(settings, k, None) for k in {SHOWN!r}}}))\n"
     )
     return subprocess.run(
         [sys.executable, "-c", code],
@@ -64,6 +67,18 @@ def test_production_with_its_values_is_locked_down():
     assert values["HEADLESS_CLIENTS"] == ["browser"]  # session cookie and CSRF only: no token client
     assert values["ACCOUNT_SIGNUP_ENABLED"] is False
     assert values["API_DOCS"] is False and values["ADAPTERS_FAKE"] is False
+
+
+def test_what_servers_share_is_in_the_database_and_a_visitor_has_an_address_of_their_own():
+    url = PRODUCTION["DATABASE_URL"] + "?sslmode=verify-full"
+    done = load("production", **(PRODUCTION | {"DATABASE_URL": url}))
+    assert done.returncode == 0, done.stderr
+    values = json.loads(done.stdout)
+    # Sign-in tries counted in a process's own memory would be limited for that process alone.
+    assert values["CACHES"]["default"]["BACKEND"].endswith("DatabaseCache")
+    assert values["ALLAUTH_TRUSTED_PROXY_COUNT"] == 1  # the host's proxy
+    database = values["DATABASES"]["default"]
+    assert database["NAME"] == "shop" and database["OPTIONS"]["sslmode"] == "verify-full"
 
 
 @pytest.mark.parametrize("name", sorted(PRODUCTION))

@@ -26,6 +26,9 @@ Wherever they are in the repo:
   (`{image: …}`) or as JSON. A service with `build:` and `pull_policy: build` builds its image every time,
   and its `image:` only names the result: it has no digest to pin. Without that pull_policy, Compose pulls
   the name first and builds only when the registry has none, so the image needs its digest like any other.
+- So is every image a Dockerfile builds on or copies from: `FROM <name>:<tag>@sha256:<64 hex>`, the same
+  after `COPY --from=` and in a `RUN --mount`. A stage of the file itself and `scratch` have none. An `ARG`'s
+  own default is read; without one it counts as not pinned.
 Written by Rekha; standard library only, plus uv and pnpm.
 """
 
@@ -36,6 +39,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +70,11 @@ IMAGE_KEY = re.compile(
 KEY_LINE = re.compile(
     r"""(?P<q>["']?)(?P<key>[A-Za-z_][A-Za-z0-9_-]*)(?P=q)[ \t]*:(?:[ \t]+(?P<value>[^#\r\n]*?))?[ \t]*(?:#.*)?$"""
 )
+DOCKERFILE = re.compile(r"(?:.+\.)?(?:Dockerfile|Containerfile)(?:\.(?!dockerignore$|md$).+)?", re.I)
+FROM_LINE = re.compile(r"[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(?P<image>\S+)(?:[ \t]+AS[ \t]+(?P<stage>\S+))?", re.I)
+ARG_LINE = re.compile(r"[ \t]*ARG[ \t]+(?P<name>\w+)=(?P<value>\S+)", re.I)
+COPIED_FROM = re.compile(r"(?:(?<=COPY )(?:--\S+[ \t]+)*?--from=|--mount=(?:\S*,)?from=)(?P<image>[^\s,]+)", re.I)
+HEREDOC = re.compile(r"<<-?[ \t]*([\"']?)(\w+)\1")
 PINNED = re.compile(r"[^\s@'\"]+@sha256:[0-9a-f]{64}")
 TIMEOUT_S = 300
 
@@ -309,6 +318,29 @@ class _Found:
                 )
             self.add(rel, index + 1, what, fix)
 
+    def dockerfile(self, rel: str) -> None:
+        text = (self.root / rel).read_text(encoding="utf-8", errors="replace")
+        stages: list[str] = []
+        given: dict[str, str] = {}
+        for number, line in _instructions(text):
+            if arg := ARG_LINE.match(line):
+                given[arg["name"]] = arg["value"].strip("'\"")
+            start = FROM_LINE.match(line)
+            for m in [start] if start else COPIED_FROM.finditer(line):
+                image = m["image"].strip("'\"")
+                image = re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda v: given.get(v[1] or v[2], v[0]), image)
+                known = image == "scratch" or image.lower() in stages or (not start and image.isdigit())
+                if not known and not PINNED.fullmatch(image):
+                    self.add(
+                        rel,
+                        number,
+                        f"the image has no digest (`{image}`), so the same tag can bring a different build",
+                        "pin it as `<name>:<tag>@sha256:<digest>` with the tag's multi-platform digest "
+                        "(`docker buildx imagetools inspect <name>:<tag>` prints it)",
+                    )
+            if start:
+                stages.append((start["stage"] or "").lower())
+
     def package_json(self, rel: str, workspaces: dict[str, list[str]]) -> None:
         here = deplib.folder(rel)
         for top, members in workspaces.items():
@@ -324,6 +356,21 @@ class _Found:
             "this package.json is in no pnpm workspace, so nothing locks its packages",
             "add its folder to `packages` in pnpm-workspace.yaml, or move its packages to frontend/package.json",
         )
+
+
+def _instructions(text: str) -> Iterator[tuple[int, str]]:
+    """A Dockerfile's instructions with the line each starts on: continued lines joined, comments and the bodies of
+    heredocs left out."""
+    lines = enumerate(text.splitlines(), start=1)
+    for number, line in lines:
+        whole = line
+        while whole.rstrip().endswith("\\") and not whole.lstrip().startswith("#"):
+            _, more = next(lines, (0, ""))
+            whole = whole.rstrip()[:-1] + " " + ("\\" if more.lstrip().startswith("#") else more.strip())
+        if re.match(r"[ \t]*(?:RUN|COPY|ADD)\b", whole, re.I):
+            for _, end in HEREDOC.findall(whole):
+                next((1 for _, body in lines if body.strip() == end), None)
+        yield number, re.sub(r"[ \t]+", " ", whole)
 
 
 def _indent(line: str) -> int:
@@ -369,7 +416,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     # A changed dependency file is checked with every project: there are few, and a lockfile is
     # judged against the files beside it.
     if files is not None and not any(
-        f.rsplit("/", 1)[-1] in DEPENDENCY_FILES or COMPOSE_FILE.fullmatch(f.rsplit("/", 1)[-1]) for f in files
+        name in DEPENDENCY_FILES or COMPOSE_FILE.fullmatch(name) or DOCKERFILE.fullmatch(name)
+        for name in (f.rsplit("/", 1)[-1] for f in files)
     ):
         return []
     workspaces: dict[str, list[str]] = {}
@@ -391,6 +439,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 f.package_json(rel, workspaces)
             elif COMPOSE_FILE.fullmatch(name):
                 f.compose(rel)
+            elif DOCKERFILE.fullmatch(name):
+                f.dockerfile(rel)
         found += f.out
     return found
 
@@ -398,7 +448,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
     """The repo's Python project with a locked package added to its dependencies but not locked
     again, its uv.lock with one hash taken out, a pnpm workspace that runs every install script, and a
-    Compose file whose image has a tag and no digest."""
+    Compose file and a Dockerfile whose image has a tag and no digest."""
     validate(instance)
     base = f"_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     project, lock = root / "pyproject.toml", root / "uv.lock"
@@ -424,4 +474,5 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
         f"{base}/uv.lock": locked,
         f"{base}/pnpm-workspace.yaml": "packages: []\nallowBuilds: {}\ndangerouslyAllowAllBuilds: true\n",
         f"{base}/docker-compose.yml": "services:\n  db:\n    image: postgres:17\n",
+        f"{base}/Dockerfile": "FROM node:24\n",
     }

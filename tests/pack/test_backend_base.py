@@ -235,7 +235,8 @@ def jobs_without_organisations(tmp_path_factory):
 
 def test_later_is_absent_when_jobs_are_off(rendered):
     low, high = rendered("min-low"), rendered("full-high")
-    assert [p for p in LATER if (low / p).exists()] == []
+    packages = [p for p in LATER if "/management/" in p and p.endswith("__init__.py")]  # of `release` too
+    assert [p for p in LATER if (low / p).exists()] == packages
     assert not (low / "backend/modules/core/migrations").exists()
     assert (low / APPS).is_file() and (high / APPS).is_file()
     api = (low / "backend/modules/core/api.py").read_text()
@@ -279,7 +280,7 @@ def test_deploy_md_says_how_later_actions_recover(rendered):
     high = (rendered("full-high") / "docs/deploy.md").read_text()
     assert "make later" in high and "every 10 minutes" in high and "outcome_unknown" in high
     # What a release must know: a worker without an action's handler leaves the action to a person.
-    assert "`no_handler`" in high and "worker first" in high and "its retry (`--retry <id>`) runs it" in high
+    assert "`no_handler`" in high and "release what does the action first" in high and "its retry runs it" in high
     assert "fails the action" not in high and "never run again" not in high
     assert "make later" not in (rendered("min-low") / "docs/deploy.md").read_text()
 

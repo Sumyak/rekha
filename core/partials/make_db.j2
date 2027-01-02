@@ -1,2 +1,6 @@
 db-reset:
 	@$(TOOL) tools/db_reset.py
+
+# The live site's image (Dockerfile), built and run here as a host runs it, with a database that is thrown away (docs/deploy.md).
+try-image:
+	@$(TOOL) tools/try_image.py

@@ -45,7 +45,7 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 | Frontend lint | ESLint with typed rules and `eslint-plugin-boundaries`, Prettier. **Pin TypeScript 6 for typed lint** (TypeScript 7 ships no API for typescript-eslint) | Type-aware rules and boundary zones with fix messages. Biome also has custom rules (GritQL) but not the boundary and typed coverage |
 | Fakes | A real and a fake adapter per outside service; MSW fakes the API on the frontend | Tests and local runs work offline |
 | Frontend tests | Vitest + Testing Library; Playwright with aria snapshots and axe | The agent can run and see the app |
-| Production | Django serves the built React app | One service, one domain, one deploy |
+| Production | Django serves the built React app, from one image that runs on any host | One service, one domain, one deploy ("Going live, on any host") |
 | Commands | `make` | One list for people, agents and CI |
 
 **Versions.** The render pins the latest stable release of each at that moment and records it in the profile. The majors it targets:
@@ -64,7 +64,7 @@ Full hexagonal (repositories, unit of work) is not offered in v0.
 
 | For | Targets |
 |---|---|
-| Running it | `setup`, `dev`, `worker` *(if E4)*, `db-reset` |
+| Running it | `setup`, `dev`, `worker` *(if E4)*, `db-reset`, `try-image` |
 | Checking | `verify-fast`, `verify`, `e2e`, `verify-full`, and their parts `lint`, `typecheck`, `test` (`ONLY=` for the tests of what you touch, and `SCREENS=` with `e2e`); `fix`; `api`; `health` |
 | Finding out | `context`, `screens`, `rules`, `cleanup` |
 | Creating | `new-module`, `new-feature`, `new-screen` *(`UNDER=` for the page of one thing, `AT=` for an address of its own)*, `new-adapter`, `new-migration`, `new-workflow`, `new-job` *(if E4; `CRON=` for one at set times, in the product's time zone)*, `new-ai-job` *(if B4; `NEXT=1` for a job's next version)* |
@@ -190,6 +190,20 @@ A new release wipes a server's own disk, and an app looks fine while its worker 
 - **Two addresses for an uptime checker.** `/api/health` fails when the app can't reach its database. `/api/health/jobs` *(if E4)* fails when no worker has been seen for 2 minutes, or a job waits more than 15 minutes past its time. Anyone may ask, so they answer with a word. Which checker, and whom it writes to, is the owner's (`docs/deploy.md`).
 - **A queue that stays small** *(if E4)*. Each night the worker deletes finished jobs older than 10 days and failed ones older than 90. A later action's own row stays. Unused files, expired sessions and old AI answers go the same night; without background jobs, unused files go with the day's first upload.
 
+## Going live, on any host
+
+Opus 5.6 knows the hosts, and reads their documentation when it is told to. What it kept losing time on, and once got wrong, was the app: no image, no first login, sign-in limits that one visitor could use up for everybody (`docs/research/deploying.md`). So every repo comes ready for a host that runs containers, and names none (R141):
+
+- **One image,** the `Dockerfile`, with its base images pinned by digest (R-LOCK reads them). It is started as the app and, *(if E4)* with another command, as the worker. The worker ends with an error when the database goes away, so a host starts it again.
+- **A release step** that the host runs before a new version starts. Two at once wait in line, it gives up rather than hold up the live site behind a busy table, and when it fails the old version stays. A server of a version whose release step hasn't run says that it isn't healthy, so a host sends nobody there. On a version older than the database it changes nothing, which is what going back is.
+- **A first login** on the live site, and a new password for who forgot theirs: `add_person`. It makes the password up and prints it once.
+- **Several servers** from the first day: sessions, files, jobs and the count of wrong passwords are in the database. The count is by the visitor's own address, as the host's proxy gives it (`CLIENT_IP_HEADER`, `PROXY_COUNT`).
+- **Two versions at once.** During a release a page may ask the other version for its script: that is a 404 and not a page, and `frontend/public/reload.js` loads the page again.
+- **`make try-image`** builds the image and does here what a host does: a release twice at once, two servers and the worker, a first login, wrong passwords, a stop. It isn't part of `make verify-full`, since it needs minutes and the network.
+- **`docs/deploy.md`** says what the host must do, how to choose one from its documentation as it is that day, which steps are the owner's, what a change must leave for the version before it, and when one server isn't enough. An agent writes that host's files once the owner chose.
+
+**Not written:** files for Railway, AWS, Google Cloud, Vercel or any other host, since they change within months (Railway's own settings file stopped working for new services on 1 January 2027), and hosts bring their own agent plugins. Nor separate services: one app with separate modules runs on as many servers as it needs, and a module can be split out later.
+
 ## Who looked at a sensitive record
 
 *(if B2 has health or children's data; R116.)* A table about a person is a `SensitiveModel`, and the app writes down by itself who was shown which of its rows, when and through which route, before the answer leaves. If it can't be written, nothing is shown. The lines hold ids only, and the database refuses to change or delete one. `make seen` reads them.
@@ -285,4 +299,4 @@ Django's admin has no stand-in. No rule is dropped: each has a check here too, p
 
 - Secrets or `.env` values. `deploy.md` lists the variable names; the owner sets the values in the host.
 - Product features beyond the first module and feature shells.
-- A deploy pipeline for a host not chosen yet.
+- A deploy pipeline, or any file of a host's own. The `Dockerfile` and `docs/deploy.md` are for all of them.
