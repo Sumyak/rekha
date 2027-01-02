@@ -87,7 +87,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 
 ## The default rules and their checks
 
-*Warns* means it is printed and never fails: house style, not safety. **Capability** is the stack-neutral id each pack implements (section 06).
+*Warns* means it is printed and never fails: house style, not safety. The Node pack keeps the same rules with tools of its own (section 04). **Capability** is the stack-neutral id each pack implements (section 06).
 
 | Id | Rule | Capability | Check (Django + React pack) |
 |---|---|---|---|

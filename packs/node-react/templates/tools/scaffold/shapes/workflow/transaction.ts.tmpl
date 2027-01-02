@@ -1,0 +1,9 @@
+/** @TITLE@: a flow across modules, in one transaction. Written by `make new-workflow`.
+ *
+ * The feature's service.ts calls it with its own `db`, so every step commits with the change, or none does. Each step goes
+ * through that module's api.ts, in this order. A step that calls an outside service is never a step here
+ * (`make new-workflow ... KIND=external`).
+ */
+@IMPORTS@
+
+@FLOW@

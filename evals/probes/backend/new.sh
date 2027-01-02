@@ -4,7 +4,7 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../.." && pwd); mkdir -p "$2/.rekha"; dir=$(cd "$2" && pwd); cd "$dir"
 cp "$root/evals/profiles/regulated-high/profile.json" .rekha/
-"$root/bin/rekha" render --profile .rekha/profile.json
+"$root/scripts/rekha" render --profile .rekha/profile.json
 cp -r "$here/shop/." .
 # Two lines of files that Rekha writes: changed here, not kept as copies, which would fall behind the pack.
 sed -i 's|^# routers:end|api.add_router("/orders/cancel_order", "modules.orders.cancel_order.endpoint.router")\napi.add_router("/payments/show_payment", "modules.payments.show_payment.endpoint.router")\n&|' backend/config/api.py

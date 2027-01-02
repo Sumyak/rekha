@@ -1,0 +1,49 @@
+# The sast rule: ESLint patterns over the backend, and Semgrep with the pack's rules
+# (tools/checks/scanners/semgrep.yml) over the backend and the frontend (section 05). Written by
+# Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision first); a false positive gets an
+# exception in .rekha/exceptions.toml. Run: tools/checks/run.py sast
+[[instance]]
+rule = "R-SAST"
+selector_side = "backend"
+selector_files = ["backend/**/*.ts"]
+semgrep = true
+semgrep_config = "tools/checks/scanners/semgrep.yml"
+semgrep_files = ["backend/**/*.ts", "frontend/src/**/*.ts", "frontend/src/**/*.tsx"]
+message = "code has a common security flaw"
+fix = "if it is a false positive, record an exception in .rekha/exceptions.toml with a reason, the day it is written, an expiry at most 90 days later and a decision"
+
+[[instance.selectors]]
+code = "sql-from-text"
+selector = ":matches(CallExpression[callee.property.name=/^(execute|query)$/] > :matches(TemplateLiteral:has(> :not(CallExpression[callee.property.name=/^escape(Identifier|Literal)$/]).expressions), BinaryExpression[operator='+']).arguments, CallExpression[callee.property.name='raw'] > :not(Literal).arguments, :not(TaggedTemplateExpression) > TemplateLiteral:has(> :not(CallExpression[callee.property.name=/^escape(Identifier|Literal)$/]).expressions)[quasis.0.value.raw=/^\\s*(?:(?:select|SELECT)\\s[^]*\\b(?:from|FROM)\\b|(?:insert into|INSERT INTO|delete from|DELETE FROM)\\b|(?:update|UPDATE)\\s+\\S+\\s+(?:set|SET)\\b|(?:with|WITH)\\s+\\w+\\s+(?:as|AS)\\s*\\()/], :not(TaggedTemplateExpression) > TemplateLiteral:has(> :not(CallExpression[callee.property.name=/^escape(Identifier|Literal)$/]).expressions):has(> TemplateElement[tail=false][value.raw=/\\b(?:where|and|or|set|on)\\s+[\\w.\\x22]+\\s*(?:=|<>|!=|<=?|>=?|i?like|in)\\s*\\(?'?%?$/i]), BinaryExpression[operator='+'][right.type!='Literal']:has(Literal[value=/^\\s*(?:(?:select|SELECT)\\s[^]*\\b(?:from|FROM)\\b|(?:insert into|INSERT INTO|delete from|DELETE FROM)\\b|(?:update|UPDATE)\\s+\\S+\\s+(?:set|SET)\\b|(?:with|WITH)\\s+\\w+\\s+(?:as|AS)\\s*\\()/]), CallExpression[callee.property.name='join'][callee.object.type='ArrayExpression'][callee.object.elements.0.value=/^\\s*(?:(?:select|SELECT)\\s[^]*\\b(?:from|FROM)\\b|(?:insert into|INSERT INTO|delete from|DELETE FROM)\\b|(?:update|UPDATE)\\s+\\S+\\s+(?:set|SET)\\b|(?:with|WITH)\\s+\\w+\\s+(?:as|AS)\\s*\\()/]:has(ArrayExpression > :not(Literal)))"
+what = "SQL is put together from text, so a value in it can change the statement"
+fix = "write it with Drizzle, or as sql`...${value}`, which sends each value apart"
+
+[[instance.selectors]]
+code = "command-from-text"
+selector = ":matches(ImportDeclaration[source.value=/^(node:)?child_process$/] > ImportSpecifier[imported.name=/^(exec|execSync)$/], CallExpression[callee.property.name=/^(exec|execSync)$/][callee.object.name=/^(child_process|childProcess|cp)$/], Property[key.name='shell'][value.value=true])"
+what = "A command runs through the shell, where text from outside can add another"
+fix = "use execFile or spawn with a list of arguments, and no `shell`"
+
+[[instance.selectors]]
+code = "code-from-text"
+selector = ":matches(CallExpression[callee.name=/^(eval|Function)$/], NewExpression[callee.name='Function'], ImportDeclaration[source.value=/^(node:)?vm$/])"
+what = "Text is run as code"
+fix = "call a function directly; parse data with JSON.parse"
+
+[[instance.selectors]]
+code = "weak-hash"
+selector = "CallExpression[callee.name=/^create(Hash|Hmac)$/] > Literal[value=/^(md5|sha1)$/i].arguments, CallExpression[callee.property.name=/^create(Hash|Hmac)$/] > Literal[value=/^(md5|sha1)$/i].arguments"
+what = "MD5 and SHA-1 can be forged"
+fix = "use sha256; for a password, hashPassword (backend/modules/accounts/passwords.ts)"
+
+[[instance.selectors]]
+code = "tls-off"
+selector = ":matches(Property[key.name='rejectUnauthorized'][value.value=false], Identifier[name='NODE_TLS_REJECT_UNAUTHORIZED'])"
+what = "The other side's certificate isn't checked, so anyone on the way can read and change what is sent"
+fix = "take it out; give the connection the right certificate authority instead"
+
+[[instance.selectors]]
+code = "token-from-math-random"
+selector = "VariableDeclarator[id.name=/token|secret|password|otp|apiKey/i] CallExpression[callee.object.name='Math'][callee.property.name='random']"
+what = "Math.random() can be guessed"
+fix = "use randomBytes, randomInt or randomUUID from node:crypto"

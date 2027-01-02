@@ -1,0 +1,8 @@
+{#- tools/checks/pii_guard.toml: no personal data in logs, fixtures or prompts (section 05). Owned:
+    the add-check skill changes it with the owner's decision, and a later render writes the same.
+    tools/checks/pii_guard.py says what each key means. -#}
+{% set code_globs = ["backend/**/*.ts"] %}
+{% set fixture_globs = ["backend/**/fixtures/**", "backend/**/tests/**", "backend/**/*.test.ts", "backend/seed.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**", "frontend/e2e/**"] %}
+{% set prompt_globs = ["backend/modules/ai/prompts/**", "backend/modules/ai/eval_cases/**", "backend/modules/ai/evals/**", "docs/research/**"] if flags.has_ai else ["backend/modules/ai/prompts/**"] %}
+{% set pii_fix = "log or send the row's id, never the person's details; mask what must be shown (mask() in #modules/core/api.ts)" %}
+{% include "core/checks/_pii_guard.toml.j2" %}

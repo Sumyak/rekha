@@ -213,7 +213,7 @@ def own_pytest(tmp_path: Path, golden: Path, *args: str, render_fails: bool = Fa
 @runs_its_own_pytest
 def test_with_no_golden_tree_the_test_fails_says_how_to_make_it_and_writes_nothing(tmp_path):
     out = own_pytest(tmp_path, tmp_path / "golden", GOLDEN_TEST)
-    assert "2 failed" in out and "doesn't exist yet" in out and "make golden" in out, out
+    assert f"{len(NAMES)} failed" in out and "doesn't exist yet" in out and "make golden" in out, out
     assert not (tmp_path / "golden").exists()  # without --update-golden nothing is written
 
 
@@ -223,14 +223,14 @@ def test_a_golden_tree_that_differs_fails_never_an_expected_failure(tmp_path):
     for name in NAMES:
         tree(tmp_path / "golden" / name / "expected", {"AGENTS.md": "an older render\n"})
     out = own_pytest(tmp_path, tmp_path / "golden", GOLDEN_TEST)
-    assert "2 failed" in out and "xfailed" not in out, out
+    assert f"{len(NAMES)} failed" in out and "xfailed" not in out, out
 
 
 @runs_its_own_pytest
 def test_a_failure_inside_the_render_is_never_taken_for_the_missing_tree(tmp_path):
     """The profile loader and the render have `assert`s of their own; their AssertionError is a failure."""
     out = own_pytest(tmp_path, tmp_path / "golden", GOLDEN_TEST, render_fails=True)
-    assert "2 failed" in out and "xfailed" not in out, out
+    assert f"{len(NAMES)} failed" in out and "xfailed" not in out, out
 
 
 @runs_its_own_pytest

@@ -67,7 +67,7 @@ What gets built when. v0 is `init` plus a basic `health` (R015), built by agents
 
 ## Later
 
-- **More stack packs.** Candidates: FastAPI + React, Node/TypeScript full stack, Rails. Each follows the pack contract (section 06).
+- **More stack packs.** Node and TypeScript with React is built (R134, section 04). Candidates: FastAPI + React, Rails. Each follows the pack contract (section 06).
 - **Monorepos** with several apps (`apps[]` in the profile).
 - **Teams:** several owners, decisions by area, code owners per module.
 - **Agents that run unattended** in a box, with budgets and a watchdog.

@@ -18,7 +18,7 @@ from rekha.profile import Profile, load_profile
 from rekha.render import render
 from rekha.rules import resolve_rules
 from tests.helpers import fixture
-from tests.render.profiles import DATE, NAMES, PROFILES, answers, load, load_json, profile, variant
+from tests.render.profiles import DATE, NAMES, PROFILES, answers, load, load_json, pack_of, profile, variant
 
 # Detailed questions the samples may answer (F1, F2 are asked in v0; B5, E7, F3 are settable, SQ6).
 ANSWERED_DETAILED = {"F1", "F2", "B5", "E7", "F3"}
@@ -49,8 +49,7 @@ def rendered_low(tmp_path_factory) -> Path:
 
 @pytest.mark.parametrize("name", NAMES)
 def test_profile_is_the_replay_of_its_answers(name, tmp_path):
-    pack = load_pack(rekha.ROOT, "django-react")
-    replay(answers(name), tmp_path, pack, created=DATE)
+    replay(answers(name), tmp_path, pack_of(name), created=DATE)
     replayed = json.loads((tmp_path / ".rekha" / "profile.json").read_text())
     assert replayed == load_json(name) | {"rekha_version": rekha.__version__}
     assert replayed["created"] == DATE
@@ -58,7 +57,7 @@ def test_profile_is_the_replay_of_its_answers(name, tmp_path):
 
 @pytest.mark.parametrize("name", NAMES)
 def test_every_sample_names_its_product(name):
-    assert load(name).answers["A0"] == {"regulated-high": "Corner Shop Orders", "prototype-low": "Shelf Booking"}[name]
+    assert load(name).answers["A0"] == ("Shelf Booking" if name == "prototype-low" else "Corner Shop Orders")
 
 
 def test_regulated_high_covers_what_section_11_lists():

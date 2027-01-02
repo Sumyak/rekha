@@ -1,0 +1,45 @@
+# Where this repo's stack keeps things, for Rekha's own tools (tools/stack.py reads it). Written by Rekha from the
+# stack pack (owned); changing a path here moves nothing.
+modules = "backend/modules"
+rule_tests = "tests/rules"
+env = "backend/config/env.ts"
+sign_in = "/_auth"
+output = ["frontend/build", "frontend/dist", "frontend/playwright-report", "frontend/test-results"]
+generated = ["backend/migrations/schema.json", "frontend/src/shared/api/**", "frontend/src/app/routeTree.gen.ts"]
+installed = ["node_modules", ".venv", "frontend/node_modules"]
+guards = ["backend/config/migrate.ts", "backend/modules/accounts/guard.ts", "backend/modules/core/db.ts", "backend/modules/core/files.ts", "backend/modules/core/jobs.ts", "backend/modules/core/later.ts", "backend/modules/core/tables.ts", "backend/modules/core/tasks.ts", "backend/tests/database.test.ts", "backend/tests/later.test.ts"]
+proxied = ["/api/", "/_auth/"]
+migrations = ["backend/migrations/*.sql"]
+tables = ["backend/modules/*/tables.ts"]
+shared = ["backend/modules/core/", "backend/migrations/", "backend/tests/", "architecture/", "tools/", "backend/config/", ".github/", "Makefile", "docker-compose.yml", "pyproject.toml", "uv.lock", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "renovate.json", "frontend/src/shared/", "frontend/src/app/routes/", "frontend/src/routes/", "frontend/package.json", "frontend/src/app/nav.ts", "frontend/src/shared/roles.ts"]
+# What the stack has checks for. Rekha's standard rules without one aren't in this repo.
+capabilities = ["a11y", "ai-gate", "ask-gate", "banned-api", "boundary", "deny-read", "dep-audit", "dep-cooldown", "dep-lock", "design-tokens", "doc-fresh", "generated-path", "git-guard", "immutable-path", "immutable-record", "log-shape", "nav-map", "pii-guard", "pr-shape", "rule-test", "sast", "scoped-data", "secret-scan", "test-integrity", "ui-states"]
+
+[run]
+migrate = ["node", "backend/config/migrate.ts"]
+seed = ["node", "backend/seed.ts"]
+browser_database = ["node", "config/browser_database.ts"]
+serve = ["node", "config/server.ts"]
+schema = ["node", "backend/config/openapi.ts"]
+later = ["node", "backend/config/later.ts", "--json"]
+
+[browser_env]
+APP_ENV = "local"
+
+[sides.backend]
+folder = "backend"
+language = "typescript"
+code = ["backend/**/*.ts"]
+plant = "backend/modules/core/*.ts"
+settings = ["backend/config/**"]
+whole = "(?!backend/modules/[^/]+/).*|backend/modules/(?:(?:accounts|core|ai)/.*|[^/]+/(?:tasks|handlers|[^/]+/workflow)\\.ts)"
+loaded = "backend/modules/[^/]+/(?:tables|api|adapters)\\.ts"
+
+[sides.frontend]
+folder = "frontend"
+language = "typescript"
+code = ["frontend/**/*.ts", "frontend/**/*.tsx", "frontend/**/*.mts", "frontend/**/*.cts", "frontend/**/*.js", "frontend/**/*.jsx", "frontend/**/*.mjs", "frontend/**/*.cjs"]
+plant = "frontend/src/**/*.tsx"
+settings = ["frontend/src/lib/config.ts", "frontend/worktree.ts"]
+whole = "(?!frontend/src/).*|frontend/src/(?:app/routes/.*|main\\.tsx|app/nav\\.ts|.*\\.(?:d|gen)\\.ts)"
+loaded = ""

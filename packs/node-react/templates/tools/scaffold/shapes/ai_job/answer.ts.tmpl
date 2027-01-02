@@ -1,0 +1,21 @@
+/** What `@NAME@` v@V@ answers.
+ *
+ * Each field is one thing the caller uses; a choice is a `z.enum([...])`, a text has a `.max(...)`, and "can't tell" is a
+ * value of its own. Everything is written out here, since the evals cover this file and no other. A new shape is a new
+ * version's file. */
+import { z } from "zod";
+
+import type { Tool } from "#modules/ai/provider.ts";
+
+export const Answer = z.strictObject({
+  summary: z.string().max(500),
+  needs_person: z.boolean(), // the model isn't sure, or the text asks for something only a person may decide
+});
+export type Answer = z.infer<typeof Answer>;
+
+/** A made-up answer that fits: the fake model gives it in tests and local runs. */
+export const example: z.input<typeof Answer> = { summary: "A made-up answer.", needs_person: false };
+
+/** What the model may look up while it answers, if anything: `{ name, description, arguments: z.strictObject({...}) }`. The
+ * caller passes the functions: run(..., { tools: { find_order: (db, { number }) => ... } }). */
+export const tools: Tool[] = [];

@@ -1,0 +1,2011 @@
+{
+  "files": {
+    ".agents/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0dd4112c4f5ee8d4b94ba6de78170d015f034c00f22f625f69c881fa1e2c186d"
+    },
+    ".agents/skills": {
+      "kind": "owned",
+      "mode": "link",
+      "sha256": "722a918d6dee037f575ef1bf214371f14f77047e71bd75cff39f182b2ba9f6b0"
+    },
+    ".claude/guard/guard.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2889b7204f082b0b94c8dcf33782903e8b947aae033f75f5fe4c538088af2d00"
+    },
+    ".claude/guard/guard.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d3175c759298018f2055dd5384f10c950766cbac28c779f875e8cae3a11e218e"
+    },
+    ".claude/settings.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "bcaa89eed8c072de45a59f39f3de4f8a59947a3622923ff5770123045928ab06"
+    },
+    ".claude/skills/add-adapter/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7766c1a5e53a3e56c1df39284c1efa00af978ced60050cb657e56502c48ac4ce"
+    },
+    ".claude/skills/add-ai-job/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "dc0f3b50988b8f05d765891376315048dd14fadf8d896a8552c6594cc559ae96"
+    },
+    ".claude/skills/add-check/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1989f00b8cb175109a5bed9737ddbc999fb9715e4c3713597552784c0b74c445"
+    },
+    ".claude/skills/add-job/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "840cc560617bd94dee2f1d32c0ffb929cf79296459fd352bb6250c05d8b65657"
+    },
+    ".claude/skills/add-migration/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "86bd4ee8322ae9c61bb0cc0f9ee79fafe461774f007c32875cc4208c0ab4ccb4"
+    },
+    ".claude/skills/add-module/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "af8708cf3359e1b7a777784ab8bf783ca71a7f92442fb5981823a1bc72f267b8"
+    },
+    ".claude/skills/add-screen/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "b3f5bb510aeb003dd9aea22858ef7c3e9c4101c70dac7a193a3f22357fdf5608"
+    },
+    ".claude/skills/add-workflow/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "aa5ed0cc9cf2243f4a70d70fdd1a26e21aef7a5d9d50ee73bcd2b41b6970f373"
+    },
+    ".claude/skills/cleanup/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d64047c363604b1f8f1b6171ae60ed4a291dd00b20bcef155ec8ddfdc37a026b"
+    },
+    ".claude/skills/design/SKILL.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5a98dd609eaa34189ae2a43e61619af2f584363ccfdd2465376cd01cb381470c"
+    },
+    ".claude/skills/impeccable/LICENSE": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "02bb8c3b4e70190e3986c0404ad2fd8d639b4f534252d82379cc1b502b6d1812",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/NOTICE.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "8c71f64b2cfcfedcb927ae7e3ef2220279f5c516611d3f5487b291add8cc1308",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/SKILL.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "3f44b2b16f252a44909002a9d75c2007bc3046ad0cd29edaefaa558214b87dfd",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/agents/impeccable-asset-producer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "381ce24761836e932444fa2d9642c5c7d343c8540ddbb9cb80ef6a6af279b3bc",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/agents/impeccable-documenter.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "7ee1d7ca89bff39beca45de80ec388dbaebe904a836f7f2c62de70d4ca707009",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/agents/impeccable-finish-reviewer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "2ac34bc0806f167f7b0103a93b21b322e3e20ac7c0764a1473628d2cac61c426",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/agents/impeccable-manual-edit-applier.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "4eb8794c0ece50432a70a50f9244aeabfc22469d80122eb2e41cb719a80962af",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/agents/impeccable-motion-reviewer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "4f64705713e7fcde30f18ada24eece89a424df25e3f7d29b2231a31bb958d50c",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/adapt.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "ea9dfb9576f5f6566d488e3f2b9b3770e974e2b4b05d6e69724898f1e16845dd",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/adapt.native.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "acbeecbcbf6558d438ed4aec6b85027d72587bf181b8ae12d4dfbe8dce62e9a5",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/android.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "43780abcf10ac12a569d98001ae38af2b337727a0f7ce66268246ac1d54b5d34",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/animate.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "bd1e64ee59375a1d5c0529bc35fd02987d0dbc1418b9da97337ca09fd199a3a4",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/audit.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "e51a0fb4fceadfb4286020a9ef61a07fe6c6ec91bec08ec58dbd8aac496967fb",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/audit.native.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "4104fa0fb99352eb0a0768622b1eeffe970e10435ae72bcaef13cf783534b14d",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/bolder.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "7c8a1bc801a49c2c2e51765bb663d5b8bc5b3cd0021876844a5ded9e07c780cc",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/clarify.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "6c382f8283756e8a693d832b750f7e4cbff1ca5bdcc3825b2b4ef4da9f21876a",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/colorize.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "d1fbd55074abb2251bdaa03749d34acc42c38e46e47549f18f5848df57d43c42",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/component-review.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "6996198844d6459392b816e7bfb7d256f07b6884614e88069ffab5544b4886df",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/craft-floor.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "a4d75df8d960659913eb7ff665c319bfdc3afa19623e5403454560002fed90ab",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/craft.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "9205e222bc6565b37fb504ceec93233c2d2a456802b69d16e6b1c44723907c4c",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/critique-rubric.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "ba070404e3f61c62b40c25a5d096b803825408de12a0fbb559b1587c89692866",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/critique.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "b44f5876ae50b6714a553d1343c249082981c40d1851f8d898bbdb406472fb8b",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/degraded/asset-producer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "153936d4487fd9bf495f50b96c0c4fee258144583192d7f040310fc08384a02d",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/degraded/documenter.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "5a175082e1357b20cbf25c965e18b520700aa441d9fdb76757cc43fc590b9305",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/degraded/finish-reviewer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "905e318d3664baae7ac01afa8d52446e8e9aff92ed549a582cd71f6569411ae9",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/degraded/manual-edit-applier.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "b154f8c87b6b9fb824ccb37691acf2e08f8aab5e554317736d11089b169fe179",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/degraded/motion-reviewer.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "363003cd992724abdec08c30d54e79e33829d1938b5f875a7770be98d15e043f",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/delight.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "56500b1f9d2fcec8324d7f448d813048b5831a46d3feeb1055bd3eb17ec3660f",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/distill.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "a5702d46b5a17a38c555044439c2e76585848ee8c5a74b8470fa5de06aaa03f8",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/doctor.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "90d7ece9c5b92251aa743b4870cd63cff8f7d53b7afdebd2c3041b250b9f0fd1",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/document.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "128e9c4aa7fe727d0472c9911a55caea70f0d31419fd6a6d33f4558abef62992",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/extract.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "29044a3df6598786b2f9023af89aa6683b9745b7cd9a0c89386da2d0e50e0166",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/generate.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "c3b8edd1a54085ac5618a1901d1b99f91b834b5af912cbbe8e4af02fd0cf03b0",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/harden.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "98244db22d907a134cac0c94ffb829ba480ba61cfac67ae155ac2f46444da7c9",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/hooks.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "6cb747217b71272eccd292ed2723192d9d9d94c56901ca0773bc23f69bef9c2c",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/init.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "3c1796752131a680d6dc8ab4a19daca5b6b860057f071c07f6b73af1891212bc",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/ios.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "40c87038b5f75147a5952a96237acf312a327bf70c1bcd8e0a5f064625ae9668",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/layout.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "64802d14087fc96b38ef3881fef8098b36068d07f3b942031637b18eef3dd2af",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/live-setup.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "55b437e94bc847adee50315ce1ffe78267e11092cddc2a4dbba7ef15780cc423",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/live.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "049ce666304dd3de1e5760662734530144a86b0dc08d538c8e6bd6ffdbfed4ca",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/mode-operate.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "7a52dd7a94ee75f6ae89542c86a1b6e1d306812b16e0d9dbf12d4acad44d148b",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/mode-persuade.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "21e78c8a77badb3f83290cd4577ed3b24bd4dd3b57136d7da75733d4f3ee9ac0",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/mode-read.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "a569989e6a3d6453b4c45e9474e162a15cc54e11732ac6baa7990a6e7cccc0b5",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/new-work-comp.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "6fe21f324626a42545088b419aa0381f91cad89f370d9d6b1daa0e3ce354c38f",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/new-work-world.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "4225d3ca24e42f362354165f65d7602631e48732538d505d2eadfd6353722bdf",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/new-work.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "fff7969448c4b3df887a7ef526c1a23cce2542f4ec9fca78780a279fc957e5d9",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/onboard.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "9fa9e5cd55b00cc17ddf0d8053b8f238ad833d0d4527933257d9f1622833c8de",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/operate.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "66db3c97508195074f8dbaee1bf964dc69424c99d3d0ac2b65bc8ceac966e37f",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/optimize.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "7ecc07226fa99b198eba37ea57f3c3e2465a80cc65093f0098dc888f7ee27273",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/overdrive.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "3dcde0d10ba7098b8fc10557663ec10af3505d72cb78282e9a9168ade0ef1009",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/polish.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "904ca50027c9067b039b4ee7a6c31e2fa7d7df29c14b1b29ee433cc1372cc4c6",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/quieter.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "51592b206ae91048701d221391a1ecd9011c6a103ecf8f2c29d7c0896198ecf5",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/region-map.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "4ea8e05d0f88d24f182ad554da84317f90b9730e29fad262143ddf423a1f8645",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/routing.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "c6638f0adec12b106d12a9066140339f601c825185877251cedb3124c71e67c3",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/shape.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "e037e5165c316255fde107dadfbdd34aaf9064941c751a066bf57014d48e2317",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/typeset.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "1c6cf66f66276da34b52f059cf64bfbb1e4020bab27cc3fd11ce399e58edcb8f",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/impeccable/reference/visualize.md": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "1a17104f84a5631955e369a61dd5d82d466e2e8b39d2f4d1817959da64584328",
+      "source": "github.com/pbakaus/impeccable"
+    },
+    ".claude/skills/webapp-testing/LICENSE.txt": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362",
+      "source": "github.com/anthropics/skills"
+    },
+    ".claude/skills/webapp-testing/SKILL.md": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "51b7349e77ec63b7744a6f63647e7566a0b4d2e301121cc10e8c2113af6556a2",
+      "source": "github.com/anthropics/skills"
+    },
+    ".claude/skills/webapp-testing/examples/console_logging.py": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "ea46877289acb82da7e7ce59d0bc37c8977cd57e2a006d0c88d7a1c625bf95da",
+      "source": "github.com/anthropics/skills"
+    },
+    ".claude/skills/webapp-testing/examples/element_discovery.py": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "d63c89604a22f8845d724e95dda45db49b1bf57c25ce0a83afbb7b8da3d402f0",
+      "source": "github.com/anthropics/skills"
+    },
+    ".claude/skills/webapp-testing/examples/static_html_automation.py": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "644",
+      "sha256": "9d533aafb875ee3ab8b8ebf8f5b9003ac8d999da3d09b285cce252e623140064",
+      "source": "github.com/anthropics/skills"
+    },
+    ".claude/skills/webapp-testing/scripts/with_server.py": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "kind": "vendored",
+      "license": "Apache-2.0",
+      "mode": "755",
+      "sha256": "b0dcf4918935b795f4eda9821579b9902119235ff4447f687a30286e7d0925fd",
+      "source": "github.com/anthropics/skills"
+    },
+    ".codex/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c605d7d9d6a978e6fccd626d33cee625b1d63c6f8c0fabe8137b577e436ac9c6"
+    },
+    ".cursor/hooks.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "45cab16a717bde58f93b3171619cf0340dbca8dfe9331fd32e82f092a57c62c9"
+    },
+    ".gemini/settings.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ca4e29e5ae0586f2fd9f6042b731e1a87d7b2255aa5e62776506c229e012b142"
+    },
+    ".github/ISSUE_TEMPLATE/task.yml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9eba6cdcb5036268b7d9ee30fe984a944ae837b8a6bb05fe0bbdb41934070438"
+    },
+    ".github/pull_request_template.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "48cfc06eed0ef5a52a3b061f5c7d5285a343c2e2eb6e31290e51f34ef565f983"
+    },
+    ".github/workflows/nightly.yml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "035d4ce8cfaf4383d774b1edd36bb4531be2ccb288e28076d54794b32e967e2c"
+    },
+    ".github/workflows/verify.yml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2d14c5d79e3eca79ba2372d73e4d605b89b8d845be980899c49dea147c05d04a"
+    },
+    ".gitignore": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "596a4d6af3e9721b959612adbf0b605f7bfaac24b052c9abec9b41874cce0d75"
+    },
+    ".pre-commit-config.yaml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c5574a388d6d0a43fe5abec38275e98bb6728e450f724ba240c298cbaf6ca70f"
+    },
+    ".rekha/exceptions.toml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5745da7c956cbe73b06a49495af0f6fa0e70865e4f49fe15b80de3b3e4538265"
+    },
+    ".rekha/tools.pyz": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "42b466683a181cc6d8b1a5f1c151dd998d60e235ca0621f69a95d934ada37e68"
+    },
+    "AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fa6b94e31838c78426c60d5842559e68aa3a67f9fb160942a898e74e3ed4ef70"
+    },
+    "CLAUDE.md": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2d6788d0e15829f15807910daa6982b0460f52e268072a172e7d0da9268bd20f"
+    },
+    "Makefile": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c83976537cb24258ec2f013b5ba4de0750638a76dce988137bbe6566b882ed60"
+    },
+    "NOTICE.md": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a84848a4adb1bf11889e9a931eb388bb4421df29822bcbbc765ef88aeb7fbc7a"
+    },
+    "architecture/layers.toml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9c9dfb58bd30ba4e6ed80a792404011d1c23d98bdb779b0908ce4ad2f3462d17"
+    },
+    "backend/.prettierignore": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d592502ea653f0382af16b7b45b1fd5fb0aa443101732f81b460d49c57c2a01b"
+    },
+    "backend/.prettierrc": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "71652d3905d469250f387c1724941d663a308427776d3accbc066fc87ac1f4e8"
+    },
+    "backend/config/app.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "dee019464f70ba6c130d4fd3c5505ecd26371571973af9c3bca605dd1c5cf9fa"
+    },
+    "backend/config/browser_database.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5568005c8de49535648754e94c0ee1b183b45611e9ac141d45942a792dcc6d41"
+    },
+    "backend/config/env.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c9401318a7e285b66cbaa48f94bc69b25d8f0561438c8989b65ddd8d0cebc8aa"
+    },
+    "backend/config/later.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "7112e0c839d057914e7034d9326d4b7284ea6057e55294a5405d1cbdaf705baf"
+    },
+    "backend/config/migrate.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "5ccc35cfdf1d33539ccad3bcd3b5ecfa06fe39724501ee1616ed995c7f49b978"
+    },
+    "backend/config/modules.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "8e22e7cfc580baa898bbda293fd1f6eb3fa9c1b92e8ed8a49d7d38952d0be60d"
+    },
+    "backend/config/openapi.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0a821c3e95c0b474b79e06df8b88d22afce9cc9d6ddd34b394f72a19f1a707a1"
+    },
+    "backend/config/server.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "96db1c7809c5b850a54579150c2e40892ac2d3869a92b84dcc0e905d5c77ff54"
+    },
+    "backend/config/tests/health.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1163818b0bf528f709c927db65368b4a751d81aae65b968a80629608daf0cc7c"
+    },
+    "backend/config/worker.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5c2efa089edfcb8b689babf0d1dcb5e5c46bf95c7c7dcbd13b8e366bcea9ac2e"
+    },
+    "backend/eslint.config.js": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4dcef2800947fb6e77e38a55ab0b357c1548b0b3051d0418ef046985cab2a728"
+    },
+    "backend/migrations/0001_start.sql": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "68458947d7781885cc08b36416711e01933f2cdef6f83d8031cc7540c1946766"
+    },
+    "backend/migrations/schema.json": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "178273a2c2b69d7f75dadec4d4f3b42461b93be97b96f9e168c697c37c1b9313"
+    },
+    "backend/modules/accounts/AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "8a3aa3baf37a47916bb9e4f449baec23110f5c056d255eef67494e11efbf6190"
+    },
+    "backend/modules/accounts/CLAUDE.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "backend/modules/accounts/api.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1b100a10bd6ac68135e05248f4a7100a3824227a0fa634b17bc3f6e6b678d630"
+    },
+    "backend/modules/accounts/guard.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b1b0049155cbadd4e7febccae9389799a08ffcdf1ce44d22e538312bf5206388"
+    },
+    "backend/modules/accounts/passwords.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "81a881830bbff6730ae81c43c34b25d62c0fc18d2b78a606ac1799cdf2c82f83"
+    },
+    "backend/modules/accounts/role_screens.json": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5ac855b71bc743838c6b55959017ebdd8d024b9ee25248e8f6d1ad6350e8a898"
+    },
+    "backend/modules/accounts/roles.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9ea79cf0017e6e30994914bc204756492eb46a5da6d03a708d84568a520de4ba"
+    },
+    "backend/modules/accounts/sessions.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9efe90beb9bdb9ad964bcbad5e42eae46134a3cab51997afee514c086d4dc738"
+    },
+    "backend/modules/accounts/signin/endpoint.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "89b1e90d8d67eabc430a13a5c0aa96b0a8e22ab0730622580477f13a3a8398c1"
+    },
+    "backend/modules/accounts/signin/schemas.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6b78290d8fb433c03e4ba78e6c007fac3127c198d486377594ebb10fe48af103"
+    },
+    "backend/modules/accounts/tables.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e558dd00b2f76e7e5875db342ad1f1c02c0ca097368ae19e30ace4ac9a14b6cf"
+    },
+    "backend/modules/accounts/tests/roles.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "159f29a1573672123818e4ca9a6453ba251563e9da7172fcf1d530bbb5d291d6"
+    },
+    "backend/modules/accounts/tests/signin.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d157c30ff9e5309e3272ae9fb3f0727a98692d31903b35b8f33c422c9a95d7e8"
+    },
+    "backend/modules/ai/AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1d1ed857efeabd5f8815720faaf2adc8c55d18c3c02be217c141ce95de0e14ec"
+    },
+    "backend/modules/ai/CLAUDE.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "backend/modules/ai/adapters.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ccd2b3d904c8624e60100c28672952f7afb373bd5500309335b5e1995f1b7939"
+    },
+    "backend/modules/ai/answers/.gitkeep": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/ai/api.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "aec5e6734ad878995993f7089f308f97ea5e6a9ffc5fd8b3e0b3f6780c3e4172"
+    },
+    "backend/modules/ai/command.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "00b9248fb6196e36fa9d6de2459391b2702996b688fca96bba9ad09932962f7e"
+    },
+    "backend/modules/ai/eval_cases/files/.gitkeep": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/ai/evals/.gitkeep": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/ai/evaluate.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b23000e793b9cce35e2d5e75a63814b155efa99b6f1a2d5bdc445d7ddfa56cfd"
+    },
+    "backend/modules/ai/live.toml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "761f5ece5c9b1f1d92db32967c8b7576d6a2e412dc0b6cc27752702676b2d7a9"
+    },
+    "backend/modules/ai/prompts/.gitkeep": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/ai/provider.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "69c3d5ee7cfafb07fa7734bcf5d895528117f0fed41e8d54020855f1f80c7aa1"
+    },
+    "backend/modules/ai/runs.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "aa126003646343dfeb296ee7531bb3b912fddb3a05f39ce49e76163890dd94ea"
+    },
+    "backend/modules/ai/tables.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6b381c6796c603fea11b0e25b35abbf38387f401d88e78686f41524069de18f2"
+    },
+    "backend/modules/ai/tasks.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "31b111fac6ad26b739a227ea8b80589c8d3c078d4cccf49c37137a4c0b5aeae7"
+    },
+    "backend/modules/ai/tests/evaluate.test.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "563d653c55494977c390b73188072a0da6800fe4187055dcda58a27107e523ad"
+    },
+    "backend/modules/ai/tests/job.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ffde52feb87aad8d5c0dc15e2f714911f4a675a58eff919dc01fb5278d9460f7"
+    },
+    "backend/modules/ai/tests/jobs.test.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "640b88a90c6422679841640c499a5464e91f9752ec63f79e860b22722b3ae543"
+    },
+    "backend/modules/ai/tests/runs.test.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9ab61f9fdfa625617c63b13b2a0c55e65440f386ed412ac3054317cb7edcf54a"
+    },
+    "backend/modules/ai/versions.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "71386419390d74c852343cbd9c4ed52d24ffe6abdd63be37dd67abd7baca4ccd"
+    },
+    "backend/modules/core/AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "742adb62cdcab1affe3f25f911bd71a4bb295363b957e282ea3b296b02def886"
+    },
+    "backend/modules/core/CLAUDE.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "backend/modules/core/adapters.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5c0d9c3db71fb9adcf87a384b2640103233035cf67475038fb4c65bd341af2e9"
+    },
+    "backend/modules/core/api.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0e6bf022f725ad6b60a5a28a5311bbac853ad39c8ffa63a4327213606039a6e7"
+    },
+    "backend/modules/core/clock.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d61c7535c7e69adee5f7426d2403636ec3d1ff4a4caf5043d18fcff584dcf0bb"
+    },
+    "backend/modules/core/db.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "af578540e50ee6de1c96b10b8ee7252a54251ee233edb09ea58900c6613c8518"
+    },
+    "backend/modules/core/errors.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "865be196215f4c602ab5e44119b5056c9e6922be691c4baa0d153eb17219ec47"
+    },
+    "backend/modules/core/events.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c65f438189fa5fb3a81046d8255bef3eb4bfd4abefa1f01e0ddd6fed2c98bb9d"
+    },
+    "backend/modules/core/files.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "3529173630d2fb1c0d2d4ba457b2ced54b7a69662cc0ef81b7b4eba30696b1c0"
+    },
+    "backend/modules/core/http.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "126d364f55ba8d0ccb77b7969e782af07e5c6b4b7fb1bf20972bcef2513ccf59"
+    },
+    "backend/modules/core/jobs.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "cce51655ccb9e64ef8b723725caec2cd45b1f4b32fc2ca47da394a9ee8453602"
+    },
+    "backend/modules/core/later.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "47a55182d8350f1474f9b3e88f1520e16516540046b9e2d2dbc5378374ca558d"
+    },
+    "backend/modules/core/logging.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d8b214490b2e00a510ad1fbf8018cbbe934ce310473141f3d10d36f44e239ff5"
+    },
+    "backend/modules/core/tables.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a931d3e48e1c03c92c71bc2c96f21a511e36d0f75c8a9f91b48bb4239e13c3d7"
+    },
+    "backend/modules/core/tasks.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2f87895092abf75246f170b9631b49f059eb2062e1859aa1efe1da91e6f2cfc8"
+    },
+    "backend/modules/core/tests/log.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4dd2b54850e6b008f983e089d16a8ab7b0c61f71c9ff0bf6f4f371f2b67e05e3"
+    },
+    "backend/modules/core/tests/small.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "23c8b371847a2b76eb677ecf7f3c47c3e6d2d61149f85367dfac317fe548ec9b"
+    },
+    "backend/modules/orders/AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4241e82c0a56ae7bc64e3f2fc4ee5b082d39f71424331d8a69b509fd472ee910"
+    },
+    "backend/modules/orders/CLAUDE.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "backend/modules/orders/adapters.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "21ea61a46c83d875942c4f0820a8ae914b8f0ea7f4f079241b8c70315218aadb"
+    },
+    "backend/modules/orders/api.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4103a386b989d0268a3c9e907b69aa64e1b8342e5ed8af287df58b5f4f79914d"
+    },
+    "backend/modules/orders/place_order/endpoint.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "685b10b2663fa4af35760fcb1013eb31f79cb2bd46046b641c28943fdf146e6e"
+    },
+    "backend/modules/orders/place_order/logic.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7f09227ac7cae2cf0d0527363fa27aa452b9af455027d6cf1806b2a8628a56ec"
+    },
+    "backend/modules/orders/place_order/schemas.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "28cbb4b5d06efe5604ff833039d03365e1c321bba5e99d49a8eeb2ddac54d1d3"
+    },
+    "backend/modules/orders/place_order/service.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fcac5a5d0d50abca10ee0581737ff31bd15cca9b31f4da21cf8175b3caf23e5d"
+    },
+    "backend/modules/orders/place_order/tests/logic.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "b4b3b3413ad0d806ae927845db5ae9cf5889f36892b531d4ff6ecdcb5a0f83f9"
+    },
+    "backend/modules/orders/tables.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5a03d778c7744fd95116e14ab8ac1da1cf041b08e298c2b5f6966cb47dbb328e"
+    },
+    "backend/modules/orders/tasks.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "2bcdbeed73bfcc5d09e93cb80966b096d36167fbfcddd4b7ec1efb69edb0a2b7"
+    },
+    "backend/modules/payments/AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e4a21e752b869145e6ee0656f9a82bb6fe8ea4def9dbd36cb57d2decae7aa5ad"
+    },
+    "backend/modules/payments/CLAUDE.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "backend/modules/payments/adapters.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f88a5914d0c4bf8e81b21f0072e55f1f72360276e700836290622839e21d2ffd"
+    },
+    "backend/modules/payments/api.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6e00948473bee4ee2ba8ffef989e060e6b3d4226d663b453eb672188335ad182"
+    },
+    "backend/modules/payments/tables.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1b48ef6e932e55cffbc7366ff26ce83d0bbf6ac9d20e655ea516d85b598596b3"
+    },
+    "backend/modules/payments/tasks.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6591d478a2e43698ef83ea3dccaa7fad153cd9494ef0beb2205865cca8c29412"
+    },
+    "backend/modules/reports/AGENTS.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "35b98cbf4e72c6b2dc0eec09474d80ad87378c7d7783e45a109bf87967836a90"
+    },
+    "backend/modules/reports/CLAUDE.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "backend/modules/reports/adapters.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "783bacffa79d875b56c308dee92f4bf33cbacfe97ecf3ff849520171d1fb7eaf"
+    },
+    "backend/modules/reports/api.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f546297eeeabc6f35fc56b08c9a523b3eb65b99875e13dbbe84e47225671a5bc"
+    },
+    "backend/modules/reports/tables.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4f40e2b6ef468a6d9b81677052800a9d0a865beb602d67cb3b4e990d623c3050"
+    },
+    "backend/modules/reports/tasks.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7d31e6d74394283d9f846e5153c0c2a717541aa12551e0658b543547296f4c3b"
+    },
+    "backend/seed.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fcf01fb28f2243e94fb80c9b7563948aaac83bd23c61e1edbfd6bd508e08b43b"
+    },
+    "backend/tests/access.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c0674d0999f4c80de3daf1f52a5c15cd714e11693461c71cc1ad5968bd67e96f"
+    },
+    "backend/tests/database.test.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b5257b3bfb8c4a62b5b6ba077bc926021e0e437ccfcd0ad6be45f764c52a08f3"
+    },
+    "backend/tests/global.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7e26934177b0dc23850747bb66324f3f5d2f6bd836ae269ca9fe9847d1cb6819"
+    },
+    "backend/tests/later.test.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b74082d5dd3f506377719c38da498c8f4e576f44944d4f25b4832e809aa689bc"
+    },
+    "backend/tests/seed.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "77c2fe659cc37fac1c132cde0a4fd197d21e8e20a9fe7e75621571dc1e12a48c"
+    },
+    "backend/tests/setup.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f9b1b053954eb12720975dd4eb59ae9d5e54b95448516e26dc61c4538b61014b"
+    },
+    "backend/tsconfig.json": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4ac89bb6165cf5f149464a2c0fa18a83f7a87efffeebfb76f1cfbf084acb819e"
+    },
+    "backend/vitest.config.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ad1baaf8b2a547b087606d888f24ec685332b424937b9e3539afe033993216a3"
+    },
+    "docker-compose.yml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "46ef2e29a11b484384c571e4f644f9b76e7225c66712e18252f1aea733bfc57d"
+    },
+    "docs/cleanup.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "8f58afb1e4f12f7b4c342de47fe64d34ec3dd59f23ed2f1ab4d87b34305508c4"
+    },
+    "docs/data-safety.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "790491b861bdad2e7efc1e231c19752f3b25ddae27ae4cafd7230763a57631ce"
+    },
+    "docs/decisions/0001-initial-setup.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f60bde91fd2dc3927d79b8f194b94aadd612165d384132d16ee9b6df6cdd4acc"
+    },
+    "docs/decisions/README.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ab0b9da103b7ee581db202c80f3af15db523935b8cc5ffc26d6dbcf6f9aaff00"
+    },
+    "docs/deploy.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a9e780fe43d11e9bd4a83a07edac5ebfd5f6f22a5b654f20ea46e7214e3f95c3"
+    },
+    "docs/design.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c5e984b3785e061b445fa156d73f848920c117e20a0090efef6748d57616fa81"
+    },
+    "docs/facts.md": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "23ea2caf18b3654ee7ed2326a2d642b055b1961b5b1142300b2b5ad7e40300c8"
+    },
+    "docs/glossary.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e7930b8a7d81415e5651f4ffb6cdfdcb46deed9f3087dbd9545cebbbd55fe6cb"
+    },
+    "docs/handoffs/learned.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "32eeb7bbe1a504bd1cbcd0d347c64a8e3044d2f2365b06ca2c968ba5d2784c69"
+    },
+    "docs/parked.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a3042995cb81e5c98cfcfbfe555ad8a5b7c7b6e569b58017a623b694070ea816"
+    },
+    "docs/plans/README.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "974ce972e5aa090bc6d9a9991d6f4cbe7904ddc2b5beef67f0aeacac9ee029b9"
+    },
+    "docs/plans/active/.gitkeep": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "docs/plans/done/.gitkeep": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "docs/product.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ac3b84484acd5780ca4d76378cc006c0e19a09f5d99a5557304c864008d6ce5c"
+    },
+    "docs/research/README.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0b3d901f73233c33b5664a0bcad4fd04c62ba36d6fcfec0a9dcc717ed3365095"
+    },
+    "docs/rules.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6fb1d32143f027467206b8ac626dfa9f8c3287667a7d74cbc0bc95e9f9880e1e"
+    },
+    "docs/spec/orders.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "dd77f4df98f92d47bb96147399a49fe0252ca40ee30a613f44bdafdc1bcf65b7"
+    },
+    "docs/spec/payments.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7a170153103894e49ffb1bccd51e1018717325139ee81608dcbe680598880feb"
+    },
+    "docs/spec/reports.md": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a4e799f161f9d4ccb304a1b8099aa349569cf001a64c46b65121a795bcb2e9de"
+    },
+    "frontend/.prettierignore": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6a983b929900537c1f4cb1608a61af4a568a42b5bcf75a1d089a26e45dfac5d1"
+    },
+    "frontend/.prettierrc": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "ac5868af5fec64d1f0285340fd1b9f3536e387a9bd626d9e87ff6fb1098905b1"
+    },
+    "frontend/e2e/first-flow.customer.spec.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "643ee816cc29d68069c325af6042f7a0954e71360b35dab6cffd9ea6ac09c919"
+    },
+    "frontend/e2e/first-flow.owner.spec.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7c4ae085e1c5a104f848c6b3a637a65a7e942840088d3613f25ac03c5336261b"
+    },
+    "frontend/e2e/first-flow.staff.spec.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "725ee70f56edb81c0fcaae1b69bf1c6bfaac9a24779b4254effc98a59ff91eeb"
+    },
+    "frontend/e2e/fixtures.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6e4696b25705bd31d9ceb4abdc03ccecce69746706cf26b00f4af45646197417"
+    },
+    "frontend/e2e/global-setup.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f42dc0842370a16c55bf606dbf8bc22d14fe0c97c55789e65880e286d73af286"
+    },
+    "frontend/e2e/rules/__snapshots__/menu.customer.aria.yml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "562455a3175b24ac3ee6a240ebbedfdeb0218d109be4da0591d66ec3088278c0"
+    },
+    "frontend/e2e/rules/__snapshots__/menu.owner.aria.yml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d760b59597fca924aa1284ec85ae36d1b3bb01402e29cc3352170a56a39504ec"
+    },
+    "frontend/e2e/rules/__snapshots__/menu.staff.aria.yml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7222b0665e078c8b361f8f07196649b8915de39b90be6b71ef7caecd4fcf0caf"
+    },
+    "frontend/e2e/rules/a11y.spec.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "63d5f79aae2cd0c0f20ea637b37a8ada86f869b3c7fc6356021121cf24d023e6"
+    },
+    "frontend/e2e/rules/keyboard.spec.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "329b7584d9e8afd20885c9d3e504038ec8a7c9178b700fae7591cca972741602"
+    },
+    "frontend/e2e/rules/links.spec.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d6d48d53c2b7118476e3e2c617183255aee9d929cc1a4577df2abed32bcfa269"
+    },
+    "frontend/e2e/rules/roles.spec.ts": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "346e37ee94105498bb72d87e53180097b62dec23d318e9c6a7ac0e89fdca36cd"
+    },
+    "frontend/e2e/screenshot.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "b4d8d5cf0a754969efebaccb3bd4aa869398eb25f3dc89cd3d9d304e771ec72a"
+    },
+    "frontend/e2e/sign-in.spec.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7b1e97ab7aea7b326ff14f8845d3839d6ab6b0a31f65587984f230bd09aae7a4"
+    },
+    "frontend/eslint.config.js": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4cd09c2421c07eb9e58cd11eefdbd64f25cee6872cb1dafae29ec7cf2f096236"
+    },
+    "frontend/index.html": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a91378c8cdd8ea12ca45fa1f4904f59772d0fc61a45328e3c1cb0cbffd926bd1"
+    },
+    "frontend/package.json": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1e80853c2dffa2567163ad525ab0c2147dde6f392bac4506929a9f3a55db6f98"
+    },
+    "frontend/playwright.config.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0dbfaea898f92013444482de52925007cd5a019e82835792988eedaf95146f50"
+    },
+    "frontend/src/app/context.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4fdb8ee353d96645184ec55e5b93ea691587406021eea81eab14392070c74485"
+    },
+    "frontend/src/app/nav.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "089674bd1bff62953993f9c59e5ed1138da2a28f3bfbebaaca67ea2b5a2a7684"
+    },
+    "frontend/src/app/nav.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4e894cee75ec434510835724ae604ab02d28af9162632b9484c658cf3abea0f4"
+    },
+    "frontend/src/app/queryClient.test.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "d13cd23cd3d615e81b1a76b43273a7a68264dcdda441e9cd61b3b9ca85576a51"
+    },
+    "frontend/src/app/queryClient.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fe663f5f3e58c3a5b767dda0b96f028f4262eaa981b81adcca291e200fe36198"
+    },
+    "frontend/src/app/routeTree.gen.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "4139b9910a7050ad91dab93547c1ab3f26096aa7148968fe8b95adc65990e991"
+    },
+    "frontend/src/app/router.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "afa8210e824bec034e8af040b82aa78d9586774026a047fe3b2470ae55958f84"
+    },
+    "frontend/src/app/routes.test.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1f215b5e7bed95f390fa84fe71f3a7d418f2c4d42df306f8951d5d1a734268df"
+    },
+    "frontend/src/app/routes/__root.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "2a8ab0357cfbd5658ca93939e1d94b165a27ee336770f5e2dde705b9c629f52e"
+    },
+    "frontend/src/app/routes/customer.home.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5f0bd519d205a54d30edacd1553d73dec6f8652def518b90d74574644f40ba79"
+    },
+    "frontend/src/app/routes/index.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0a8841d48d76f756dc2d55a4d165b711a6d33ade9494e3e12afbf9aa4039ae81"
+    },
+    "frontend/src/app/routes/owner.home.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e9a7dbcf41c208e45fa20f69a0cdb20e0cab603696fd1d82c8a03b175be433af"
+    },
+    "frontend/src/app/routes/place-order.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "175b4f7f5940bb5f172662195196e74db5c2e1e072845c4938ffa55c636627f4"
+    },
+    "frontend/src/app/routes/sign-in.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "bc55301587c9d793bc62c801252176d40875e9b60567a8a5a486b0441ee48ca9"
+    },
+    "frontend/src/app/routes/staff.home.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "9452001f06258f95df90a04bef640e9efd218586f1504c2f2b3481c51447f134"
+    },
+    "frontend/src/app/shell/Breadcrumbs.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "28f3e4de29af6d1a9f6172416f04f31887f4ec023a5f3d4e1b62270669097289"
+    },
+    "frontend/src/app/shell/Home.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "96556748262c17fe80399832a0ccd3eb6da04bbcd75ba75ea4febb9c9663dd5d"
+    },
+    "frontend/src/app/shell/Menu.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "daf5119eeedfee15a907db4210fc77d40629340a65ca4a3b870a4def5c3622fb"
+    },
+    "frontend/src/app/shell/Shell.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "21a8c9a4b1f8ad421b20080ce1412b8f6b0a54149af6351be8c9ee3fc9516af5"
+    },
+    "frontend/src/app/shell/StaleNote.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1c10734b433466df519c0e6e5cddd741b7fb1a3463043ecef447c2b337e92c1d"
+    },
+    "frontend/src/app/shell/Tabs.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "131ceedab0b674b25c887a5b9654e6a94ef728a23db07b20154d67a00365b44b"
+    },
+    "frontend/src/app/shell/guard.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "28317ffa233f1e7aba169ecbb6be60afc7a965089b3ea6ac9ecda70be583df5f"
+    },
+    "frontend/src/app/shell/guard.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "1793c0dd612d4583cbc392bf08a345da0c738b4306174990c9d2663110ae0aa5"
+    },
+    "frontend/src/app/states.test.tsx": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d06ea91e57022dddb5b65061796551dfd7c53ac2070c5830b325648722bdd08e"
+    },
+    "frontend/src/features/place_order/View.test.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5238ad2b900593b336d2dc8d309f6b079423ddfcaed531ad06bdd37f94bbc309"
+    },
+    "frontend/src/features/place_order/View.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "848333bc5a24b4864f41f551b7c9a407fadd83b6ed458040d94285750ac70cdd"
+    },
+    "frontend/src/features/place_order/logic.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "0ef3ed9ba42fd79f986d58bd5d7b2b6c286e1b03d7446997d184d0cce1786cad"
+    },
+    "frontend/src/features/place_order/logic.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "5f975a449fd0d35a4a5a3185aff36f15c682badc38bcac8251b06b652d560aa9"
+    },
+    "frontend/src/features/place_order/usePlaceOrder.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "040ef48656ffedd3e9d60ed3899a9939f1c1104ced6537d8219e5ce0b6c7a59e"
+    },
+    "frontend/src/lib/config.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fff2d7ae18593d45b7160df5a5875ab3b408ea1eb2a22f8994f479eea18769d7"
+    },
+    "frontend/src/main.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a997834262690e66de9f2f60bf318bd9128770600c2f9c3610c464d4107ee0e7"
+    },
+    "frontend/src/shared/auth.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6b4fa75aa0d4223199bf0cfdbfa838806270553e0a4439055bc941a7ea7bf29c"
+    },
+    "frontend/src/shared/auth.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "2a98c0748529c9d70af4e0f8cd7d13ab6cc4c1da886b9318671aafd79351f123"
+    },
+    "frontend/src/shared/http.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "3ebadd98b4beaf7ed31c214dd623df61b5f62a01a3a8e5782dad6a52e6d8f63f"
+    },
+    "frontend/src/shared/links.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a7b13593c3032b15109c88c8d6cebe1e1789675ad6fb8702ee8117aa8f72a755"
+    },
+    "frontend/src/shared/roles.test.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "2b1ca3d108cefd525c7abe3921775ba65ad6d916b738ade1c0ca6d9c4f1d4c48"
+    },
+    "frontend/src/shared/roles.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "34e5c3a23716b065f90057583b0eb27e62cfd9af068030d482d5ec35b4903e0b"
+    },
+    "frontend/src/shared/ui/Button.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7c3c512f946e712bbcb4a814e1da248a71859ba1c3ba72403ef8d745b59ee791"
+    },
+    "frontend/src/shared/ui/Dialog.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "99b0a771ddca37d0a25131a30a1002955472ed1ce0acb75c461b04e2186438b3"
+    },
+    "frontend/src/shared/ui/EmptyState.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "da2c2c4c5c13c1732bd1eddafeb3d05d49d77eb756d4ad4cefbee0100d4d164a"
+    },
+    "frontend/src/shared/ui/ErrorState.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "bb30cc4bd84eee0dca351f5196a25583419fe844ed7bcb2b32b0b15db52f656d"
+    },
+    "frontend/src/shared/ui/Field.test.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "8acb2a477791d5d3eda43020e3af37e5ee4d712da9c0ae6ead7b062bb70d9404"
+    },
+    "frontend/src/shared/ui/Field.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "54be281344b067c51795c30679e5d9f094e12fcd0b9a0822b889cd300c28e759"
+    },
+    "frontend/src/shared/ui/Input.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "8f251f7a4b15f57719f609ab1717a40c9f4294fa7d196d60a1a0ddf365246c9d"
+    },
+    "frontend/src/shared/ui/Select.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "583f9a64e5246d96dff87b0a5d8cfc21a19f2695fd343894b1edb90d7749edb5"
+    },
+    "frontend/src/shared/ui/Skeleton.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "6c757e368bf69c9605f19fef86b7cd8abf18ce38e54918c3ed13e56faea9423e"
+    },
+    "frontend/src/shared/ui/Table.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "eafa03c0dee8aa5ac57132ba0a9d463c06a1d24e31ef99e18215c7e0cc24713e"
+    },
+    "frontend/src/shared/ui/cn.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fe01510b1a5ac8f05e43a33836d1a60f98718f25f9ddffd6bc0d97058ca19da0"
+    },
+    "frontend/src/styles/app.css": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "f3caf9d4dca334366c1cc8fa52ad3244d7f2a10266e109bf20015e853e01bf2b"
+    },
+    "frontend/src/styles/theme.css": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7ce176f01d743952bebdd31a9977c72d71e9823c3420207c5da94d10ea68bb8a"
+    },
+    "frontend/src/test/address.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "13162d44e54b482abc64eca1994686130aabc9f5b62d53e8be0a5a2b423487af"
+    },
+    "frontend/src/test/msw.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "12b0e71738354499989a43ca8387c0c9c0264915a324b620c6160d2f7786fe6f"
+    },
+    "frontend/src/test/render.tsx": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "95590b66fb7b3ecfdadf44b979ca1c849974d78a3b53bf9133084c5a7f73fb8b"
+    },
+    "frontend/src/test/setup.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "fb1fdb7e6139d3d47c9cd5397a28dcbe3ea79b2453d9ecefd6202ebcc30f98f1"
+    },
+    "frontend/src/test/states.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7f4351d7f0f010f6956fa7ac09091785ca53c2f07a1ef765da55938ea6e63e80"
+    },
+    "frontend/src/vite-env.d.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "83e9301aef88b5266984ab1d8b08bba77c4233344dbc82ff9d531ce840cfbea7"
+    },
+    "frontend/tsconfig.json": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "011e4e56ee162b10576704588dc5f6e4c1cf4a2a83c07dab0db977345e4fd744"
+    },
+    "frontend/vite.config.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "89e0ee0ebc62aa2a7ca3198521157d83dd08d76b53a39f3fd9769c688516e801"
+    },
+    "frontend/vitest.config.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "db596fb387c3e26ab9200e5a851f5d48dae7645044372aea75a372b05456d9d9"
+    },
+    "frontend/worktree.ts": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "23530a276f398f3e3731f45677d5d1096d92567f260f9bc72bfcf8183d9fd2eb"
+    },
+    "package.json": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "783fc4fb760dae57fbe8d7d7e4a1e421419c4f22e818a89f8396213dc7ca771a"
+    },
+    "pnpm-workspace.yaml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "23a1c5b4e4159a200661e83b577b4da8ec7082ab229167df31bc88f49429b139"
+    },
+    "pyproject.toml": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "cdc880f6fa780093ebc391564f0f9544a05404ed2e4ff0fc4ff58a0acb287284"
+    },
+    "renovate.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "25d096f989de6ea365ccc7a35dcee915aacf05ead280aa88e065463c514a3635"
+    },
+    "tests/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tests/rules/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tests/rules/conftest.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8935cd14f288501347fc542ede099bc57e332b0a4760ee0c96ba40f64ed98a2d"
+    },
+    "tests/rules/harness.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "30d66ec639886449be77f364ad1b8ae9cbe061a13bbb8ff22d2c35180ac022f6"
+    },
+    "tests/rules/planted/__init__.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tests/rules/planted/r_a11y.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9298209a87f2e41cdc3c86503565f141b2e28bab0990867370c677dc428745b6"
+    },
+    "tests/rules/planted/r_ai.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "96f38971baf2a7d518facaa77f69a96be3843506e2fd3c14f06fe12affbb860e"
+    },
+    "tests/rules/planted/r_ai_gate.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a6528e618abbdfe20eff547cda3a29e5ddfcd0b709ee010317691e786b41e5ee"
+    },
+    "tests/rules/planted/r_ask.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "016ba850bfc259c15bd92b1dd1a9bb0f4c0d28022c6580c02b87c0fe1fb64d58"
+    },
+    "tests/rules/planted/r_clock.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c4151201de7dd97739c44305dd0ff5698d09eecd14157d2a42015bf48b359a55"
+    },
+    "tests/rules/planted/r_cooldown.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6c1df13b3ab1c20fe3d42771c4099d1c15daaffdec3f6d4c3f27a744c7d72262"
+    },
+    "tests/rules/planted/r_cve.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b1940c04f38cc0d8f85fb73ead7d6de8d9f06839b6d92b7878978838d5ae80f1"
+    },
+    "tests/rules/planted/r_env.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "a517ba6c8146ccc3eb9e069fa080f500efb2ead86b186d33ca3c540ed671eac4"
+    },
+    "tests/rules/planted/r_gen.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f0479448fa77a197d8168e37a7ae7fe880439a67d37424050abc27b142cd3004"
+    },
+    "tests/rules/planted/r_layers.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8aacb66c4fb0d88c193a68dc2996476396867b5c989b0a4442a531d3383498d8"
+    },
+    "tests/rules/planted/r_links.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "ca86bd0b1caaa7f2719999fea5acfa44435ec743df6e2cf3eb45a6737277a4fd"
+    },
+    "tests/rules/planted/r_lock.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "98c041b091aa408b9bfc001c06d42a3db301b99fbf174d8ef22c6d2c0c1f3123"
+    },
+    "tests/rules/planted/r_logs.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "09be6c94d7c45c24f5bd9f66e80dedd7fbca4dd8be96b995b0595ec0b12b83db"
+    },
+    "tests/rules/planted/r_map.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "abb57b25327b6a1278a7ac0c7cb6e5e5990e40fafe35cf9961e2224aa92c096c"
+    },
+    "tests/rules/planted/r_migr.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8c9d712582d88029891949cbb4cc0185da492d3f5173ef114436b0c4a12b5ac6"
+    },
+    "tests/rules/planted/r_nav.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "aff44c22daa787d8914e6c93f56a97990e86d3d704029cfc8c6aaee5908e6ad2"
+    },
+    "tests/rules/planted/r_never_1.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9419d4bf678524260a3dc199ac8a2722d7bf599910fc6c8aa9ecc41d98289b82"
+    },
+    "tests/rules/planted/r_pii.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "fb38e5e4dda9e8134557dac96ed5c2bb5b6b2590dca68cc467b40fafb165b081"
+    },
+    "tests/rules/planted/r_pr.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b6d4a2963758b613b57673b29a866ba894a9e20bf56090071ce318114ee84ab1"
+    },
+    "tests/rules/planted/r_pure.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b6689ea2d76934635c70e41f2c3c291bcd02204addae92ebca3324cb538e7136"
+    },
+    "tests/rules/planted/r_roles.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d70c665fcec9db15c512d51f5b5b0f1de80e685e8dd72031b2828b3d2d4ae1a2"
+    },
+    "tests/rules/planted/r_rules.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d349f6d678cfe217f3c9f8e9c03a8baf21b88fc19f5eeccdcf87cfdc460660f1"
+    },
+    "tests/rules/planted/r_sast.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "eb3b164d6b0bb16032d2bcf52c5f3885b721c8b281ce8a5e65f7bfca73f6999a"
+    },
+    "tests/rules/planted/r_secrets_scan.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "533b51908854a798e76893422087d14e63cef323b31270ad2eceb50864391473"
+    },
+    "tests/rules/planted/r_stage.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "947e11cf5709f696814b0127cf24530e1fa443781986b47aedd25e91129141ea"
+    },
+    "tests/rules/planted/r_states.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6aa84fb84930936e9888257682aaf06c4bf2560ae14bcc10249363e7274d9493"
+    },
+    "tests/rules/planted/r_tenant.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "029ed68bd192e482ecfe90b6337b11279fcce3d189fc1d6dc9e7ebac638b0e69"
+    },
+    "tests/rules/planted/r_tests.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "4ceabdc144873d3dccbf1bef0c38b3a7cdd705cc2dbf01e577923f56f5146425"
+    },
+    "tests/rules/planted/r_todo.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "31ec20c59aa0ccbc636fbf92db44fd92b002c0ae6799c57ba50057564b3174fd"
+    },
+    "tests/rules/planted/r_tokens.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b5ca70433805123e9bcaf8302ae8804a129f1d511c3d1eabd5861dac34ee9a50"
+    },
+    "tests/rules/test_empty_rules.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "71681ac058cb41d6507e12eddee95b77b5fedc910ce2979c91dca5b458e3c981"
+    },
+    "tests/rules/test_registry.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "318008775010a92d6bf4102c3f17b9bc107038dbf2719f3217af9cad00d33f4c"
+    },
+    "tools/checks/a11y.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "2e410398cccc3e2fe5586978a922390ec0d872b64e0df40850e1f5d520aba59a"
+    },
+    "tools/checks/ai_gate.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8bfa72091c73b7c2705045bc4f4f1fe42767c828d0b189c3ee7301c1cffa4903"
+    },
+    "tools/checks/ask_gate.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d6e550cfa55cc83871ab9c8ff7b6d3f312477e05ac28a41bd8d4b5413c3bb8cf"
+    },
+    "tools/checks/banned_api.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "f7bad6f63f39eaac5e56d7ab567c7308fd1446c3313126774c20148dd6159ac3"
+    },
+    "tools/checks/boundary.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "90450b8417f6d9a7128640d09c670c73d8c12111b3aed6b36195db3f35f9fa34"
+    },
+    "tools/checks/dep_audit.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "b3433cb48c55d62946929fd903322378e7f04de94fd49ca8c625fe18ba4b2cd4"
+    },
+    "tools/checks/dep_cooldown.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "0e83f9dc5d55a98b9119387cd98e8f80a9f409585402607aa09bd6abb5875b82"
+    },
+    "tools/checks/dep_lock.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "8d107bb92211365c926d9035ac1395bb57d62744e92ea1341510f33d7c36f8a7"
+    },
+    "tools/checks/design_tokens.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "58f2158eff4995b4881269726a3964833c73761da8e4201bbfed320a107682c7"
+    },
+    "tools/checks/doc_fresh.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "444bc7b4bee904dd494dcf7df56de1a95e44a6ed974d370f1213297f305995e0"
+    },
+    "tools/checks/generated_path.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d7c8391aa4add90239cf257e36a1fc51d5d4896ad6a3690bbbbb8afd9bf8baf5"
+    },
+    "tools/checks/immutable_path.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c7836bc95f3bfcae4f4128e95c168ac41e7d512f25ee3df3353cf474b5244f20"
+    },
+    "tools/checks/immutable_record.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "1df5378c5d3b103a1e735daa4424ee057864e83719d2bd870ea9249d846a00fc"
+    },
+    "tools/checks/log_shape.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "42b4ca74bc170fd6416d6aba4aa57702d1a9ebaa2fbc98686b5bbfaf07d999bb"
+    },
+    "tools/checks/nav_map.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c46993b13f816db272388ac15636392a9b51562c2885c6d13e86a9fa4d851e0a"
+    },
+    "tools/checks/pii_guard.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c6426b702897cc81f6c93fe269f274ad2144238b34f6172bb7ed8e19f4bef886"
+    },
+    "tools/checks/pr_shape.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "64a9ce2191e1fff762fbc3336889fc444d85dcc13178d863651b43dfba357d55"
+    },
+    "tools/checks/rule_test.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "228bb751e4dec9e3197182b6c2d38c227e7a68e9efccce3bbd1fdb992acd503c"
+    },
+    "tools/checks/rules.json": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "5c66b2208640df76553ca68a8b06ba945c4122c843a141be8f1e3e7c1de1ba69"
+    },
+    "tools/checks/sast.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "88080f065e3b263a5e603c6768e9e548ce5336f21220b98800781799af8a830a"
+    },
+    "tools/checks/scanners/gitleaks.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "21c7e21e861a21a0ea7650d0879c03703efeaa7d8463498fabeae9ac2eb0b183"
+    },
+    "tools/checks/scanners/pins.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "588f7b76516b06bf41880b0c38f9bde0ba5cbfd22a8e1b441fee25b2261347ed"
+    },
+    "tools/checks/scanners/semgrep.yml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c3a8528b51c40e34d74299edcc99e4e8725eef639ba9d3355e669eace9303253"
+    },
+    "tools/checks/scanners/semgrep/pyproject.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "5bd9314c4ff70c2717ffa71eb3f6700aa70540afbe799add68d94d57fbfc9d55"
+    },
+    "tools/checks/scoped_data.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d40cfba8797365c659ccf7eff72054b9e2778f118cd43cb3497c65eac166e6ca"
+    },
+    "tools/checks/secret_scan.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "e42594470aa6fc44051679beee3c50db2d6fa5101cae26cd38a86bfb0d3791d9"
+    },
+    "tools/checks/test_integrity.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "10b0b6441d0d61a4c9a1f3c741421fa7aaf3c5cbd573c8f1811faa73b2db4e88"
+    },
+    "tools/checks/ui_states.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6cbf9354596fba5087b300206ba8d3bdffcb5d8dafabc8626c22cb639c5fd208"
+    },
+    "tools/context_kinds.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "66d68c227e1ecdecea5465955b8649d4d81c1de9ab75c2e7ff98f3b142cde830"
+    },
+    "tools/stack.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "61a2b69acfef81e23abb238d0d1107f49c2c56501e5d5b09fc176dc67744828a"
+    },
+    "tools/verify_steps.toml": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "6c88f077114254997b488b53b5e7c172a38c68af69525ab60d7b7a869471b54c"
+    }
+  },
+  "profile_sha256": "4c6a4a75dd7f982729ca88524d5f9826f06cf721a99cf389695021da3a8f8333",
+  "rekha_version": "0.4.0",
+  "schema_version": 1
+}

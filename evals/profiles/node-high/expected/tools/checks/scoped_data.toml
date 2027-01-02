@@ -1,0 +1,12 @@
+# The scoped-data rules: every query is scoped to one organisation (section 05). The guard is
+# Postgres row level security (modules/core/db.ts); backend/tests/database.test.ts tests it.
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first). Run: tools/checks/run.py scoped-data
+
+[[instance]]
+rule = "R-TENANT"
+# Tables that are shared by every organisation on purpose, as module.Model, each with a decision.
+# ai.AiSpend is what AI cost each day, over the whole product: a total with nobody's data in it.
+exempt = ["ai.AiSpend"]
+message = "one organisation's data can reach another"
+fix = "give the table `organisationId: organisationId()` and `...inOrganisation(t)` (from #modules/core/api.ts), and read and write its rows inside scoped(organisation)"

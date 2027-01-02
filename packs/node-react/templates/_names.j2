@@ -1,0 +1,11 @@
+{#- `import { a, b } from "x";` as Prettier writes it: one line where it fits, else one name to a line. An empty name is
+    left out, so a name this repo has no use for is `"name" if ... else ""`. -#}
+{% macro listed(word, names, file) -%}
+{% set names = names | select | list %}
+{% set line = word ~ " { " ~ (names | join(", ")) ~ ' } from "' ~ file ~ '";' %}
+{% if line | length <= 130 %}{{ line }}{% else %}{{ word }} {
+{% for name in names %}
+  {{ name }},
+{% endfor %}
+} from "{{ file }}";{% endif %}
+{%- endmacro %}

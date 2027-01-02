@@ -1,0 +1,9 @@
+# The log-shape rule: an error logged inside a `catch` carries its stack (section 05).
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first); tools/checks/log_shape.py says what each key means. Run: tools/checks/run.py log-shape
+
+[[instance]]
+rule = "R-LOGS"
+only_in = ["backend/**/*.ts"]
+message = "an error is logged without its stack"
+fix = "pass the error as `err`, like log.error({ err: error, orderId }, \"The refund failed\"), so the log shows where it failed"

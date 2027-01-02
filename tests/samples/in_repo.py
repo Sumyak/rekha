@@ -35,7 +35,7 @@ def proofs(repo: Repo) -> dict[str, object]:
     asked = in_force(repo)
     need = asked["required"]
     assert isinstance(need, list)
-    harness = repo.tool("backend/tests/rules/harness.py")
+    harness = repo.tool(f"{repo.tool('tools/stack.py').RULE_TESTS}/harness.py")
     examples = []
     for rule, capability, kind in need:
         if kind == "planted":

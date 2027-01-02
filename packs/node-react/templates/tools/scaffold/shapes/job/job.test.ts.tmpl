@@ -1,0 +1,8 @@
+import { expect, test } from "vitest";
+
+import { runJob } from "#tests/setup.ts";
+
+test("@TITLE@: what it does", async () => {
+  await runJob("@MODULE@.@NAME@");
+  expect.fail("Say here what the job must have done.");
+});

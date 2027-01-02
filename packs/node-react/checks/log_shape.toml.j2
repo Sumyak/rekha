@@ -1,0 +1,14 @@
+{#- tools/checks/log_shape.toml: logged errors carry their stack (section 05). Owned: the add-check
+    skill changes it with the owner's decision, and a later render writes the same.
+    tools/checks/log_shape.py says what each key means. -#}
+# The log-shape rule: an error logged inside a `catch` carries its stack (section 05).
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first); tools/checks/log_shape.py says what each key means. Run: tools/checks/run.py log-shape
+{% for item in instances %}
+
+[[instance]]
+rule = {{ item.rule.id | toml_str }}
+only_in = ["backend/**/*.ts"]
+message = "an error is logged without its stack"
+fix = "pass the error as `err`, like log.error({ err: error, orderId }, \"The refund failed\"), so the log shows where it failed"
+{% endfor %}

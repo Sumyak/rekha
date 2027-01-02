@@ -1,0 +1,5 @@
+{% if answers.E3 %}
+
+-- Who is signed in is nobody's organisation's business.
+revoke all on sessions, sign_in_failures from app_scoped;
+{% endif %}

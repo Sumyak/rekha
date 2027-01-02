@@ -1,0 +1,14 @@
+{
+  "autoMemoryEnabled": false,
+  "permissions": {
+    "deny": ["Read(.env)", "Read(.env.local)", "Read(.env.production)", "Read(~/.ssh/**)", "Read(~/.aws/**)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|monitor|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Delete|apply_patch|grep_files",
+        "hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/guard/guard.py\"", "timeout": 10}]
+      }
+    ]
+  }
+}

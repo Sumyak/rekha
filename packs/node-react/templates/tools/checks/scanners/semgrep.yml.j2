@@ -1,0 +1,77 @@
+# R-SAST's Semgrep rules (Medium and up): flaws AI-written code often has, which the ESLint patterns in
+# tools/checks/sast.toml don't see. tools/checks/sast.py runs them over the backend's and the frontend's code, offline, with
+# `// nosemgrep` comments switched off. A rule's id is what an exception in .rekha/exceptions.toml names
+# (`<path>:<rule id>`); metadata.fix is the message's Fix line. Written by Rekha; a change is a decision (the add-check
+# skill says how).
+rules:
+{% include "react/scanners/semgrep.yml.j2" %}
+  # --- backend --------------------------------------------------------------------------------------
+  - id: redirect-to-request-data
+    languages: [typescript]
+    severity: ERROR
+    message: The response redirects to a place the request names, so a link can send a signed-in user to another site.
+    metadata:
+      fix: redirect to a fixed path, or to one from a list of your own
+    patterns:
+      - pattern: $REPLY.redirect(<... request.$WHERE ...>, ...)
+      - metavariable-regex:
+          metavariable: $WHERE
+          regex: ^(query|body|params|headers|cookies|url|originalUrl|hostname|host)$
+
+  - id: request-data-in-html
+    languages: [typescript]
+    severity: ERROR
+    message: Text from the request is sent back in an HTML response without escaping, so a link can run script in the page.
+    metadata:
+      fix: return JSON (a Zod schema in the route's `response`), and let the page show it
+    patterns:
+      - pattern-either:
+          - pattern: $REPLY.type("text/html").send(<... request.$WHERE ...>)
+          - pattern: $REPLY.type("text/html; charset=utf-8").send(<... request.$WHERE ...>)
+          - pattern: $REPLY.header("content-type", "text/html").send(<... request.$WHERE ...>)
+      - metavariable-regex:
+          metavariable: $WHERE
+          regex: ^(query|body|params|headers|cookies|url)$
+
+  - id: path-from-request-data
+    languages: [typescript]
+    severity: ERROR
+    message: A file's path is made from the request, so a path with ".." reaches any file the server can read.
+    metadata:
+      fix: keep uploads with storeFile (#modules/core/api.ts) and find them by id
+    patterns:
+      - pattern-either:
+          - pattern: readFile(<... request.$WHERE ...>, ...)
+          - pattern: readFileSync(<... request.$WHERE ...>, ...)
+          - pattern: createReadStream(<... request.$WHERE ...>, ...)
+          - pattern: writeFile(<... request.$WHERE ...>, ...)
+          - pattern: writeFileSync(<... request.$WHERE ...>, ...)
+          - pattern: $REPLY.sendFile(<... request.$WHERE ...>, ...)
+      - metavariable-regex:
+          metavariable: $WHERE
+          regex: ^(query|body|params|headers|cookies|url)$
+
+  - id: jwt-signature-not-checked
+    languages: [typescript]
+    severity: ERROR
+    message: A JSON web token is read without checking its signature, so anyone can write one.
+    metadata:
+      fix: verify it with the key and the algorithms it must use (jwt.verify, jwtVerify)
+    pattern-either:
+      - pattern: jwt.decode(...)
+      - pattern: decodeJwt(...)
+      - pattern: |
+          jwt.verify(..., {..., algorithms: [..., "none", ...], ...}, ...)
+
+  - id: any-origin-allowed
+    languages: [typescript]
+    severity: ERROR
+    message: Cross-origin requests are allowed from any site, with the user's cookies.
+    metadata:
+      fix: list the origins that may call the API; the frontend is served from the same origin and needs none
+    pattern-either:
+      - pattern: |
+          $APP.register(cors, {..., origin: true, ...})
+      - pattern: |
+          $APP.register(cors, {..., origin: "*", ...})
+      - pattern: $REPLY.header("access-control-allow-origin", "*")

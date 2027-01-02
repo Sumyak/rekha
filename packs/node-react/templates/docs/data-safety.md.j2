@@ -1,0 +1,8 @@
+{% set https_in = "backend/config/app.ts" %}
+{% set ai_kept = "- **AI jobs:** say here what each one sends to the AI provider and what of its answer is kept, when the first is built." %}
+{% set who_looked %}
+## Who looked at it
+
+Not built yet, and the law may ask for it: a record of who was shown which person's data, when, and through which part of the app. Build it with the first table about a person: a row in an append-only table (`select app_append_only('...')` in its migration) for each record an endpoint gives out, written in the same transaction as the read, with ids and never the details. Ask the owner how long the lines are kept.
+{% endset %}
+{% include "core/partials/data_safety.md.j2" %}

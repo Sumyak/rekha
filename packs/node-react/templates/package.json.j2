@@ -1,0 +1,45 @@
+{
+  "name": "app-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@{{ versions.pnpm }}",
+  "engines": {
+    "node": ">={{ versions.node }}"
+  },
+  "imports": {
+    "#config/*": "./backend/config/*",
+    "#modules/*": "./backend/modules/*",
+    "#tests/*": "./backend/tests/*"
+  },
+  "dependencies": {
+    "@fastify/cookie": "{{ versions.fastify_cookie }}",
+    "@fastify/helmet": "{{ versions.fastify_helmet }}",
+    "@fastify/multipart": "{{ versions.fastify_multipart }}",
+    "@fastify/static": "{{ versions.fastify_static }}",
+    "@fastify/swagger": "{{ versions.fastify_swagger }}",
+    "drizzle-orm": "{{ versions.drizzle_orm }}",
+    "fastify": "{{ versions.fastify }}",
+    "fastify-type-provider-zod": "{{ versions.fastify_type_provider_zod }}",
+    "openapi-types": "{{ versions.openapi_types }}",
+    "pg": "{{ versions.pg }}",
+{% if flags.has_jobs %}
+    "pg-boss": "{{ versions.pg_boss }}",
+{% endif %}
+    "pino": "{{ versions.pino }}",
+{% if flags.has_ai %}
+    "smol-toml": "{{ versions.smol_toml }}",
+{% endif %}
+    "zod": "{{ versions.zod }}"
+  },
+  "devDependencies": {
+    "@eslint/js": "{{ versions.eslint_js }}",
+    "@types/node": "{{ versions.types_node }}",
+    "@types/pg": "{{ versions.types_pg }}",
+    "drizzle-kit": "{{ versions.drizzle_kit }}",
+    "eslint": "{{ versions.eslint }}",
+    "prettier": "{{ versions.prettier }}",
+    "typescript": "{{ versions.typescript }}",
+    "typescript-eslint": "{{ versions.typescript_eslint }}",
+    "vitest": "{{ versions.vitest }}"
+  }
+}

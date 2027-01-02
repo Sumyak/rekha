@@ -1,0 +1,294 @@
+{
+ "_meta": {
+  "columns": {},
+  "schemas": {},
+  "tables": {}
+ },
+ "dialect": "postgresql",
+ "enums": {},
+ "id": "00000000-0000-0000-0000-000000000000",
+ "policies": {},
+ "prevId": "00000000-0000-0000-0000-000000000000",
+ "roles": {},
+ "schemas": {},
+ "sequences": {},
+ "tables": {
+  "public.sessions": {
+   "checkConstraints": {},
+   "columns": {
+    "expires_at": {
+     "name": "expires_at",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "timestamp with time zone"
+    },
+    "token_hash": {
+     "name": "token_hash",
+     "notNull": true,
+     "primaryKey": true,
+     "type": "text"
+    },
+    "user_id": {
+     "name": "user_id",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "bigint"
+    }
+   },
+   "compositePrimaryKeys": {},
+   "foreignKeys": {
+    "sessions_user_id_users_id_fk": {
+     "columnsFrom": [
+      "user_id"
+     ],
+     "columnsTo": [
+      "id"
+     ],
+     "name": "sessions_user_id_users_id_fk",
+     "onDelete": "cascade",
+     "onUpdate": "no action",
+     "tableFrom": "sessions",
+     "tableTo": "users"
+    }
+   },
+   "indexes": {
+    "sessions_expires_at_index": {
+     "columns": [
+      {
+       "expression": "expires_at",
+       "isExpression": false,
+       "asc": true,
+       "nulls": "last"
+      }
+     ],
+     "concurrently": false,
+     "isUnique": false,
+     "method": "btree",
+     "name": "sessions_expires_at_index",
+     "with": {}
+    },
+    "sessions_user_id_index": {
+     "columns": [
+      {
+       "expression": "user_id",
+       "isExpression": false,
+       "asc": true,
+       "nulls": "last"
+      }
+     ],
+     "concurrently": false,
+     "isUnique": false,
+     "method": "btree",
+     "name": "sessions_user_id_index",
+     "with": {}
+    }
+   },
+   "isRLSEnabled": false,
+   "name": "sessions",
+   "policies": {},
+   "schema": "",
+   "uniqueConstraints": {}
+  },
+  "public.sign_in_failures": {
+   "checkConstraints": {},
+   "columns": {
+    "at": {
+     "name": "at",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "timestamp with time zone"
+    },
+    "id": {
+     "identity": {
+      "cache": "1",
+      "cycle": false,
+      "increment": "1",
+      "maxValue": "9223372036854775807",
+      "minValue": "1",
+      "name": "sign_in_failures_id_seq",
+      "schema": "public",
+      "startWith": "1",
+      "type": "always"
+     },
+     "name": "id",
+     "notNull": true,
+     "primaryKey": true,
+     "type": "bigint"
+    },
+    "who": {
+     "name": "who",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "text"
+    }
+   },
+   "compositePrimaryKeys": {},
+   "foreignKeys": {},
+   "indexes": {
+    "sign_in_failures_who_at_index": {
+     "columns": [
+      {
+       "expression": "who",
+       "isExpression": false,
+       "asc": true,
+       "nulls": "last"
+      },
+      {
+       "expression": "at",
+       "isExpression": false,
+       "asc": true,
+       "nulls": "last"
+      }
+     ],
+     "concurrently": false,
+     "isUnique": false,
+     "method": "btree",
+     "name": "sign_in_failures_who_at_index",
+     "with": {}
+    }
+   },
+   "isRLSEnabled": false,
+   "name": "sign_in_failures",
+   "policies": {},
+   "schema": "",
+   "uniqueConstraints": {}
+  },
+  "public.stored_files": {
+   "checkConstraints": {},
+   "columns": {
+    "created_at": {
+     "default": "now()",
+     "name": "created_at",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "timestamp with time zone"
+    },
+    "data": {
+     "name": "data",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "bytea"
+    },
+    "id": {
+     "identity": {
+      "cache": "1",
+      "cycle": false,
+      "increment": "1",
+      "maxValue": "9223372036854775807",
+      "minValue": "1",
+      "name": "stored_files_id_seq",
+      "schema": "public",
+      "startWith": "1",
+      "type": "always"
+     },
+     "name": "id",
+     "notNull": true,
+     "primaryKey": true,
+     "type": "bigint"
+    },
+    "size": {
+     "name": "size",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "integer"
+    }
+   },
+   "compositePrimaryKeys": {},
+   "foreignKeys": {},
+   "indexes": {
+    "stored_files_created_at_index": {
+     "columns": [
+      {
+       "expression": "created_at",
+       "isExpression": false,
+       "asc": true,
+       "nulls": "last"
+      }
+     ],
+     "concurrently": false,
+     "isUnique": false,
+     "method": "btree",
+     "name": "stored_files_created_at_index",
+     "with": {}
+    }
+   },
+   "isRLSEnabled": false,
+   "name": "stored_files",
+   "policies": {},
+   "schema": "",
+   "uniqueConstraints": {}
+  },
+  "public.users": {
+   "checkConstraints": {},
+   "columns": {
+    "created_at": {
+     "default": "now()",
+     "name": "created_at",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "timestamp with time zone"
+    },
+    "email": {
+     "name": "email",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "text"
+    },
+    "id": {
+     "identity": {
+      "cache": "1",
+      "cycle": false,
+      "increment": "1",
+      "maxValue": "9223372036854775807",
+      "minValue": "1",
+      "name": "users_id_seq",
+      "schema": "public",
+      "startWith": "1",
+      "type": "always"
+     },
+     "name": "id",
+     "notNull": true,
+     "primaryKey": true,
+     "type": "bigint"
+    },
+    "is_active": {
+     "default": true,
+     "name": "is_active",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "boolean"
+    },
+    "password_hash": {
+     "name": "password_hash",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "text"
+    },
+    "role": {
+     "name": "role",
+     "notNull": true,
+     "primaryKey": false,
+     "type": "text"
+    }
+   },
+   "compositePrimaryKeys": {},
+   "foreignKeys": {},
+   "indexes": {},
+   "isRLSEnabled": false,
+   "name": "users",
+   "policies": {},
+   "schema": "",
+   "uniqueConstraints": {
+    "users_email_unique": {
+     "columns": [
+      "email"
+     ],
+     "name": "users_email_unique",
+     "nullsNotDistinct": false
+    }
+   }
+  }
+ },
+ "version": "7",
+ "views": {}
+}

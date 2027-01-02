@@ -1,0 +1,5 @@
+
+/** @TITLE@. The worker (`make worker`) queues it itself at these times, in the product's time zone. `at` is the moment it
+ * was due, so a run that starts late still knows its day. A second run for the same day must do no harm: a failed one runs
+ * again, and when the clocks go back a time in that hour comes twice. */
+scheduled("@MODULE@.@NAME@", "@CRON@", { tries: 3 }, (at) => Promise.reject(new Error(`Write the job here, for ${at.toISOString()}.`)));

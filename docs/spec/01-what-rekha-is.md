@@ -22,7 +22,7 @@ Teams that fixed this (OpenAI, Stripe, and the two setups this spec draws from) 
 
 - Solo founders and small teams building a real product mostly with agents.
 - Especially products where a mistake is costly (health, money, personal data), but any product gains from it.
-- v0: new repos on Python + Django and React. Other stacks come later. An app that exists, in any language, gets the lighter setup of `/rekha:adopt` (section 04).
+- New repos on Python and Django or on Node and TypeScript, both with React (R134). Other stacks come later. An app that exists, in any language, gets the lighter setup of `/rekha:adopt` (section 04).
 
 ## The five things an agent-native repo needs
 
@@ -48,7 +48,7 @@ The core idea we haven't found in a tool (the closest are written guides): **the
 ## What Rekha does not do (v0)
 
 - Write your product's features. It sets up the repo and the way work happens in it.
-- Other stacks for a new repo.
+- Stacks for a new repo beyond those two.
 - Run CI for you. It writes the CI file and a local fallback when CI can't run.
 - Promise bug-free agents. It makes mistakes rare, and caught when they happen.
 - Cost anything. Rekha is free and MIT-licensed. Its agents use your own Claude plan, and the setup is kept short so that it costs little of it.

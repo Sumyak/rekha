@@ -1,0 +1,11 @@
+/** @TITLE@: the flow's tests. They start red: fill in `given` and `effects`, see each fail for the right reason, then
+ * build until they pass. Test the endpoint that starts the flow in the feature's own tests. */
+@IMPORTS@
+
+@SCOPE@
+/** The rows the flow needs, made through each module's api.ts, and what the flow is given. */
+const given = (_db: Db): Promise<Parameters<typeof @CONST@>[@GIVEN@]> => Promise.reject(new Error("Fill in: given()."));
+/** What the flow does, read back in a form that counts (a list of rows, a number): doing it twice must show.@SEEN@ */
+const effects = (): Promise<unknown> => Promise.reject(new Error("Fill in: effects()."));
+
+@TESTS@

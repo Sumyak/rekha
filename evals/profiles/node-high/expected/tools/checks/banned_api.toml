@@ -1,0 +1,290 @@
+# The banned-api rules: what may not be used outside the places allowed (section 05).
+# Written by Rekha from .rekha/profile.json. Change it with the add-check skill (the owner's decision
+# first); tools/checks/banned_api.py says what each key means. Run: tools/checks/run.py banned-api
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+pattern = "Date.now"
+allowed = ["backend/modules/core/clock.ts"]
+message = "`Date.now()` reads the clock outside core/clock.ts"
+fix = "take the time as an argument, or call now() or today() from #modules/core/api.ts, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "backend"
+kind = "selector"
+pattern = ":matches(NewExpression[callee.name='Date'][arguments.length=0], CallExpression[callee.name='Date'])"
+allowed = ["backend/modules/core/clock.ts"]
+example = "export const planted = new Date();"
+message = "`new Date()` reads the clock outside core/clock.ts"
+fix = "take the time as an argument, or call now() or today() from #modules/core/api.ts, which a test can move"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "frontend"
+pattern = "Date.now"
+only_in = ["frontend/src/**/logic.ts"]
+message = "`Date.now()` reads the clock in logic.ts"
+fix = "pass the time in as an argument, so the logic stays pure and its tests fix the time"
+
+[[instance]]
+rule = "R-CLOCK"
+side = "frontend"
+kind = "selector"
+pattern = "NewExpression[callee.name='Date'][arguments.length=0]"
+only_in = ["frontend/src/**/logic.ts"]
+example = "export const planted = new Date();"
+message = "`new Date()` reads the clock in logic.ts"
+fix = "pass the time in as an argument, so the logic stays pure and its tests fix the time"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+pattern = "process.env"
+allowed = ["backend/config/env.ts"]
+message = "`process.env` read outside backend/config/env.ts"
+fix = "read the variable in backend/config/env.ts and use the setting it makes (`settings`)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+kind = "selector"
+pattern = ":matches(VariableDeclarator[init.name='process'] > ObjectPattern > Property[key.name='env'], ImportDeclaration[source.value=/^(node:)?process$/] > ImportSpecifier[imported.name='env'], CallExpression[callee.property.name='loadEnvFile'])"
+allowed = ["backend/config/env.ts"]
+example = "import { env } from \"node:process\";\n\nexport const planted: unknown = env;"
+message = "the environment read outside backend/config/env.ts"
+fix = "read the variable in backend/config/env.ts and use the setting it makes (`settings`)"
+
+[[instance]]
+rule = "R-ENV"
+side = "backend"
+kind = "selector"
+pattern = ":matches(ImportDeclaration[importKind!='type'], ExportNamedDeclaration[exportKind!='type'], ExportAllDeclaration[exportKind!='type'], ImportExpression)[source.value=/^(dotenv|env-var|envalid|convict|config)(\\x2F|$)/]"
+allowed = ["backend/config/env.ts"]
+example = "import \"dotenv/config\";"
+message = "a library that reads the environment used outside backend/config/env.ts"
+fix = "read the variable in backend/config/env.ts and use the setting it makes (`settings`)"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+pattern = "import.meta.env"
+allowed = ["frontend/src/lib/config.ts"]
+message = "`import.meta.env` read outside src/lib/config.ts"
+fix = "add a field to src/lib/config.ts and import it from there"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+kind = "selector"
+pattern = "VariableDeclarator[init.type='MetaProperty'] > ObjectPattern > Property[key.name='env']"
+allowed = ["frontend/src/lib/config.ts"]
+example = "const { env } = import.meta;\n\nexport const planted: unknown = env;"
+message = "`env` taken out of `import.meta` outside src/lib/config.ts"
+fix = "add a field to src/lib/config.ts and import it from there"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+pattern = "process.env"
+allowed = ["frontend/worktree.ts"]
+message = "`process.env` read outside frontend/worktree.ts"
+fix = "the page reads src/lib/config.ts; the browser tests use browserTests() from frontend/worktree.ts, and other Node scripts worktree()"
+
+[[instance]]
+rule = "R-ENV"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(VariableDeclarator[init.name='process'] > ObjectPattern > Property[key.name='env'], ImportDeclaration[source.value=/^(node:)?process$/] > ImportSpecifier[imported.name='env'])"
+allowed = ["frontend/worktree.ts"]
+example = "import { env } from \"node:process\";\n\nexport const planted: unknown = env;"
+message = "`env` taken out of `process` outside frontend/worktree.ts"
+fix = "the page reads src/lib/config.ts; the browser tests use browserTests() from frontend/worktree.ts, and other Node scripts worktree()"
+
+[[instance]]
+rule = "R-STAGE"
+side = "backend"
+kind = "selector"
+pattern = "Identifier[name=/^(FEATURE_[A-Z0-9_]+|ENABLE_[A-Z0-9_]+|[A-Z][A-Z0-9_]*_ENABLED)$/]"
+only_in = ["backend/config/**/*.ts"]
+example = "export const FEATURE_PLANTED = false;"
+message = "a feature switch (FEATURE_*, ENABLE_* or *_ENABLED) in the settings"
+fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first"
+
+[[instance]]
+rule = "R-STAGE"
+side = "backend"
+kind = "selector"
+pattern = ":matches(ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/launchdarkly|unleash|flagsmith|growthbook|openfeature/]"
+example = "import { initialize } from \"unleash-client\";\n\nexport { initialize };"
+message = "a feature-flag library"
+fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first"
+
+[[instance]]
+rule = "R-STAGE"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(Identifier[name=/^VITE_FEATURE_/], Literal[value=/^VITE_FEATURE_/])"
+example = "export const VITE_FEATURE_PLANTED = true;"
+message = "a feature switch (VITE_FEATURE_*)"
+fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first"
+
+[[instance]]
+rule = "R-STAGE"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/launchdarkly/]"
+example = "import { initialize } from \"launchdarkly-js-client-sdk\";\n\nexport { initialize };"
+message = "a feature-flag library (LaunchDarkly)"
+fix = "ship the change switched on; a switch or an \"off by default\" needs the owner's decision first"
+
+[[instance]]
+rule = "R-LINKS"
+side = "frontend"
+kind = "selector"
+pattern = "JSXAttribute[name.name=/^(to|href)$/] :matches(Literal[value=/^\\x2F/], TemplateLiteral > TemplateElement:first-child[value.raw=/^\\x2F/])"
+only_in = ["frontend/src/**"]
+allowed = ["frontend/src/shared/links.ts", "frontend/src/app/nav.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**"]
+example = "export const planted = <a href=\"/planted\">Planted</a>;"
+message = "a raw path in a link"
+fix = "use a helper from src/shared/links.ts (add one there if the page has none); nav.ts lists the screens"
+
+[[instance]]
+rule = "R-LINKS"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(Property[key.name=/^(to|href)$/], Property[key.value=/^(to|href)$/], AssignmentExpression[left.property.name=/^(to|href|location)$/], AssignmentExpression[left.name='location']) :matches(Literal[value=/^\\x2F/], TemplateLiteral > TemplateElement:first-child[value.raw=/^\\x2F/])"
+only_in = ["frontend/src/**"]
+allowed = ["frontend/src/shared/links.ts", "frontend/src/app/nav.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**"]
+example = "export const planted = { to: \"/planted\" };"
+message = "a raw path written outside src/shared/links.ts"
+fix = "use a helper from src/shared/links.ts (add one there if the page has none); nav.ts lists the screens"
+
+[[instance]]
+rule = "R-LINKS"
+side = "frontend"
+kind = "selector"
+pattern = ":matches(CallExpression[callee.property.name=/^(assign|replace)$/]:matches([callee.object.name='location'], [callee.object.property.name='location']), CallExpression[callee.property.name=/^(pushState|replaceState)$/], CallExpression[callee.property.name='open'][callee.object.name=/^(window|globalThis|self)$/]) > :matches(Literal[value=/^\\x2F/], TemplateLiteral[quasis.0.value.raw=/^\\x2F/])"
+only_in = ["frontend/src/**"]
+allowed = ["frontend/src/shared/links.ts", "frontend/src/app/nav.ts", "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx", "frontend/src/test/**"]
+example = "window.location.assign(\"/planted\");\n\nexport {};"
+message = "a raw path given to the browser's location or history"
+fix = "use a helper from src/shared/links.ts (add one there if the page has none); nav.ts lists the screens, and go there with the router (navigate or redirect)"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "Date.now"
+only_in = ["backend/modules/orders/**/logic.ts", "backend/modules/payments/**/logic.ts"]
+message = "`Date.now` used in logic.ts, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "Math.random"
+only_in = ["backend/modules/orders/**/logic.ts", "backend/modules/payments/**/logic.ts"]
+message = "`Math.random` used in logic.ts, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "process.env"
+only_in = ["backend/modules/orders/**/logic.ts", "backend/modules/payments/**/logic.ts"]
+message = "`process.env` used in logic.ts, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+pattern = "fetch"
+only_in = ["backend/modules/orders/**/logic.ts", "backend/modules/payments/**/logic.ts"]
+message = "`fetch` used in logic.ts, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "selector"
+pattern = ":matches(NewExpression[callee.name='Date'][arguments.length=0], CallExpression[callee.name='Date'])"
+only_in = ["backend/modules/orders/**/logic.ts", "backend/modules/payments/**/logic.ts"]
+example = "export const planted = new Date();"
+message = "`new Date()` reads the clock in logic.ts, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "selector"
+pattern = ":matches(ImportDeclaration[importKind!='type'], ExportNamedDeclaration[exportKind!='type'], ExportAllDeclaration[exportKind!='type'], ImportExpression)[source.value=/^(node:(?!crypto$)|drizzle-orm|pg|pg-boss|fastify|pino|#config\\x2F)/]"
+only_in = ["backend/modules/orders/**/logic.ts", "backend/modules/payments/**/logic.ts"]
+example = "import { sql } from \"drizzle-orm\";\n\nexport const planted = sql;"
+message = "logic.ts imports a package or a setting that reads or writes"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "selector"
+pattern = ":matches(ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value='node:crypto'], ImportDeclaration[importKind!='type'][source.value='node:crypto'] > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier[imported.name!=/^(createHash|createHmac|hash|timingSafeEqual)$/])"
+only_in = ["backend/modules/orders/**/logic.ts", "backend/modules/payments/**/logic.ts"]
+example = "import { randomUUID } from \"node:crypto\";\n\nexport const planted = randomUUID();"
+message = "logic.ts imports more of node:crypto than a hash (createHash, createHmac, hash, timingSafeEqual), such as chance"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "selector"
+pattern = "MemberExpression[property.name=/^(randomUUID|getRandomValues)$/]:matches([object.name='crypto'], [object.property.name='crypto'])"
+only_in = ["backend/modules/orders/**/logic.ts", "backend/modules/payments/**/logic.ts"]
+example = "export const planted = crypto.randomUUID();"
+message = "the global crypto gives chance in logic.ts, which must stay pure"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "selector"
+pattern = ":matches(ImportDeclaration[importKind!='type'], ExportNamedDeclaration[exportKind!='type'], ExportAllDeclaration[exportKind!='type'], ImportExpression)[source.value=/(^|\\x2F)(tables|service|adapters|endpoint|tasks|handlers|workflow)\\.ts$/]"
+only_in = ["backend/modules/orders/**/logic.ts", "backend/modules/payments/**/logic.ts"]
+example = "export * from \"./service.ts\";"
+message = "logic.ts imports a file that reads or writes (tables, a service, adapters, an endpoint, tasks or a workflow)"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it; a type alone is fine, as `import type`"
+
+[[instance]]
+rule = "R-PURE"
+side = "backend"
+kind = "selector"
+pattern = "ImportDeclaration[importKind!='type'][source.value=/^#modules\\x2F\\w+\\x2F|\\.\\.\\x2F\\w+\\x2F/] > :matches(ImportNamespaceSpecifier, ImportSpecifier[importKind!='type'][imported.name=/^(now|today|scoped|unscoped|transaction|notify|subscribe|later|job|scheduled|log|readFile|sendFile|storeFile|storedFiles)$/])"
+only_in = ["backend/modules/orders/**/logic.ts", "backend/modules/payments/**/logic.ts"]
+example = "import { now } from \"#modules/core/api.ts\";\n\nexport const planted = now();"
+message = "logic.ts takes the clock, the database or the log from another module"
+fix = "pass in what it needs (the time, settings, records) as arguments, and do the reading and writing in the service that calls it"
+
+[[instance]]
+rule = "R-TODO"
+side = "backend"
+kind = "todo"
+pattern = "TODO|FIXME|XXX"
+message = "a TODO without a task id or a date"
+fix = "write it as TODO(ABC-12): ... or TODO(2027-01-31): ..., or do it now"
+
+[[instance]]
+rule = "R-TODO"
+side = "frontend"
+kind = "todo"
+pattern = "TODO|FIXME|XXX"
+message = "a TODO without a task id or a date"
+fix = "write it as TODO(ABC-12): ... or TODO(2027-01-31): ..., or do it now"
+
+[[instance]]
+rule = "R-NEVER-1"
+side = "backend"
+pattern = "payment_provider"
+allowed = ["backend/modules/payments/**"]
+profile = "e9616bb53c65e76dfb826ac133b5d245bcf11fa4dcbf0e41ce5c90a2ab8ce6ed"
+message = "`payment_provider` used outside backend/modules/payments/**"
+fix = "the owner's rule: Never call the payment provider outside payments. Move this into backend/modules/payments/**, or ask the owner to change the rule"
