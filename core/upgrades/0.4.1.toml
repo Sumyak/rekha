@@ -2,7 +2,7 @@
 schema_version = 1
 
 [[change]]
-says = "Where several organisations share this app, a page now opens only the organisation of who is signed in, however its code is written. Before, one wrong line could show one organisation another's data with every check green. A page that is meant to read across them, like a head office's totals, stops working until its route says so and you said yes: an agent finds each one (`unscoped` in the code) and asks you, before this is released."
+says = "Where several organisations share this app, the app now refuses to open another organisation's data for who is signed in, also through a helper in another file. Before, one wrong line could show one organisation another's data with every check green. A page that is meant to read across them, like a head office's totals, stops working, or shows less, until its route says so and you said yes: an agent finds each one (`unscoped`, and on Django `User.objects` and `Organisation.objects`, in the code) and asks you, before this is released."
 
 [[change]]
 says = "A text with a character the database can't keep is answered as the sender's mistake, and no longer as a failure of the app."

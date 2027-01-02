@@ -26,7 +26,7 @@ declare module "fastify" {
   }
   interface FastifyInstance {
     /** Every route, and who may call it. */
-    allRoutes: { method: string; url: string; open: boolean; roles: readonly Role[] }[];
+    allRoutes: { method: string; url: string; open: boolean; roles: readonly Role[]; across?: string }[];
   }
   interface FastifyRequest {
     user: Omit<typeof users.$inferSelect, "passwordHash"> | null;
@@ -55,9 +55,10 @@ export function checkCsrf(request: FastifyRequest): void {
 export function guard(app: FastifyInstance): void {
   app.decorateRequest("user", null);
   app.decorate("allRoutes", []);
-  app.addHook("onRoute", ({ method, url, config }) => {
+  app.addHook("onRoute", ({ method, url, config, schema }) => {
+    const across = config?.across ? { across: schema?.operationId ?? "a route with no operationId" } : {};
     for (const each of [method].flat()) {
-      app.allRoutes.push({ method: each, url, open: config?.open ?? false, roles: config?.roles ?? ROLES });
+      app.allRoutes.push({ method: each, url, open: config?.open ?? false, roles: config?.roles ?? ROLES, ...across });
     }
   });
   app.addHook("onRequest", async (request) => {

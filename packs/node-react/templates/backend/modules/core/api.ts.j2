@@ -2,7 +2,7 @@
 /** The core module's public functions: the only file other modules import from `core`. */
 export { Adapter, NotSent } from "./adapters.ts";
 export { dayOf, now, today } from "./clock.ts";
-{{ listed("export", (["answerFor", "type Db", "scoped", "unscoped"] + (["wholeProduct"] if flags.has_ai else [])) if answers.E3 else ["type Db", "transaction"], "./db.ts") }}
+{{ listed("export", ["answerFor", "type Db", "scoped", "unscoped", "wholeProduct"] if answers.E3 else ["type Db", "transaction"], "./db.ts") }}
 export { Refused } from "./errors.ts";
 export { notify, subscribe } from "./events.ts";
 export { readFile, sendFile, storeFile } from "./files.ts";

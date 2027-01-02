@@ -61,13 +61,16 @@ const row = async ({ email, role, password, ...rest }: NewUser) => {
   return { ...rest, email: email.trim().toLowerCase(), role, passwordHash: await hashPassword(password) };
 };
 
-/** Make a user. There is no public sign-up: people are made by the seed data or by who runs the product. */
+/** Make a user. There is no public sign-up: people are made by the seed data or by who runs the product. A 409 when
+ * somebody signs in with this email already{% if answers.E3 %}, in any organisation: don't look first, `scoped` sees its own people only{% endif %}. */
 export async function createUser(db: Db, user: NewUser): Promise<User> {
   const [made] = await db
     .insert(users)
     .values(await row(user))
+    .onConflictDoNothing({ target: users.email })
     .returning();
-  return made!;
+  if (!made) throw new Refused(409, "Somebody already signs in with this email.");
+  return made;
 }
 
 /** Make the user, or bring the existing one back to this role and password and sign-in allowed (the seed data). */

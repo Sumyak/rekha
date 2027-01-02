@@ -1,4 +1,6 @@
 /** Who gets in, over every route there is: a route that forgets to say who may call it is closed. Written by Rekha. */
+import { readdirSync, readFileSync } from "node:fs";
+
 import { expect, test } from "vitest";
 
 import { buildApp } from "#config/app.ts";
@@ -52,6 +54,16 @@ test("a change needs the page's own token", async () => {
   expect(answer.status).toBe(422);
   const out = await signedIn.delete("/_auth/auth/session", undefined, { headers: { "x-csrftoken": "another" } });
   expect(out).toMatchObject({ status: 403, body: { detail: "This page is too old. Reload it and try again." } });
+});
+
+test("a route reads across organisations only with the owner's decision", () => {
+  const folder = new URL("../../docs/decisions/", import.meta.url);
+  const said = readdirSync(folder).map((name) => (/^\d/.test(name) ? readFileSync(new URL(name, folder), "utf8") : ""));
+  for (const { url, across } of routes) {
+    if (!across) continue;
+    const yes = `reads across organisations: \`${across}\``;
+    expect(said.some((text) => text.includes(yes)), `${url}: no decision says "${yes}" (docs/decisions/README.md)`).toBe(true);
+  }
 });
 
 test("whoever is signed in opens their own organisation only, however the code goes there", async () => {

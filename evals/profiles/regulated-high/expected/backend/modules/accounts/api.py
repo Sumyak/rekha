@@ -2,6 +2,7 @@
 
 from typing import TYPE_CHECKING, Any
 
+from django.db import IntegrityError, transaction
 from django.http import HttpRequest
 from ninja.errors import HttpError
 from ninja.security import SessionAuth
@@ -46,7 +47,7 @@ class RoleAuth(SessionAuth):
             return None
         if user.role not in self.roles:
             raise HttpError(403, "This role can't do that.")
-        answer_for(user.organisation_id, across=self.across)
+        answer_for(request, user.organisation_id, across=self.across)
         return user
 
 
@@ -84,10 +85,17 @@ def create_user(
     password: str | None = None,
     organisation: Organisation | None = None,
 ) -> "User":
-    """Make a user (used by the seed data and by tests). The role must be one of `Role`."""
+    """Make a user. The role must be one of `Role`. A 409 when somebody signs in with this email already, in any
+    organisation: don't look first, since a page sees its own organisation's people only."""
     from modules.accounts.models import User
 
-    return User.objects.create_user(email=email, role=str(role), password=password, organisation=organisation)
+    try:
+        with transaction.atomic():
+            return User.objects.create_user(email=email, role=str(role), password=password, organisation=organisation)
+    except IntegrityError as error:
+        if "(email)" not in str(error):  # the database names the column that was taken
+            raise
+        raise HttpError(409, "Somebody already signs in with this email.") from error
 
 
 def ensure_user(

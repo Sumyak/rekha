@@ -30,7 +30,7 @@ declare module "fastify" {
   }
   interface FastifyInstance {
     /** Every route, and who may call it. */
-    allRoutes: { method: string; url: string; open: boolean; roles: readonly Role[] }[];
+    allRoutes: { method: string; url: string; open: boolean; roles: readonly Role[]{% if answers.E3 %}; across?: string{% endif %} }[];
   }
   interface FastifyRequest {
     user: Omit<typeof users.$inferSelect, "passwordHash"> | null;
@@ -59,9 +59,12 @@ export function checkCsrf(request: FastifyRequest): void {
 export function guard(app: FastifyInstance): void {
   app.decorateRequest("user", null);
   app.decorate("allRoutes", []);
-  app.addHook("onRoute", ({ method, url, config }) => {
+  app.addHook("onRoute", ({ method, url, config{% if answers.E3 %}, schema{% endif %} }) => {
+{% if answers.E3 %}
+    const across = config?.across ? { across: schema?.operationId ?? "a route with no operationId" } : {};
+{% endif %}
     for (const each of [method].flat()) {
-      app.allRoutes.push({ method: each, url, open: config?.open ?? false, roles: config?.roles ?? ROLES });
+      app.allRoutes.push({ method: each, url, open: config?.open ?? false, roles: config?.roles ?? ROLES{% if answers.E3 %}, ...across{% endif %} });
     }
   });
   app.addHook("onRequest", async (request) => {

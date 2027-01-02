@@ -13,7 +13,8 @@
  *
  * While the app answers somebody who is signed in, it opens that person's organisation and no other, whichever way the
  * code goes there. Only a route with `across: true` in its `config` may, and the owner decides which
- * (docs/decisions/README.md).
+ * (docs/decisions/README.md). Nothing holds what a variable or a cache keeps from one request to the next: put the
+ * organisation in its key.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 
@@ -101,7 +102,7 @@ function allowed(organisationId: number | null): void {
 }
 
 /** One transaction that sees and changes the rows of one organisation only. */
-export function scoped<T>(organisationId: number, work: Work<T>, options: Options = {}): Promise<T> {
+export async function scoped<T>(organisationId: number, work: Work<T>, options: Options = {}): Promise<T> {
   if (!Number.isSafeInteger(organisationId)) throw new TypeError("scoped() needs an organisation's id.");
   allowed(organisationId);
   return run(work, options, (db) => enter(db, organisationId));
@@ -109,14 +110,14 @@ export function scoped<T>(organisationId: number, work: Work<T>, options: Option
 
 /** One transaction over every organisation's rows, for work that belongs to none. `why` says so in the code. A row it
  * adds needs its `organisationId` written out. */
-export function unscoped<T>(why: string, work: Work<T>, options: Options = {}): Promise<T> {
+export async function unscoped<T>(why: string, work: Work<T>, options: Options = {}): Promise<T> {
   if (!why.trim()) throw new TypeError("unscoped() needs a reason.");
   allowed(null);
   return run(work, options, (db) => enter(db, null));
 }
 
-/** `unscoped` for what belongs to the whole product and is shown to nobody, whoever is being answered: what AI cost
- * today. For Rekha's own modules. */
+/** `unscoped` whoever is being answered, for what belongs to no organisation and is shown to nobody else: what AI cost
+ * today, somebody's own sessions. For Rekha's own modules and accounts. */
 export const wholeProduct = <T>(why: string, work: Work<T>): Promise<T> => answering.exit(() => unscoped(why, work));
 
 /** The organisation in scope, or null inside `unscoped`. */

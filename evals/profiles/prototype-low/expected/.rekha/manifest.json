@@ -622,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "f1196fa9ea4dcd68d58fe9d22c692846eada0a222f1d12434836a183b24b98d8"
+      "sha256": "2bfdc7a6321ee12e4fce2becc88523998dd441237a4bf8c130a8854b9047a234"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -712,7 +712,7 @@
     "backend/config/tests/test_api_auth.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "18164c42124adcb2d850b1c89e87e1bb72acccbc0be410cb6ef177473f9d434a"
+      "sha256": "cddbb85038244e75beaeac14936f5cd6151c594686a036507da9b8b82a848a68"
     },
     "backend/config/tests/test_browser_database.py": {
       "kind": "seeded",
@@ -797,7 +797,7 @@
     "backend/modules/accounts/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "7d1954f013e911b9526f60b110ee67b4a16f3a7cda76285c0123a9cc08faea9d"
+      "sha256": "19a716ec4f3dddfadaa6a79fc7cddb42cd2120943938b2541bcdd14ff4a1e415"
     },
     "backend/modules/accounts/migrations/0001_initial.py": {
       "kind": "seeded",
@@ -862,7 +862,7 @@
     "backend/modules/accounts/tests/test_signin.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "77af3a9ae0bdf0476ee4de65cc848cb0fb419d90adaa1afdb253b32ce1148b93"
+      "sha256": "52be9a440c85e5b3aec95e755de341dedfd522674e97e898192467ef5e8abada"
     },
     "backend/modules/bookings/AGENTS.md": {
       "kind": "seeded",
@@ -942,7 +942,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ed5fb874db373bcce909356d0cc44e66e0c9e8a6a7884e37c81b7d6690f45a43"
+      "sha256": "2d0387d362e887ea70740f81db24c0288bf83afb4c10de5255d1594fa0b6083e"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",

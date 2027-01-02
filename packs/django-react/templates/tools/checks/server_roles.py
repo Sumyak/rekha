@@ -219,9 +219,9 @@ def scan_across(text: str, across: Container[str]) -> list[tuple[int, str, str]]
             f"{f'the route `{said[id(node)]}`' if said.get(id(node)) else '`across`'} reads every organisation's rows "
             "for who is signed in",
             "leave `across` off and work inside scoped(the signed-in user's organisation). Is it meant to, like a head "
-            "office's totals? The owner decides: write `auth=require_screen(..., across=True)` on the route itself, give "
-            "it an `operation_id`, then `make decision`, with their words and a `- What changed:` that starts with "
-            f"reads across organisations: `{said.get(id(node)) or '<operation id>'}`",
+            "office's totals? The owner decides: write `auth=require_screen(..., across=True)` on the route itself, "
+            "give it an `operation_id`, then `make decision`, with their words and a `- What changed:` that starts "
+            f"with reads across organisations: `{said.get(id(node)) or '<operation id>'}`",
         )
         for node in ast.walk(tree)
         if isinstance(node, ast.Call)
@@ -271,7 +271,8 @@ UNKNOWN_SCREEN = (
 
 ACROSS = (
     "from ninja import Router\n\nfrom modules.accounts.api import Role, require_role\n\nrouter = Router()\n\n\n"
-    '@router.get("/planted", auth=require_role(*Role, across=True))\ndef planted(request):\n    return {"planted": True}\n'
+    '@router.get("/planted", auth=require_role(*Role, across=True))\n'
+    'def planted(request):\n    return {"planted": True}\n'
 )
 
 

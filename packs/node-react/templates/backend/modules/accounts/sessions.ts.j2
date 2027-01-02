@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { and, count, eq, getTableColumns, gt, inArray, lt, sql } from "drizzle-orm";
 
-import { {% if answers.E3 %}type Db, {% endif %}now, Refused, {{ "unscoped" if answers.E3 else "transaction" }} } from "#modules/core/api.ts";
+import { {% if answers.E3 %}type Db, {% endif %}now, Refused, {{ "wholeProduct" if answers.E3 else "transaction" }} } from "#modules/core/api.ts";
 
 import { isPassword } from "./passwords.ts";
 import { sessions, signInFailures, users } from "./tables.ts";
@@ -15,7 +15,8 @@ const MOST = { email: 5, address: 50 }; // wrong tries in five minutes, before t
 
 const hash = (text: string): string => createHash("sha256").update(text).digest("hex");
 {% if answers.E3 %}
-const signingIn = <T>(work: (db: Db) => Promise<T>) => unscoped("nobody's organisation is known before they sign in", work);
+/** Sessions and sign-in belong to a person, in no organisation. Here too for what somebody changes of their own. */
+const signingIn = <T>(work: (db: Db) => Promise<T>) => wholeProduct("a person's own sign-in", work);
 {% else %}
 const signingIn = transaction;
 {% endif %}

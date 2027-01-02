@@ -28,7 +28,8 @@ What holds, whatever the code does through the ORM:
 - While the app answers somebody who is signed in, only their organisation opens, whichever way the code goes
   there: `scoped(another)` and `unscoped()` are refused, and `User.objects` and `Organisation.objects` give their
   own. Only a route with `auth=require_screen(..., across=True)` may read across, and the owner decides which
-  (docs/decisions/README.md).
+  (docs/decisions/README.md). A thread of its own would not know whom the app is answering, so the scoped-data check
+  refuses one; and nothing holds what a cache keeps: put the organisation in its key.
 - A request starts outside every scope, whatever an earlier one left behind in its thread. Never
   `yield` inside `with scoped(...)`: a generator's scope is its caller's too while it is paused.
 """
@@ -42,6 +43,7 @@ from typing import Any, ClassVar
 from django.apps import apps
 from django.core import checks
 from django.core.exceptions import FieldDoesNotExist
+from django.core.handlers.asgi import ASGIRequest
 from django.core.signals import request_finished, request_started
 from django.db import models
 from django.db.models import Value
@@ -81,9 +83,11 @@ def _in_scope(where: str) -> Any:
     return value
 
 
-def answer_for(organisation_id: Any, *, across: bool) -> None:
+def answer_for(request: Any, organisation_id: Any, *, across: bool) -> None:
     """Until this request ends, only this organisation opens. For accounts' guard of a route (RoleAuth)."""
-    if _before_request.get() is not None:  # a guard called by hand, outside a request, holds nobody
+    # A guard called by hand, outside a request, holds nobody. An asynchronous request has a context of its own, which
+    # ends with it and which `request_started` doesn't reach.
+    if _before_request.get() is not None or isinstance(request, ASGIRequest):
         _answering.set((organisation_id, across))
 
 

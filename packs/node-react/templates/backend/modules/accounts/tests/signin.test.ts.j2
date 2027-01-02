@@ -1,10 +1,12 @@
 import { expect, test, vi } from "vitest";
 
+import { buildApp } from "#config/app.ts";
 import { createUser, ROLES, roleScreens } from "#modules/accounts/api.ts";
 import { now, {{ "unscoped" if answers.E3 else "transaction" }} } from "#modules/core/api.ts";
-import { client } from "#tests/setup.ts";
+import { client, clientAs } from "#tests/setup.ts";
 
 import { hashPassword, isPassword } from "../passwords.ts";
+import { signOut } from "../sessions.ts";
 
 const person = { email: "Someone@Example.test", password: "a-password-for-a-test" };
 const add = () => {{ 'unscoped("a test", ' if answers.E3 else "transaction(" }}(db) => createUser(db, { ...person, role: ROLES[0]{% if answers.E3 %}, organisationId: null{% endif %} }));
@@ -20,6 +22,11 @@ test("somebody signs in, is known, and signs out", async () => {
   expect((await signIn(browser)).status).toBe(409);
   expect((await browser.delete("/_auth/auth/session")).status).toBe(401);
   expect((await browser.get("/api/accounts/me")).status).toBe(401);
+});
+
+test("an email signs in once", async () => {
+  await add();
+  await expect(add()).rejects.toMatchObject({ statusCode: 409 });
 });
 
 test("a wrong password and an unknown email get the same answer, and too many wait", async () => {
@@ -42,6 +49,12 @@ test("many tries at once don't outrun the limit", async () => {
   const answers = (await Promise.all(tries)).map(({ status }) => status);
   expect(answers.filter((status) => status === 400)).toHaveLength(5);
   expect(answers.filter((status) => status === 429)).toHaveLength(7);
+});
+
+test("a page may end the sessions of who asks", async () => {
+  const app = await buildApp(async (app) => void app.post("/out", () => signOut("a token").then(() => ({}))));
+  const somebody = await clientAs(ROLES[0], {% if answers.E3 %}null, {% endif %}app);
+  expect((await somebody.post("/made/out")).status).toBe(200);
 });
 
 test("a session ends after two weeks", async () => {

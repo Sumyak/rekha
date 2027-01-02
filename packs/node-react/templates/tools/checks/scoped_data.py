@@ -10,7 +10,8 @@ rows (modules/core/db.ts), and backend/tests/database.test.ts checks every table
   be plain);
 - only core, config and the tests reach the database themselves (`pg` and the like), or say who the app is there
   (`set role`, `set_config`, `app.organisation`);
-- only Rekha's own modules use `answerFor` and `wholeProduct`, which say whose data opens while a request is answered;
+- only accounts and Rekha's own modules use `answerFor` and `wholeProduct`, which say whose data opens while a request
+  is answered;
 - no table has a second policy (Postgres shows a row that any one of them lets through);
 - no migration takes the guard off: a policy dropped, row level security disabled, a view without `security_invoker`, or
   a `security definer` function, which both run as the tables' owner, whom no policy holds.
@@ -168,7 +169,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                         "use the `db` that scoped(...) gives",
                     )
             text = (root / rel).read_text(encoding="utf-8", errors="replace")
-            ours = rel == f"{MODULES}/accounts/guard.ts" or rel.startswith(f"{MODULES}/ai/")
+            ours = rel.startswith((f"{MODULES}/accounts/", f"{MODULES}/ai/"))
             for m in () if ours else REKHAS.finditer(text):
                 line = text.count("\n", 0, m.start()) + 1
                 broken(rel, line, f"`{m[1]}` is for Rekha's own modules", "use `inMyOrganisation(request, ...)`")

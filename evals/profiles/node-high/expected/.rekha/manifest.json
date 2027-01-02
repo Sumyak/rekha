@@ -632,7 +632,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "2026ffae9d252b4456f60d7c95889c02bb3e9162daf71a15c46833dcb7886ecc"
+      "sha256": "9136a7e16d272f3ef18fc766a7d56d396037efe04ce7f5ea8ac2466615fa6c6e"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -737,7 +737,7 @@
     "backend/modules/accounts/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "8a3aa3baf37a47916bb9e4f449baec23110f5c056d255eef67494e11efbf6190"
+      "sha256": "c22842455a3c2c7a81bc65df9144740aef565f48560839b1a021a271df33acb4"
     },
     "backend/modules/accounts/CLAUDE.md": {
       "kind": "seeded",
@@ -747,12 +747,12 @@
     "backend/modules/accounts/api.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1b100a10bd6ac68135e05248f4a7100a3824227a0fa634b17bc3f6e6b678d630"
+      "sha256": "3bafcdf2d86bb94e3138a2bf25e328a6848d441f1f76554516cb9efddb2649f7"
     },
     "backend/modules/accounts/guard.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "31367ec8b76a0d8bf655f3efa68d63fd770a8cc9f79770667d5b4ed12ad557e9"
+      "sha256": "bf56438ec976d18d949ff06c4f68bd5830a65317130b378132de797eadc41694"
     },
     "backend/modules/accounts/passwords.ts": {
       "kind": "seeded",
@@ -772,7 +772,7 @@
     "backend/modules/accounts/sessions.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "9efe90beb9bdb9ad964bcbad5e42eae46134a3cab51997afee514c086d4dc738"
+      "sha256": "f2935be8c0e32353d5f65ccb4a01a00f5e3d81fe935f8d817c7562fb15080ed8"
     },
     "backend/modules/accounts/signin/endpoint.ts": {
       "kind": "seeded",
@@ -797,7 +797,7 @@
     "backend/modules/accounts/tests/signin.test.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d157c30ff9e5309e3272ae9fb3f0727a98692d31903b35b8f33c422c9a95d7e8"
+      "sha256": "e2f9c112d779ca8d3001608c51a6577b79cf7bc98988c2c37283b424bb0160de"
     },
     "backend/modules/ai/AGENTS.md": {
       "kind": "seeded",
@@ -902,7 +902,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "602bcbe4a1293e9cd8064deff1ed9afd97ac7b7dfa604479529fa7cf2dc2c40b"
+      "sha256": "6492733c2e511a9bd5930bbabf8e3201ef0ad70339934fae65f0500387ac0c1e"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",
@@ -927,7 +927,7 @@
     "backend/modules/core/db.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "2d9ac3adfb8beeeabb0cd2d45889e93fddcb8b2095bddaeab16ac13b27b23858"
+      "sha256": "a71ef5150a3d78044e12a254d1dace4d428711cdc2f6dd5d36e59080be68aa86"
     },
     "backend/modules/core/errors.ts": {
       "kind": "seeded",
@@ -1107,7 +1107,7 @@
     "backend/tests/access.test.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d496f6ee398a85d4457d86fb984238e66122f978ef127e3b319e6aa38203db15"
+      "sha256": "b1e64e199c03db3406d8a84422a16fa9d68781f081cdbed95cc8f1f01debe6fa"
     },
     "backend/tests/database.test.ts": {
       "kind": "owned",

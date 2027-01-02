@@ -436,6 +436,10 @@ ABSTRACT = "from django.db import models\n\n\nclass Base(models.Model):\n    cla
         ),
         # Rekha's own way out of what a request may open (R137).
         ("from modules.core.api import whole_product as everyone\n", "`whole_product` is for Rekha's own modules"),
+        # What wouldn't know whom the app is answering, and everybody's emails.
+        ("import threading\n\nthreading.Thread(target=print).start()\n", "`Thread` starts a thread"),
+        ("with ThreadPoolExecutor(1) as pool:\n    pool.submit(print)\n", "`ThreadPoolExecutor` starts a thread"),
+        ("from allauth.account.models import EmailAddress\n", "`EmailAddress` lists everybody's emails"),
         # The hidden key's own name, used as a lookup.
         ("def run(User):\n    return User.objects.values_list('+__cents')\n", "a lookup through a hidden key"),
         ("def run(User):\n    return User.objects.filter(**{'x__+__cents__gt': 1})\n", "a lookup through a hidden key"),

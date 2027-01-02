@@ -632,7 +632,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "aa4533d6be2b9face3b6069a1905961c74a162c7654f14e58bbb730f8face57b"
+      "sha256": "b541c0def0ecac761e014051f227133fd548c5546531b381922c1174af38d20b"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -722,7 +722,7 @@
     "backend/config/tests/test_api_auth.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "18164c42124adcb2d850b1c89e87e1bb72acccbc0be410cb6ef177473f9d434a"
+      "sha256": "8a8ce4e262adad40ef28e2067b719ea03519c7075c161de3b8e3616d3b7104a5"
     },
     "backend/config/tests/test_browser_database.py": {
       "kind": "seeded",
@@ -807,7 +807,7 @@
     "backend/modules/accounts/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1971805d8999c8069eebe8fa187791bac74754cd42c502d3292833133fc7c5cc"
+      "sha256": "9ca6ba19d1b3f9b224747e479e15848d6979b8453e2b28bcd9ae2329a7727d7a"
     },
     "backend/modules/accounts/migrations/0001_initial.py": {
       "kind": "seeded",
@@ -877,7 +877,7 @@
     "backend/modules/accounts/tests/test_signin.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "77af3a9ae0bdf0476ee4de65cc848cb0fb419d90adaa1afdb253b32ce1148b93"
+      "sha256": "52be9a440c85e5b3aec95e755de341dedfd522674e97e898192467ef5e8abada"
     },
     "backend/modules/ai/AGENTS.md": {
       "kind": "seeded",
@@ -1017,7 +1017,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "d67c964959aa389d8c32501ca24ccf896018d8fbaba3b920f5345ed15ff2895e"
+      "sha256": "208110845ba2b7cec4b68fde8058dff184a99f35640dd9aee5c4c5ab1536f057"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",
@@ -1157,7 +1157,7 @@
     "backend/modules/core/scoping.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "3ffaadf7497e4ad4931bb5179449ac05f09ccbe8cbe281f0eb57a959fcab2e91"
+      "sha256": "fa2070174a1a0cfb05f0c5777b4da78cf16382e693ce3538e29a62daefd0fe6a"
     },
     "backend/modules/core/seen/__init__.py": {
       "kind": "owned",
@@ -1657,7 +1657,7 @@
     "backend/tests/test_scoping.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "50a199aa6a6aa9645f9295384d16c8e06a856990eaf8b48a8037e37af2b67e9a"
+      "sha256": "a148fc7132dff9016e82678fd8db8a9232783a24b4bbbe0540910b39cee49e68"
     },
     "backend/tests/test_seed.py": {
       "kind": "seeded",

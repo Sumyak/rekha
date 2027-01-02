@@ -17,6 +17,8 @@ migrations aside):
   join to an organisation's rows; and no lookup is written through a hidden key's own name (`"+__..."`);
 - no `answer_for`, `only_theirs` or `whole_product`: they say whose data opens while a request is answered, and are
   for Rekha's own modules;
+- no thread of its own (`Thread`, `ThreadPoolExecutor`, `run_in_executor`), which doesn't know whom the app is
+  answering, and no `EmailAddress`, the sign-in library's list of everybody's emails;
 - no `yield` inside `with scoped(...)` or `with unscoped(...)`: while the generator is paused, its scope
   is its caller's too, and one that is dropped half way leaves the scope behind.
 An owner's rule names its `models` instead: each definition of each must be a ScopedModel.
@@ -46,9 +48,22 @@ OUTSIDE = (
     "**/test_*.py",
     "**/conftest.py",
 )
-REKHAS = re.compile(r"\b(answer_for|only_theirs|whole_product)\b")
 LABEL = re.compile(r"([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9]*)")
 ORM = "use the ORM inside scoped(organisation) (from modules.core.api)"
+# (the words, what is wrong with them, the fix), in the code of the product's own modules
+NOT_HERE = (
+    (re.compile(r"\b(answer_for|only_theirs|whole_product)\b"), "is for Rekha's own modules", ORM),
+    (
+        re.compile(r"\b(Thread|ThreadPoolExecutor|run_in_executor)(?=\()"),
+        "starts a thread, which doesn't know whose data may open",
+        "do the work in the request itself, or after it in a background job or a later action (modules.core.api)",
+    ),
+    (
+        re.compile(r"(?<=import )(EmailAddress)\b"),
+        "lists everybody's emails, in every organisation",
+        "use `User.objects` inside the request: it gives the organisation's own people",
+    ),
+)
 
 
 def validate(instance: dict[str, Any]) -> None:
@@ -370,9 +385,10 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 continue
             app = rel.split("/")[2]
             text = (root / rel).read_text(encoding="utf-8", errors="replace")
-            for m in () if app == "ai" else REKHAS.finditer(text):
-                what, line = f"`{m[1]}` is for Rekha's own modules", text.count("\n", 0, m.start()) + 1
-                found.append(Violation(rule, rel, line, f"{message}: {what}", ORM))
+            for words, why, how in NOT_HERE if app != "ai" else ():
+                for m in words.finditer(text):
+                    line = text.count("\n", 0, m.start()) + 1
+                    found.append(Violation(rule, rel, line, f"{message}: `{m[1]}` {why}", how))
             for line, what, how in problems(text, exempt, app):
                 found.append(Violation(rule, rel, line, f"{message}: {what}", how or fix))
     return found

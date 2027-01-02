@@ -2,6 +2,7 @@
 
 from typing import TYPE_CHECKING, Any
 
+from django.db import IntegrityError, transaction
 from django.http import HttpRequest
 from ninja.errors import HttpError
 from ninja.security import SessionAuth
@@ -57,7 +58,7 @@ class RoleAuth(SessionAuth):
         if user.role not in self.roles:
             raise HttpError(403, "This role can't do that.")
 {% if answers.E3 %}
-        answer_for(user.organisation_id, across=self.across)
+        answer_for(request, user.organisation_id, across=self.across)
 {% endif %}
         return user
 
@@ -98,14 +99,21 @@ def create_user(
     organisation: Organisation | None = None,
 {% endif %}
 ) -> "User":
-    """Make a user (used by the seed data and by tests). The role must be one of `Role`."""
+    """Make a user. The role must be one of `Role`. A 409 when somebody signs in with this email already{% if answers.E3 %}, in any
+    organisation: don't look first, since a page sees its own organisation's people only{% endif %}."""
     from modules.accounts.models import User
 
+    try:
+        with transaction.atomic():
 {% if answers.E3 %}
-    return User.objects.create_user(email=email, role=str(role), password=password, organisation=organisation)
+            return User.objects.create_user(email=email, role=str(role), password=password, organisation=organisation)
 {% else %}
-    return User.objects.create_user(email=email, role=str(role), password=password)
+            return User.objects.create_user(email=email, role=str(role), password=password)
 {% endif %}
+    except IntegrityError as error:
+        if "(email)" not in str(error):  # the database names the column that was taken
+            raise
+        raise HttpError(409, "Somebody already signs in with this email.") from error
 
 
 def ensure_user(

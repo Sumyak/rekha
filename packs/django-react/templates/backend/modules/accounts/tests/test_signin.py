@@ -2,6 +2,7 @@ import json
 
 import pytest
 from django.test import Client
+from ninja.errors import HttpError
 
 from modules.accounts.api import Role, create_user
 
@@ -33,6 +34,13 @@ def test_signin_sets_a_session_cookie_and_no_token_in_the_body():
     assert client.cookies["sessionid"]["httponly"]  # the page's scripts can't read it
     assert "token" not in json.dumps(response.json()).lower()
     assert client.get("/api/accounts/me").json()["id"] == user.pk  # the cookie alone is the session
+
+
+def test_an_email_signs_in_once():
+    create_user("person@example.test", next(iter(Role)), password=PASSWORD)
+    with pytest.raises(HttpError) as raised:
+        create_user("Person@example.test", next(iter(Role)), password=PASSWORD)
+    assert raised.value.status_code == 409
 
 
 def test_a_wrong_password_signs_nobody_in():

@@ -18,16 +18,15 @@ from config.api import api, not_to_be_kept
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def opened_by_the_owner() -> set[str]:
-    """The operation ids the owner's decisions open to anyone: tools/decision.py reads them."""
+def decision() -> Any:
+    """tools/decision.py, which reads the owner's decisions. By name: the type checker reads backend/ only."""
     if str(ROOT / "tools") not in sys.path:
         sys.path.append(str(ROOT / "tools"))
-    decision: Any = importlib.import_module("decision")  # by name: the type checker reads backend/ only
-    return set(decision.open_to_anyone(ROOT))
+    return importlib.import_module("decision")
 
 
 # Operation ids anyone may call, signed in or not. `ask_` is the same address asked with HEAD.
-PUBLIC = {"get_health", "ask_health", "get_jobs_health", "ask_jobs_health"} | opened_by_the_owner()
+PUBLIC = {"get_health", "ask_health", "get_jobs_health", "ask_jobs_health"} | set(decision().open_to_anyone(ROOT))
 
 
 def operations() -> Iterator[tuple[str, str, dict]]:
