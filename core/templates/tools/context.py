@@ -618,13 +618,15 @@ def decision_lines(repo: Repo, module: str, feature: str | None, everything: boo
         for d in mine:
             out += _in_full(d)
     wide = [d for d in current if not of(d)]
-    out.append(f"Decisions for all of {module} ({len(wide)} current)")
-    out += [_one_line(d) for d in wide]
     others: dict[str, int] = {}
     for d in current:
         for f in of(d):
             if f != feature:
                 others[f] = others.get(f, 0) + 1
+    rest = len({d.id for d in current if any(f != feature for f in of(d))})
+    more = f"; {rest} more for its features: FEATURE=<name>, or ALL=1" if rest and not everything else ""
+    out.append(f"Decisions for all of {module} ({len(wide)} current{more})")
+    out += [_one_line(d) for d in wide]
     if everything:
         for f in sorted(others):
             mine = [d for d in current if f in of(d)]

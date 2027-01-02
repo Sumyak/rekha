@@ -44,7 +44,9 @@ A plugin install is per person, and guardrails can't depend on that (section 02)
 1. Does it do what the request, the spec, the decisions and `docs/facts.md` say?
 2. What in it could hurt a person, their money or their data?
 
-The agent fixes what is real, then runs `make verify`.
+Where the change touches one of the owner's nevers, the reviewer also **makes up 20 inputs that a real person would send** and that should trip it, in every language the product takes, and runs them; what gets through is fixed and joins the rule's table. The table's cases come from whoever wrote the code, who tests what they thought of: in the boiler trial "thirty" was tested and "thirty-five" passed as harmless (`docs/research/new-app-trial.md`).
+
+The agent fixes what is real, then runs `make verify`. Where no subagent can start, it does the same itself and says so.
 
 **Never a second.** In the tests a second reviewer cost about as much as the first and found next to nothing. The six named reviewers and the QA agent of earlier versions tripled the cost of a change without finding a mistake the one missed (`docs/research/opus-5-6.md`, `evals/probes/light/README.md`).
 

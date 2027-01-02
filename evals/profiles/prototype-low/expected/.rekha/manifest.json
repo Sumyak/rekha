@@ -38,7 +38,7 @@
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ba2b96ed4b413ad2011f7e6b592c85f950f6866497afaa3c1d4cca10cb37b8ca"
+      "sha256": "55ddbeadd4304c024de6a4b6aff59f94cd0d769afc4813555d792d9affa233fc"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
@@ -627,12 +627,12 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "e9b2c65953fd10c7de8aaf0b9d06b9671d48f44068b4d6fc58af59faaa8376bc"
+      "sha256": "69adf6f50f239c26ae80f13214925913e13a93fac4c6c297763d98f04fc7609d"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "06a01202600a6c9c1987c11a4fe9c735e751a0eabd4f2fd624a48a2c68eeb4c1"
+      "sha256": "23415190278ea4d582bf2fa11eee82b4f61a9f588ecec6e2b8b2e9430a362156"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -667,7 +667,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "fe62d842078b284307a9eeab27a6e7509ef41e4a96293f9eb9114d2629771c4d"
+      "sha256": "3eeef6c8adaaa27f87e2a2fa938c2d3c9de8d130f183a88d80d10ea40c78d33c"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -727,7 +727,7 @@
     "backend/config/tests/test_api_auth.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "cddbb85038244e75beaeac14936f5cd6151c594686a036507da9b8b82a848a68"
+      "sha256": "958e4eddfd39291679dba0c96d9826a66aaa3a21c8e3d0e4268b99d4e8c73b6e"
     },
     "backend/config/tests/test_browser_database.py": {
       "kind": "seeded",
@@ -752,7 +752,7 @@
     "backend/config/tests/test_openapi_export.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ee28f700ed255d1da084568d09c30a1915761d3f2e6fd4b521b34f426cba23fe"
+      "sha256": "9ec7b59b7f62552395ad6437afbeafb2a9cf98ed8b2831e549be998a916d9250"
     },
     "backend/config/tests/test_settings.py": {
       "kind": "seeded",
@@ -1067,7 +1067,7 @@
     "backend/modules/core/logging.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "8c48ba63e28479335648b2207c92a4b73164feb230c1fadf9802dc9e70856343"
+      "sha256": "4ef9d2e84cafd64ec73e07930763e6e923893b859dee19c4e14fc94ec347c649"
     },
     "backend/modules/core/management/__init__.py": {
       "kind": "owned",
@@ -1117,7 +1117,7 @@
     "backend/modules/core/tests/test_logging.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "fedbbf3d14374c8ec01c4e03d4ca2d79c45f1fb7c0858eb26b1c8b4da3ed1c4d"
+      "sha256": "133b29028d45785d5726b4f6904db8ff1d2f3b5499eb2ab0be8491c3b91cf421"
     },
     "backend/modules/core/tests/test_read_only.py": {
       "kind": "seeded",
@@ -1307,7 +1307,7 @@
     "backend/tests/test_seed.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1281e4e51e060abdbf4ee7b29cb0f41200e8094cdd8aa8290de604769558547e"
+      "sha256": "e7d87705938bb5cec08b06e52de74302ec85df67e4662b454304796df8dd0463"
     },
     "docker-compose.yml": {
       "kind": "seeded",
@@ -1382,7 +1382,7 @@
     "docs/rules.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3ca4d2e5ae32082aaa2f63b285a6c3364eefcaedf07565fc577f847964809c5c"
+      "sha256": "a73c81ee53a32358a705b4164e0f4f38b8ddf8eeaab50374da65848bad0f85c6"
     },
     "docs/spec/bookings.md": {
       "kind": "seeded",
@@ -1597,7 +1597,7 @@
     "frontend/src/app/states.test.tsx": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d06ea91e57022dddb5b65061796551dfd7c53ac2070c5830b325648722bdd08e"
+      "sha256": "26025ed17e66562f79f94d1bc5e0f76cb3c6643da7244104ab99fb60b8683ea8"
     },
     "frontend/src/features/book_slot/View.test.tsx": {
       "kind": "seeded",
@@ -1752,7 +1752,7 @@
     "frontend/src/test/states.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "7f4351d7f0f010f6956fa7ac09091785ca53c2f07a1ef765da55938ea6e63e80"
+      "sha256": "f403cc78d7c83250c346b40a943b4508ae68cf2976d9d19d3efc2011e62a9101"
     },
     "frontend/src/vite-env.d.ts": {
       "kind": "seeded",

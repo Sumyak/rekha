@@ -33,7 +33,7 @@ import tomllib
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -272,6 +272,32 @@ def run_command(argv: list[str], cwd: str, env: dict[str, str]) -> int:
     except FileNotFoundError:
         print(_missing(argv[0]), end="", file=sys.stderr)
         return 127
+
+
+_browsed: list[str] = []  # the folders in which this command has run Playwright
+
+
+def run_browser(argv: list[str], cwd: str, env: dict[str, str]) -> int:
+    """One run of Playwright, which empties test-results when it starts. What an earlier run of this same command left
+    there, screenshots and traces, is put back beside what this one leaves."""
+    results, again = ROOT / cwd / "test-results", cwd in _browsed
+    _browsed.append(cwd)
+    if not again or results.is_symlink() or not results.is_dir():
+        return run_command(argv, cwd, env)
+    logs = ROOT / ".rekha/logs"  # git ignores it: a run that is stopped leaves its files there
+    logs.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=logs, prefix="browser-") as kept:
+        before = results.rename(Path(kept, "before"))
+        try:
+            return run_command(argv, cwd, env)
+        finally:
+            # A name that starts with a dot is Playwright's or the sign-ins', which ended with that run's database.
+            for file in sorted(before.rglob("*")):
+                inside = file.relative_to(before)
+                if file.is_file() and not inside.parts[0].startswith(".") and not (results / inside).exists():
+                    with suppress(OSError):  # where this run has a file, the other had a folder
+                        (results / inside).parent.mkdir(parents=True, exist_ok=True)
+                        file.rename(results / inside)
 
 
 def at_once() -> int:
@@ -665,7 +691,9 @@ def only_tests(names: list[str]) -> int:
             for argv in runs:
                 print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
                 ran += 1
-                if run_command(argv, cwd, env):  # pytest's 5, nothing collected, is no pass here
+                browser = step.get("runner") == "playwright"
+                # pytest's 5, nothing collected, is no pass here
+                if run_browser(argv, cwd, env) if browser else run_command(argv, cwd, env):
                     failed.append(f"{step['id']}: {' '.join(argv)}")
     for what in failed if ran > 1 else []:  # last, since a run that passed may have come after it
         print(f"FAILED   {what}", flush=True)
@@ -712,7 +740,7 @@ def only_screens(step: dict[str, Any], argv: list[str]) -> int:
             return 1
     with alone(step["id"]) if step.get("alone") else nullcontext():
         print(f"running  {step['id']}: {' '.join(argv)}", flush=True)
-        return 1 if run_command(argv, step.get("cwd", "."), base_env()) else 0
+        return 1 if run_browser(argv, step.get("cwd", "."), base_env()) else 0
 
 
 def main(argv: list[str] | None = None) -> int:

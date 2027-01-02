@@ -1,4 +1,4 @@
-"""The image that the live site runs (R140), for real, on both back ends: `make try-image` builds it, and does with it
+"""The image that the live site runs (R141), for real, on both back ends: `make try-image` builds it, and does with it
 what a host does. Needs Docker and the network."""
 
 from __future__ import annotations

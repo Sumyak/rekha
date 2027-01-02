@@ -173,7 +173,7 @@ A feature asks through one function, `modules.ai.api.run(job, text, …)`, and w
 - **A job is files, reviewed like code:** a prompt for each version, the shape of its answer with the tools it may use, its eval cases, and its lines in `live.toml` (version, settings, prices, and the owner's daily limit). A version that was evaluated is never edited.
 - **The answer is held to its shape:** every field there and of its own type, none added. Text around the JSON, a cut-off answer or a refusal count as no answer.
 - **Trouble at the provider** is handled in one place: a busy model leads to the backup model at once, a failure or an unusable answer to one more try and then the backup. The backup has evals of its own.
-- **`Fallback` says why** (not live yet, no key, over the day's limit, unavailable, unusable and so on). It has no answer to read, so the type check stops a caller that forgets it, and the app works before any provider is connected.
+- **`Fallback` says why** (not live yet, no key, over the day's limit, unavailable, unusable and so on). It has no answer to read, so the type check stops a caller that forgets it, and the app works before any provider is connected. In a test, inside `ai.scripted(...)`, a job that isn't live yet answers too, at its newest version, so what its callers do with an answer is tested before it goes live.
 - **Money:** the same question isn't paid for twice, one worker at a time asks it, and about the most a request can cost is set aside before it is made (a file by its size), so workers that ask at once can't pass the day's limit together (5 USD until the owner changes it).
 - **Tools only look:** the model's calls are checked against their shape, have a limit, and run where the database refuses a change and a job can't be queued. This stops mistakes, not code written to get round it.
 - **One row a run** holds the job, version, model, tokens, cost and the answer, which is emptied after 30 days. What was sent is neither stored nor logged; email addresses and phone numbers are masked before it goes, unless a job's settings say it needs them.
@@ -192,7 +192,7 @@ A new release wipes a server's own disk, and an app looks fine while its worker 
 
 ## Going live, on any host
 
-Opus 5.6 knows the hosts, and reads their documentation when it is told to. What it kept losing time on, and once got wrong, was the app: no image, no first login, sign-in limits that one visitor could use up for everybody (`docs/research/deploying.md`). So every repo comes ready for a host that runs containers, and names none (R140):
+Opus 5.6 knows the hosts, and reads their documentation when it is told to. What it kept losing time on, and once got wrong, was the app: no image, no first login, sign-in limits that one visitor could use up for everybody (`docs/research/deploying.md`). So every repo comes ready for a host that runs containers, and names none (R141):
 
 - **One image,** the `Dockerfile`, with its base images pinned by digest (R-LOCK reads them). It is started as the app and, *(if E4)* with another command, as the worker. The worker ends with an error when the database goes away, so a host starts it again.
 - **A release step** that the host runs before a new version starts. Two at once wait in line, it gives up rather than hold up the live site behind a busy table, and when it fails the old version stays. A server of a version whose release step hasn't run says that it isn't healthy, so a host sends nobody there. On a version older than the database it changes nothing, which is what going back is.

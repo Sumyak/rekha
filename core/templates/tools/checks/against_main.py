@@ -133,6 +133,27 @@ def of(root: Path) -> Change:
     return change
 
 
+def merged(change: Change, globs: list[str]) -> list[str]:
+    """The text, as it is on main, of the files these globs match."""
+    if change.base is None:
+        return []
+    wanted = [form for g in globs for form in spelled_out(g)]
+    names = _names(git(change.root, "ls-tree", "-r", "--name-only", "-z", change.base))
+    paths = tuple(p for p in names if p and checklib.matches(p, wanted))
+    return [data.decode("utf-8", "replace") for data in _blobs_of(change.root, change.base, paths).values()]
+
+
+def before_it(root: Path, path: str) -> list[bytes]:
+    """The migrations beside this one that come before it, in order."""
+
+    def order(file: Path) -> list[tuple[int, str]]:  # 9 before 10
+        return [(int(part or 0), other) for part, other in re.findall(r"(\d*)(\D*)", file.name)]
+
+    file = root / path
+    beside = [f for f in file.parent.glob(f"*{file.suffix}") if f != file and f.is_file()]
+    return [f.read_bytes() for f in sorted(beside, key=order) if order(f) < order(file)]
+
+
 def _moved(root: Path, base: str, paths: dict[str, str]) -> dict[str, str]:
     """The files the change renamed. git sees that for files it holds; one not added yet only counts as moved when the
     same bytes left another name."""

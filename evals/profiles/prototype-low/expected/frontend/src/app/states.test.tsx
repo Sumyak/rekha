@@ -3,7 +3,7 @@
 // a screen that asks the server for data shows the loading, empty and error states, and its entry in nav.ts
 // declares all three. A screen that asks for nothing is judged by what it declares (tools/checks/ui_states.py
 // reads the code for that half). Where an endpoint's empty answer isn't a bare list, say so in
-// `src/test/states.ts`.
+// `src/test/states.ts`, and there too what the frame around every screen asks for.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -13,16 +13,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import { roles } from "../shared/roles";
 import { addressOf } from "../test/address";
 import { server, signedInAs } from "../test/msw";
-import { emptyAnswers } from "../test/states";
+import * as given from "../test/states";
 import { isDetail, screens, type Screen } from "./nav";
 import { createAppRouter } from "./router";
 
-const ME = "/api/accounts/me";
+const { emptyAnswers } = given;
+// An app made before Rekha 0.4.4 has no such list until somebody takes it in.
+const frame = (given as { askedByTheFrame?: string[] }).askedByTheFrame ?? ["/api/accounts/me"];
 let asked: string[] = [];
 
 server.events.on("request:start", ({ request }) => {
   const { pathname } = new URL(request.url);
-  if (pathname.startsWith("/api/") && pathname !== ME) asked.push(pathname);
+  if (pathname.startsWith("/api/") && !frame.includes(pathname)) asked.push(pathname);
 });
 afterEach(() => {
   asked = [];

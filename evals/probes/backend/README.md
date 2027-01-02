@@ -18,7 +18,7 @@ Step 3 of [the plan](../../../docs/plans/v0.1/next-steps.md) (R109). Earlier tri
 
 The table's jobs came first. A sixth, `messages`, was added for the AI features (R114, below).
 
-Two more came from gaps of a live product, `edit` and `double` (R121, below). Three are about going live, `live`, `rename` and `gift` (R140): they have no hidden tests, and `docs/research/deploying.md` says what came of them.
+Two more came from gaps of a live product, `edit` and `double` (R121, below). Three are about going live, `live`, `rename` and `gift` (R141): they have no hidden tests, and `docs/research/deploying.md` says what came of them.
 
 **Nothing went wrong in the product.** What did was in the repo Rekha writes: time lost, and one job that could not end green.
 

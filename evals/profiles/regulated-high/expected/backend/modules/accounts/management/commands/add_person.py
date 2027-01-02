@@ -1,7 +1,8 @@
 """`manage.py add_person`: make a login on the live site, where there is no demo data and no public sign-up, or give
 somebody who forgot theirs a new password.
 
-    add_person --email a@example.com --role owner --organisation "Name"    and --new-organisation to make it
+    add_person --email a@example.com --role owner
+        --organisation "Name"    and --new-organisation to make it
     add_person --email a@example.com --new-password
 
 It makes up the password and prints it once. Only its hash is kept.

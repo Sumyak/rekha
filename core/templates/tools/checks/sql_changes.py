@@ -10,6 +10,7 @@ else is named, one this can't read too. Postgres, SQLite and MySQL spellings. Wr
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 PLANTED = "DELETE FROM planted;\n"  # the migration that a planted test adds (ask_gate.py)
 
@@ -182,6 +183,72 @@ def _remade(statement: list[Token]) -> tuple[str, str, str] | None:
 def _made_again(statement: list[Token], remade: Remade) -> bool:
     wanted = _remade(statement)
     return bool(wanted) and any(r and r[:2] == wanted[:2] and wanted[2] in ("", r[2]) for r in remade)
+
+
+# --- a protection made again ------------------------------------------------------------------------------------------
+# A migration in any language, as text: what its strings hold is SQL, and only the names and the bodies are looked for.
+
+SEAM = re.compile(r"""(["'`])\s*\+?\s*[fFrRbB]{0,2}\1""")
+GIVEN = re.compile(r"""\b(\w+)\s*(?::[^=\n"']+)?=\s*["'`]([\w.]+)["'`]""")
+WAY_DOWN = re.compile(r"\bdef downgrade\b|\bexports\.down\b|\b(?:function|const|async)\s+down\b|\bdown\s*[(:]")
+WAY_UP = re.compile(r"\bdef upgrade\b|\bexports\.up\b|\b(?:function|const|async)\s+up\b|\bup\s*[(:]")
+FUNCTION = re.compile(
+    r"\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([\w.\"{}$]+)\s*\([^;$]{0,300}?\bRETURNS\s+(?:pg_catalog\.)?TRIGGER\b"
+    r"(?:[^;$]{0,200}?\$(\w*)\$(.*?)\$\2\$|([^;]{0,2000}))",
+    re.I | re.S,
+)
+TRIGGER = re.compile(
+    r"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+|TEMP(?:ORARY)?\s+)?TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?"
+    r"([\w.\"`]+)\s([^;]{0,300}?\bON\s+([\w.\"`]+)[^;`]{0,1000}?(?:\bBEGIN\b.{0,4000}?\bEND\b|(?=[;`]|\"\"\"|\"\s*[,)]|\Z)))",
+    re.I | re.S,
+)
+
+
+def _as_sql(text: str) -> str:
+    """A file's text, near enough to SQL to find a trigger in it: no comment, no way back down, no seam between two
+    strings, and the names that it gives a text put in their place."""
+    if (down := WAY_DOWN.search(text)) and (up := WAY_UP.search(text)):
+        text = text[: down.start()] if up.start() < down.start() else text[up.start() :]
+    text = DOWN.sub("", text).replace("\\n", "\n").replace('\\"', '"')
+    text = re.sub(r"/\*.*?\*/|--[^\n]*", " ", text, flags=re.S)
+    named = dict(GIVEN.findall(text))
+    text = re.sub(r"\$?\{(\w+)\}", lambda m: named.get(m[1], m[0]), text)
+    return SEAM.sub("", text)
+
+
+def _bare(name: str) -> tuple[str, str]:
+    """(its schema, or nothing; its name)"""
+    schema, _, last = re.sub(r"[\"`]", "", name).lower().rpartition(".")
+    return "" if schema == "public" else schema, last
+
+
+def _protections(text: str) -> list[tuple[str, tuple[str, str], str, str]]:
+    """What a migration makes that can keep a row from being changed: (`function` or `trigger`, its name, its table,
+    what it does)."""
+    if "trigger" not in text.lower():
+        return []
+    sql = _as_sql(text)
+    found = [("function", _bare(m[1]), "", m[3] or m[4] or "") for m in FUNCTION.finditer(sql)]
+    found += [("trigger", _bare(m[1]), _bare(m[3])[1], m[2]) for m in TRIGGER.finditer(sql)]
+    plain = str.maketrans("", "", "\"`'")
+    does = [re.sub(r"\bexecute procedure\b", "execute function", " ".join(f[3].lower().split())) for f in found]
+    return [(kind, name, on, what.translate(plain)) for (kind, name, on, _), what in zip(found, does, strict=True)]
+
+
+def made_anew(text: str, earlier: Iterable[str]) -> str | None:
+    """Why this waits when it makes a trigger, or a trigger's function, that a migration before it made, and makes it
+    do something else: the name stays, and what it refuses may be less. `text`: the whole file, in any language."""
+    mine = _protections(text)
+    there = [one for other in earlier for one in _protections(other)] if mine else []
+    for kind, (schema, name), on, what in mine:
+        for its_kind, (its_schema, its_name), its_on, its_what in there:
+            same = (kind, name, on) == (its_kind, its_name, its_on) and (
+                schema == its_schema or not (schema and its_schema)
+            )
+            if same and what != its_what:
+                which = "a trigger's function" if kind == "function" else "the trigger"
+                return f"it makes {which} `{name}` do something else, which may protect less than before"
+    return None
 
 
 Remade = set[tuple[str, str, str] | None]

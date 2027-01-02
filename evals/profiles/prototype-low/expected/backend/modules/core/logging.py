@@ -17,7 +17,7 @@ EMAIL = re.compile(r"(?<![\w.%+-])(?:(?!%(?:25)?40)[\w.%+-])+(?:@|%(?:25)?40)(?:
 # +44 20 7946 0958, (415) 867-5309, 98765 43210, 9876543210. Dates (2026-12-14), times and IP
 # addresses don't match: too few digits, or more groups than a phone number has.
 PHONE = re.compile(
-    r"(?<![\w.+-])(?<!\d[ .-])"
+    r"(?:(?<![\w.+-])|(?<=\\[nrt]))(?<!\d[ .-])"  # also after a line break that JSON wrote as \n
     r"(?:\+\d[\d ().-]{6,20}\d|(?:\(\d{2,5}\)\s?|\d{2,5}[ .-])\d{2,5}(?:[ .-]\d{2,5})?|\d{9,12})"
     r"(?![\w])(?![ .-]\d)"
 )

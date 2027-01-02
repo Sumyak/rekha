@@ -1,6 +1,6 @@
 # Should Rekha help an app go live?
 
-Researched and tried on 2 Jan 2027, in the cloud, with Opus 5.6 (R140). The owner asked whether Rekha helps with servers, hosts and splitting an app into services, named Railway, AWS, Google Cloud and Vercel as examples, and left the answer open: "they keep changing, or new services keep adding. So a general support maybe."
+Researched and tried on 2 Jan 2027, in the cloud, with Opus 5.6 (R141). The owner asked whether Rekha helps with servers, hosts and splitting an app into services, named Railway, AWS, Google Cloud and Vercel as examples, and left the answer open: "they keep changing, or new services keep adding. So a general support maybe."
 
 **Answer:** yes, in the app and not in the host. Every app comes ready for any host that runs containers, on one server or several. Rekha writes no host's files and no separate services.
 

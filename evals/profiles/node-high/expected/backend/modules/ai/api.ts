@@ -24,11 +24,14 @@ export { type Fallback, type Proposal, type Reason, run } from "./runs.ts";
  * list the questions are added to, as the model gets them.
  *
  *     const asked = ai.scripted(new ai.Unavailable(), new ai.Unavailable());   // the page without AI
+ *
+ * A job that isn't live yet answers from here on too, at its newest version, so its callers can be tested before it goes live.
  */
 export function scripted(...replies: Scripted[]): Question[] {
   const fake = ModelAdapter.build();
   if (!(fake instanceof FakeModelAdapter)) throw new Error("scripted() is for tests, where the model is the fake one.");
   fake.script.splice(0, Infinity, ...replies);
   fake.asked.length = 0;
+  fake.linedUp = true;
   return fake.asked;
 }
