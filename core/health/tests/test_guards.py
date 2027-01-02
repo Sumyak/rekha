@@ -262,6 +262,7 @@ def test_a_link_of_rekhas_is_held_like_a_file(guarded):
 SETTINGS_BROKEN = {
     "no hook": lambda s: s.pop("hooks"),
     "one tool left out": lambda s: s["hooks"]["PreToolUse"][0].update(matcher="Bash|Read|Write|Edit"),
+    "connectors left out": lambda s: s["hooks"]["PreToolUse"].pop(),
     "another command": lambda s: s["hooks"]["PreToolUse"][0]["hooks"][0].update(command="true"),
     "in the background": lambda s: s["hooks"]["PreToolUse"][0]["hooks"][0].update({"async": True}),
 }
@@ -275,7 +276,8 @@ def test_settings_that_no_longer_run_the_guard_fail(broken, guarded):
     path.write_text(json.dumps(data))
     [f] = failing(guarded, "guards.hooks-installed")
     assert "the guard" in f.what and "git show" in f.fix
-    assert ("Monitor" in f.what) is (broken == "one tool left out")
+    assert ("Monitor" in f.what) is (broken not in ("no hook", "connectors left out"))
+    assert ("mcp__" in f.what) is (broken == "connectors left out")
 
 
 def test_hooks_switched_off_outside_the_repos_settings_fail(guarded, own_home):
