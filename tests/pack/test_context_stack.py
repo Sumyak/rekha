@@ -138,7 +138,7 @@ def test_ways_in_is_the_same_every_time_and_reads_only_files(tmp_path):
 def test_a_fresh_render_has_its_one_route_and_no_jobs(rendered):
     stack = load_tool("tools/context_stack.py")
     repo = rendered("full-high")
-    assert stack.ways_in(repo, "accounts") == ["endpoint:GET /api/accounts/me"]
+    assert stack.ways_in(repo, "accounts") == ["command:add_person", "endpoint:GET /api/accounts/me"]
     assert stack.ways_in(repo, "orders") == []  # place_order's endpoint.py has no route yet
     assert (repo / "tools/context_stack.py").is_file()
 

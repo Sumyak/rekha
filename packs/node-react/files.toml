@@ -125,6 +125,18 @@ kind = "owned"
 when = "flags.has_jobs"
 
 [[file]]
+src = "templates/backend/config/add_person.ts.j2"
+dest = "backend/config/add_person.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/config/tests/add_person.test.ts.j2"
+dest = "backend/config/tests/add_person.test.ts"
+kind = "seeded"
+role = "product"
+
+[[file]]
 src = "templates/backend/config/tests/health.test.ts.j2"
 dest = "backend/config/tests/health.test.ts"
 kind = "seeded"
@@ -622,6 +634,18 @@ dest = "docs/data-safety.md"
 kind = "seeded"
 role = "product"
 when = "flags.has_sensitive_data"
+
+[[file]]
+src = "templates/Dockerfile.j2"
+dest = "Dockerfile"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/.dockerignore"
+dest = ".dockerignore"
+kind = "seeded"
+role = "product"
 
 [[file]]
 src = "templates/docs/deploy.md.j2"

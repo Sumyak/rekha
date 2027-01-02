@@ -286,6 +286,18 @@ dest = "backend/modules/accounts/signin/schemas.py"
 kind = "seeded"
 role = "product"
 
+[[tree]]
+src = "templates/backend/modules/accounts/management"
+dest = "backend/modules/accounts/management"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/backend/modules/accounts/tests/test_add_person.py.j2"
+dest = "backend/modules/accounts/tests/test_add_person.py"
+kind = "seeded"
+role = "product"
+
 [[file]]
 src = "templates/backend/modules/accounts/tests/__init__.py"
 dest = "backend/modules/accounts/tests/__init__.py"
@@ -738,6 +750,18 @@ role = "product"
 when = "flags.has_sensitive_data"
 
 [[file]]
+src = "templates/Dockerfile.j2"
+dest = "Dockerfile"
+kind = "seeded"
+role = "product"
+
+[[file]]
+src = "templates/.dockerignore"
+dest = ".dockerignore"
+kind = "seeded"
+role = "product"
+
+[[file]]
 src = "templates/docs/deploy.md.j2"
 dest = "docs/deploy.md"
 kind = "seeded"
@@ -889,13 +913,27 @@ when = "flags.has_jobs"
 src = "templates/backend/modules/core/management/__init__.py"
 dest = "backend/modules/core/management/__init__.py"
 kind = "owned"
-when = "flags.has_jobs"
 
 [[file]]
 src = "templates/backend/modules/core/management/commands/__init__.py"
 dest = "backend/modules/core/management/commands/__init__.py"
 kind = "owned"
+
+[[file]]
+src = "templates/backend/modules/core/management/commands/release.py"
+dest = "backend/modules/core/management/commands/release.py"
+kind = "owned"
+
+[[file]]
+src = "templates/backend/modules/core/management/commands/run_worker.py"
+dest = "backend/modules/core/management/commands/run_worker.py"
+kind = "owned"
 when = "flags.has_jobs"
+
+[[file]]
+src = "templates/backend/modules/core/tests/test_release.py"
+dest = "backend/modules/core/tests/test_release.py"
+kind = "owned"
 
 [[file]]
 src = "templates/backend/modules/core/management/commands/later_actions.py"

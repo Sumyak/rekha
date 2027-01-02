@@ -16,6 +16,9 @@ shared = ["backend/modules/core/", "backend/migrations/", "backend/tests/", "arc
 capabilities = ["a11y", "ai-gate", "ask-gate", "banned-api", "boundary", "deny-read", "dep-audit", "dep-cooldown", "dep-lock", "design-tokens", "doc-fresh", "generated-path", "git-guard", "immutable-path", "immutable-record", "log-shape", "nav-map", "pii-guard", "pr-shape", "rule-test", "sast", "scoped-data", "secret-scan", "test-integrity", "ui-states"]
 
 [run]
+release = ["node", "backend/config/migrate.ts"]
+worker = ["node", "backend/config/worker.ts"]
+add_person = ["node", "backend/config/add_person.ts"]
 migrate = ["node", "backend/config/migrate.ts"]
 seed = ["node", "backend/seed.ts"]
 browser_database = ["node", "config/browser_database.ts"]

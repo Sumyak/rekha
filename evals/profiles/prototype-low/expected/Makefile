@@ -21,7 +21,7 @@ FRONTEND_PORT = $(shell echo $$(( $(APP_WEB_PORT) + 1000 )))
 comma := ,
 need = $(if $($(1)),,$(error $(1) is missing. Fix: $(2)))
 
-.PHONY: setup dev fix lint typecheck test verify-fast verify e2e verify-full api health cleanup screens db-reset decision new-module new-feature new-screen new-adapter new-migration context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate merge check-pr nightly-on nightly-off nightly-status
+.PHONY: setup dev fix lint typecheck test verify-fast verify e2e verify-full api health cleanup screens db-reset try-image decision new-module new-feature new-screen new-adapter new-migration context plan plan-clarify plan-resume plan-done new-workflow rules rule-activate merge check-pr nightly-on nightly-off nightly-status
 
 
 setup:
@@ -42,6 +42,10 @@ dev:
 
 db-reset:
 	@$(TOOL) tools/db_reset.py
+
+# The live site's image (Dockerfile), built and run here as a host runs it, with a database that is thrown away (docs/deploy.md).
+try-image:
+	@$(TOOL) tools/try_image.py
 
 # For a repository where GitHub's checks don't run (docs/facts.md, Merge): this computer runs them on the pull request
 # as main would be with it, and merges it when they pass.

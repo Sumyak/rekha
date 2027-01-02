@@ -3,12 +3,58 @@ last_verified: 2026-12-20
 ---
 # Deploying
 
-No host is chosen yet, so no pipeline is written. The live site is one service on one domain that serves the API and the built React app (`backend/config/settings/production.py`), on Postgres 17.
+No host is chosen yet, so no pipeline is written. Everything here holds on any host that runs containers.
+
+## What a host runs
+
+One image (`Dockerfile`) for the API and the built React app, on one domain, with Postgres 17:
+
+| What | Command | |
+|---|---|---|
+| Release step | `python backend/manage.py release` | Once for each release, before the new version starts. When it fails, the version that runs stays |
+| The app | the image's own | Listens on `PORT`. It is healthy when `/api/health` answers 200, under any host name, also without HTTPS. It doesn't before the release step has run |
+
+`make try-image` builds the image and runs all of this here. Run it after a change to the `Dockerfile`, to how the app starts, or to its settings.
+
+The host must also:
+
+- give the site HTTPS, and say so in `X-Forwarded-Proto`, as most do;
+- wait 40 seconds between telling the app to stop and killing it;
+- pass on each visitor's address. By default the app believes the last one in `X-Forwarded-For`. Look up how this host's proxy does it, and set `CLIENT_IP_HEADER` or `PROXY_COUNT` where that differs: with a wrong one nobody can sign in, or all visitors count as one for the limit on sign-in tries, and one of them can lock everybody out. Once live, type a wrong password 12 times, and sign in from another network;
+- reach the database at its direct address, never through a pooler that gives each transaction another connection;
+- start the app again whenever it ends, without giving up after some tries;
+- back the database up every day.
+
+## Choosing a host and going live
+
+1. Ask the owner what they have or prefer, then recommend one. Read the host's documentation as it is today: what you remember of its products, prices and files is likely out of date. It needs to run a container from this `Dockerfile`, a command before each release, and Postgres with backups. Record the choice (`make decision`).
+2. Write the owner's steps, and the files that this host wants, if any, as its documentation has them now. The steps go into this page in place of "No host is chosen yet". If the host has an official plugin or connector for agents, use it to read and to plan.
+3. What touches the live site is the owner's: the account, the keys, the values of the settings, the first release. Give them each step as a click or a command, with what they should see. No key that can change the live site belongs in this repo or where an agent can read it.
+4. The owner makes sure that a backup can't be deleted with the key that runs the site, and brings one back once, as a try.
+5. There is no demo data on the live site. In the app's shell there, this makes the first login and prints its password once: `python backend/manage.py add_person --email <email> --role owner`. With `--email <email> --new-password` somebody who forgot theirs gets a new one.
+6. Once people use it, the owner runs `/rekha:change` and says that the product is live: what agents may do by themselves depends on it.
+
+## A release, and going back
+
+While a release goes on, the old version and the new one run side by side on the same database. Then the owner may go back: that is the image before, released again; the database stays as the new version left it. So every change fits the version before it. When the code goes back on `main` too, its migrations stay: one that was there never changes, and a new one takes away what it added.
+
+What that asks of a change:
+
+- **Database:** add in one release, and take away or rename in a later one, when no version in use needs the old. A new required column has a default in the database (`db_default`): Django's own `default` is only in the new version's code, so the old version would fail on every new row.
+- **API:** an open page still calls the old version's addresses. Keep them, and what they answer, for one release more.
+
+## More than one server
+
+Run as many of the app as you need, behind the host's load balancer: sessions, files and the count of wrong passwords are in the database, nothing is kept in a server. More workers are fine too. Keep the connections they hold together well below the database's `max_connections` (each app server one for every thread, 8 as the `Dockerfile` has it; the worker a few).
+
+One app with separate modules is the plan, not many small services: those add network failures, versions that must fit each other and data in several places. A module that needs a bigger or another machine gets that first as its own copy of this image. Split one out only when that was measured and isn't enough, and as the owner's decision.
+
+
 ## Know when it is down
 
 Give an uptime checker (many are free) this address, and the owner's email to write to: nobody else says that the live site stopped.
 
-- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too, also without HTTPS; the host name it asks for must be in `ALLOWED_HOSTS`.
+- `/api/health` fails when the app or its database is down. It suits the host's own check of a new release too.
 
 ## Uploaded files
 
@@ -35,6 +81,10 @@ The owner sets every value in the host's settings. Never put a value in this rep
 | Name | What it is |
 |---|---|
 | `CSRF_TRUSTED_ORIGINS` | Comma-separated origins (with https://) that may post forms; empty by default |
+| `CLIENT_IP_HEADER` | The header in which the host's proxy gives the visitor's address, if it has one of its own |
+| `PROXY_COUNT` | How many proxies of the host's add to `X-Forwarded-For`; 1 by default |
+| `PORT` | The port the app listens on; most hosts set it themselves |
+| `WEB_CONCURRENCY` | How many processes each app server has, with 4 threads each; 2 by default |
 | `TIME_ZONE` | The product's time zone; UTC by default |
 | `ENVIRONMENT` | A label for logs; `production` is set by the production settings |
 | `DJANGO_SETTINGS_MODULE` | Production by default for `wsgi` and `asgi` |

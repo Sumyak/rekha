@@ -33,6 +33,10 @@ RUN = (
     "serve",  # the API's server on $APP_WEB_PORT, as the browser tests start it, from the first side's folder
     "browser_database",  # empty the browser tests' own database, from the same folder
     "later",  # list the later actions that are stuck, as JSON
+    # Inside the live image (Dockerfile), from its /app:
+    "release",  # make the database ready for the version that is about to start; two at once wait in line
+    "worker",  # run the background jobs
+    "add_person",  # make a login, or give one a new password; takes --email, --role and --organisation
 )
 SAID = (
     "env",  # the one file that reads the environment

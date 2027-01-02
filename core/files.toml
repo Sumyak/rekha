@@ -527,3 +527,11 @@ kind = "owned"
 src = "templates/.github/workflows/nightly.yml.j2"
 dest = ".github/workflows/nightly.yml"
 kind = "owned"
+
+# What a host runs (R141): the image's try-out. The Dockerfile is the pack's.
+[[file]]
+src = "templates/tools/try_image.py.j2"
+dest = "tools/try_image.py"
+kind = "owned"
+mode = "755"
+when = "'try-image' in commands"

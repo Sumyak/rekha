@@ -1,0 +1,5 @@
+# What a person notices in 0.5.1. Section 13 says how this file is read.
+schema_version = 1
+
+[[change]]
+says = "In an app that Rekha was added to, a change to one of the app's own protections waits for your yes, also when it is made where that protection is defined."

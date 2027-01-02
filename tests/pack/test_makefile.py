@@ -9,8 +9,8 @@ from tests.pack.conftest import load_tool, make_targets, run
 
 BASE = [
     "setup", "dev", "fix", "lint", "typecheck", "test", "verify-fast", "verify", "e2e", "verify-full",
-    "api", "health", "cleanup", "screens", "db-reset", "decision", "new-module", "new-feature", "new-screen",
-    "new-adapter", "new-migration",
+    "api", "health", "cleanup", "screens", "db-reset", "try-image", "decision", "new-module", "new-feature",
+    "new-screen", "new-adapter", "new-migration",
     # plan 08 (registered in its T0): context, feature plans, flows, the rule lifecycle
     "context", "plan", "plan-resume", "plan-done", "new-workflow", "rules", "rule-activate",
     "plan-clarify",  # plan 08 T10: the clarify step (R069)
@@ -48,11 +48,14 @@ def test_pack_commands_cover_every_target(pack):
 
 
 def test_images_table_is_separate_from_versions(pack):
-    assert set(pack.images) == {"postgres"}
+    assert set(pack.images) == {"postgres", "node", "python", "uv"}
+    assert all(re.fullmatch(r"[a-z0-9./-]+:[a-z0-9.-]+@sha256:[0-9a-f]{64}", image) for image in pack.images.values())
     assert re.fullmatch(r"postgres:17\.\d+@sha256:[0-9a-f]{64}", pack.images["postgres"])
     assert "postgres" in pack.versions and "@" not in pack.versions["postgres"]  # [versions] stays exact pins
     tag = pack.images["postgres"].split("@")[0].split(":")[1]
     assert tag.split(".")[0] == pack.versions["postgres"].split(".")[0]  # the image is the pinned major's
+    for name in ("node", "python", "uv"):  # the live site runs what the checks ran
+        assert pack.images[name].split("@")[0].split(":")[1].startswith(pack.versions[name])
     assert not set(pack.images) & {k for k, v in pack.versions.items() if "@" in v}
 
 

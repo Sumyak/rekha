@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
 
-import { client } from "#tests/setup.ts";
+import { databaseAnswers, statement } from "#modules/core/db.ts";
+import { client, commits } from "#tests/setup.ts";
+
+// First here: once the release step is seen to have run, nobody asks again.
+test("a version whose release step has not run is not up", async () => {
+  commits();
+  await databaseAnswers();
+  await statement("delete from app_migrations");
+  const answer = { status: 503, body: { status: "the release step has not run" } };
+  expect(await client().get("/api/health")).toMatchObject(answer);
+});
 
 test("the health page says ok", async () => {
   expect(await client().get("/api/health")).toMatchObject({ status: 200, body: { status: "ok" } });

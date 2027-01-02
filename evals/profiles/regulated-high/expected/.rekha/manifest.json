@@ -18,12 +18,12 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "b9ee1157b1821af825ee0fb620b44a5107e92872d4e7467f3cad90d6bfcde277"
+      "sha256": "c54dde6dad1f5a495ac58e1528bba4fd2d18d245998e7eae6b784d88d21f87a5"
     },
     ".claude/settings.json": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "bcaa89eed8c072de45a59f39f3de4f8a59947a3622923ff5770123045928ab06"
+      "sha256": "6986a21a85c0d42c6b8089eacf11293cc0ddf2101d2b034167f2272794a53862"
     },
     ".claude/skills/add-adapter/SKILL.md": {
       "kind": "seeded",
@@ -48,7 +48,7 @@
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "fcaca4b72120dda3881f265a89d99216fe78bce467bba35bbb50035d2c306a63"
+      "sha256": "d9ddcd3f83dbd9dde3be7af7d037f7945c4c9f39d3ec47a3737fd5debdfae13d"
     },
     ".claude/skills/add-module/SKILL.md": {
       "kind": "seeded",
@@ -589,6 +589,11 @@
       "mode": "644",
       "sha256": "45cab16a717bde58f93b3171619cf0340dbca8dfe9331fd32e82f092a57c62c9"
     },
+    ".dockerignore": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "7656aa2bd154141ee6571f38d43ae3ef183c48bc71ed8cfeb22bf488e5aea4f0"
+    },
     ".gemini/settings.json": {
       "kind": "owned",
       "mode": "644",
@@ -612,7 +617,7 @@
     ".github/workflows/verify.yml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "2d14c5d79e3eca79ba2372d73e4d605b89b8d845be980899c49dea147c05d04a"
+      "sha256": "73c0ff5394d3efab1c6d5ca8a4508ce9207615a07bbc0e7bb6ee6bd891f66b7d"
     },
     ".gitignore": {
       "kind": "seeded",
@@ -632,22 +637,27 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "3db0e7f65ab7a2c571476c18ebe9da8056bb79fed1ac0717057e394440f0e4c4"
+      "sha256": "331040e02544ca9f0e0cca25cbc53734baa354a3b49ea6bacbdd253d5a0f74b9"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "034bf879a7b321ce5d09437a49efc1ca7bd60d63fb15a9e4b88ca89cfb13f79d"
+      "sha256": "489e96fbe29aaadab6aabb800aa56e31badbf9878dfdfc4b6577ef867b5f3438"
     },
     "CLAUDE.md": {
       "kind": "owned",
       "mode": "644",
       "sha256": "2d6788d0e15829f15807910daa6982b0460f52e268072a172e7d0da9268bd20f"
     },
+    "Dockerfile": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a1359d8b8fe436ab4fb9b2a1dafb1d9465c266050c259702cd5def2df0dadd42"
+    },
     "Makefile": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "66e8958a3593eedce1fbb4815e147693f599f348cd104f8762d35f8e9e4ad994"
+      "sha256": "3aa2e51bc2c69809fb389a1b8ef255c68812f21f8e746538bdd899fe40a1dcdd"
     },
     "NOTICE.md": {
       "kind": "owned",
@@ -667,7 +677,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1f1f1e0e1043e5815587e8be191cc7cb4beec5eeff1c16f0a7edc52a9115313e"
+      "sha256": "401a9d4491273ebbdd46ab392b09a48ee923d0a02fb52bde5caa4c80b4667a36"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -689,6 +699,11 @@
       "mode": "644",
       "sha256": "5092bedd6513981bb183ea293903e561811c364d0d30307e24959972bd651ac4"
     },
+    "backend/config/health.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "75f6091cd2a80abee3c6f1ef362f34c2f8d1f5cc52312438468263df508c6182"
+    },
     "backend/config/settings/__init__.py": {
       "kind": "seeded",
       "mode": "644",
@@ -697,7 +712,7 @@
     "backend/config/settings/base.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "64ffacad65917bbfef13790439644ed7802e43a74403770db43ee38512b843dd"
+      "sha256": "0b9b6b67e9b5b515264e026f5a41802e6fc15ee7000773335d3e15b67e239df8"
     },
     "backend/config/settings/local.py": {
       "kind": "seeded",
@@ -707,7 +722,7 @@
     "backend/config/settings/production.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "2cfe67526ed6c6a98a442e7d84caf5b62e60feb3c936e36efbd5b41cba8af3c9"
+      "sha256": "5ca1f3a5cf9eac88f46e2cbf00815ab560e8ac57c88bb51809df868342ed0523"
     },
     "backend/config/settings/test.py": {
       "kind": "seeded",
@@ -742,7 +757,7 @@
     "backend/config/tests/test_health.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "0632b00272be9750a79a564f131ed97683afc1a972d0505e943b1b53a2ec441c"
+      "sha256": "042755dda119c0afb0bdecb3d739275e243fb4dcbfcbd52a9d29728f7874b4d2"
     },
     "backend/config/tests/test_openapi_export.py": {
       "kind": "seeded",
@@ -752,7 +767,7 @@
     "backend/config/tests/test_settings.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "ab96af70511afbf6c217e3403968b33daf9f7b4b6ab46a8ad1089d29716c8ccd"
+      "sha256": "3f3e7f2506040c6d0bca4ca47e907c9c9f40f0d9ec8ae5808b389eec510317fb"
     },
     "backend/config/tests/test_urls.py": {
       "kind": "seeded",
@@ -762,7 +777,7 @@
     "backend/config/urls.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "70f69ecb017958d539d276c4ca884c3081d5e7a2a4ff8ccfbe806b99dde0340b"
+      "sha256": "579cdaa239f19baefc396b215c33e96c9d666921f85b0091812e104539cc9662"
     },
     "backend/config/wsgi.py": {
       "kind": "seeded",
@@ -808,6 +823,21 @@
       "kind": "seeded",
       "mode": "644",
       "sha256": "9ca6ba19d1b3f9b224747e479e15848d6979b8453e2b28bcd9ae2329a7727d7a"
+    },
+    "backend/modules/accounts/management/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/accounts/management/commands/__init__.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/accounts/management/commands/add_person.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a4f66c5491beeef52991c919ee713cc650d378377b7aa3c8109c20e876d59996"
     },
     "backend/modules/accounts/migrations/0001_initial.py": {
       "kind": "seeded",
@@ -858,6 +888,11 @@
       "kind": "seeded",
       "mode": "644",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "backend/modules/accounts/tests/test_add_person.py": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "c4d3cf85292e6b4784dd454d469caf4954a93204639f4db59592fad41605024d"
     },
     "backend/modules/accounts/tests/test_organisation.py": {
       "kind": "seeded",
@@ -1047,7 +1082,7 @@
     "backend/modules/core/apps.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "a8aceb3364eef880c88c2cd33d260cd3e52ebff06f438c5dcb93d7f71ddef38d"
+      "sha256": "9acaa3e530d0da9798c7e4d450dac0f9a9bd1cdf3b00eaf50f3aae563e4dc7d8"
     },
     "backend/modules/core/clock.py": {
       "kind": "seeded",
@@ -1107,7 +1142,7 @@
     "backend/modules/core/jobs.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "63b05f066596cb60e931eae947872143e503af48af5f01bdbb4a95bb3f3684dd"
+      "sha256": "87668fe5e8ef7cd89a9869591683ab8a42ae6c5ebb0e29e924cf8bfcdded370d"
     },
     "backend/modules/core/later.py": {
       "kind": "owned",
@@ -1133,6 +1168,16 @@
       "kind": "owned",
       "mode": "644",
       "sha256": "82aea2889ff1fa0c2b32f42563f69222866f20c6b32a73d71167343eacecb64c"
+    },
+    "backend/modules/core/management/commands/release.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "d9759636a0ff9c0af31a5e14ba883fd450f6ec61da4c56443104badbce311d54"
+    },
+    "backend/modules/core/management/commands/run_worker.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "9b6d797a2d8375952a837839a6c9965454f2a6f89d976731e72320c115fe70d9"
     },
     "backend/modules/core/migrations/0001_initial.py": {
       "kind": "owned",
@@ -1247,7 +1292,7 @@
     "backend/modules/core/tests/test_jobs.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "311eb44a8045fce21603ccf5750fb25910b335baa91e40428f636b5ca176a0ed"
+      "sha256": "4ad01a5190a9b0c9dc4773590f2545fdb028cef805b7d6c6d7010b9c3a0a106d"
     },
     "backend/modules/core/tests/test_later.py": {
       "kind": "owned",
@@ -1263,6 +1308,11 @@
       "kind": "seeded",
       "mode": "644",
       "sha256": "9ae7dc2d88381abda9de6adce81ec0c8c41bcb135af135d786ce998122a34445"
+    },
+    "backend/modules/core/tests/test_release.py": {
+      "kind": "owned",
+      "mode": "644",
+      "sha256": "c742e2d7264697e2afe421be21e97bc4273b9b53cfa82031bec74c76dc6d8f4c"
     },
     "backend/modules/orders/AGENTS.md": {
       "kind": "seeded",
@@ -1697,7 +1747,7 @@
     "docs/deploy.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "2733e5db60e67c51a9dff62b5fb473968bf65b8af9aa90c3f657488ee939e47f"
+      "sha256": "7aed5fe402871de81428984117e56fd7322e2e97195bdc3afdf646c3ad98e4b4"
     },
     "docs/design.md": {
       "kind": "seeded",
@@ -1852,12 +1902,12 @@
     "frontend/eslint.config.js": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "4cd09c2421c07eb9e58cd11eefdbd64f25cee6872cb1dafae29ec7cf2f096236"
+      "sha256": "a6c0cfebbb49f9f877a6f4aee79e5bb5ef710db86d1380cf5f2f51164fbeabcf"
     },
     "frontend/index.html": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "a91378c8cdd8ea12ca45fa1f4904f59772d0fc61a45328e3c1cb0cbffd926bd1"
+      "sha256": "ce332067f3273bd01cd5a7b17418e86bff3719c98e95d1ebc6bb5bd825ea249f"
     },
     "frontend/package.json": {
       "kind": "seeded",
@@ -1868,6 +1918,11 @@
       "kind": "seeded",
       "mode": "644",
       "sha256": "5517c9cad99c0dce8fe4b6b36e0a20bacdcf382087fb2d2eca7b072ab03ad7c6"
+    },
+    "frontend/public/reload.js": {
+      "kind": "seeded",
+      "mode": "644",
+      "sha256": "a6f5b75a83418ed952c379b63328be49e99d30e57476f2da5e0efd643ce888c1"
     },
     "frontend/src/app/context.ts": {
       "kind": "seeded",
@@ -2157,7 +2212,7 @@
     "frontend/vite.config.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "fa3c6c91748ac6f5c8539a0315401f155070732facaf60226e6ce35642e79d64"
+      "sha256": "72365aa2e94497abb4d89b2f4fd47814ad2ebe6982fa8176ad2a1fb79eaad459"
     },
     "frontend/vitest.config.ts": {
       "kind": "seeded",
@@ -2337,7 +2392,7 @@
     "tools/stack.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "7f403825c51fce084c7a0fee1fa8d400bd85b401d97080c6b6a2237053e3e78c"
+      "sha256": "02c6c1c35e47047e99b0951d5a71dfc2d857b08c96fb74cda43084c50513c279"
     },
     "tools/verify_steps.toml": {
       "kind": "owned",
@@ -2346,6 +2401,6 @@
     }
   },
   "profile_sha256": "febaf3f32f07ca82134fc52a08294629cf25f4719f00d91f5a33ceb8cc1ef183",
-  "rekha_version": "0.4.4",
+  "rekha_version": "0.5.1",
   "schema_version": 1
 }

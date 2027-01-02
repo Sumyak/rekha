@@ -12,7 +12,8 @@ def frontend(request: HttpRequest, page: str = "") -> FileResponse:
     index = Path(settings.FRONTEND_DIST) / "index.html"
     if not index.is_file():
         raise Http404("The frontend isn't built. Fix: run `pnpm --dir frontend build`.")
-    return FileResponse(index.open("rb"), content_type="text/html")
+    # Asked for anew each time, so nobody keeps the page of an older release, whose files are gone.
+    return FileResponse(index.open("rb"), content_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 urlpatterns: list[URLPattern | URLResolver] = [
@@ -21,4 +22,5 @@ urlpatterns: list[URLPattern | URLResolver] = [
 ]
 
 if settings.SERVE_FRONTEND:
-    urlpatterns.append(re_path(r"^(?!api/|_allauth/)(?P<page>.*)$", frontend))
+    # WhiteNoise sends the files there are. One of another release is a 404, never the page in its place.
+    urlpatterns.append(re_path(r"^(?!api/|_allauth/|assets/)(?P<page>.*)$", frontend))
