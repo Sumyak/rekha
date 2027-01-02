@@ -498,12 +498,18 @@ def test_a_change_cant_vouch_for_a_step_of_its_own(repo: Repo) -> None:
     assert repo.places("R-ASK") == [path]
 
 
+ITS_OWN = "CREATE FUNCTION may_go() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN OLD; END; $$; "
+
+
 @pytest.mark.parametrize(
     ("sql", "asks"),
     [
         ("CREATE OR REPLACE TRIGGER a_keep BEFORE DELETE ON a FOR EACH ROW {when}{runs}", True),
         ("DROP TRIGGER a_keep ON a; CREATE TRIGGER a_keep BEFORE DELETE ON a FOR EACH ROW {when}{runs}", True),
         ("DROP TRIGGER IF EXISTS a_keep ON a; CREATE TRIGGER a_keep BEFORE TRUNCATE ON a {runs}", True),
+        (ITS_OWN + "CREATE OR REPLACE TRIGGER a_keep BEFORE DELETE ON a EXECUTE FUNCTION may_go();", True),
+        (ITS_OWN + "DROP TRIGGER IF EXISTS a_keep ON a; CREATE TRIGGER a_keep BEFORE DELETE ON a {runs}", True),
+        (ITS_OWN + "CREATE OR REPLACE TRIGGER a_at BEFORE UPDATE ON a EXECUTE FUNCTION may_go();", False),
         ("CREATE TRIGGER b_keep BEFORE DELETE ON b FOR EACH ROW {runs}", False),
         ("DROP TRIGGER IF EXISTS b_at ON b; CREATE TRIGGER b_at BEFORE UPDATE ON b EXECUTE FUNCTION stamp();", False),
     ],

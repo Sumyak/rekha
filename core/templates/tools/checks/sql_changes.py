@@ -240,8 +240,11 @@ def made_anew(text: str, earlier: Iterable[str], steps: Iterable[str] = ()) -> s
     do something else: the name stays, and what it refuses may be less. `text`: the whole file, in any language.
     `steps`: files with the app's own migration steps, which make a trigger under a name that nobody can read there."""
     mine = _protections(text)
-    by_steps = [one for other in steps for one in _protections(other)] if mine else []
-    there = [*by_steps, *(one for other in earlier for one in _protections(other))] if mine else []
+    if not mine:
+        return None
+    steps = list(steps)
+    by_steps = [one for other in steps for one in _protections(other)]
+    there = [*by_steps, *(one for other in earlier for one in _protections(other))]
     for kind, (schema, name), on, what in mine:
         for its_kind, (its_schema, its_name), its_on, its_what in there:
             same = (kind, name, on) == (its_kind, its_name, its_on) and (
@@ -250,13 +253,27 @@ def made_anew(text: str, earlier: Iterable[str], steps: Iterable[str] = ()) -> s
             if same and what != its_what:
                 which = "a trigger's function" if kind == "function" else "the trigger"
                 return f"it makes {which} `{name}` do something else, which may protect less than before"
-    return _replaced(text, {one[1][1] for one in by_steps}, {one[1:3] for one in there}) if mine else None
+    return _replaced(text, {one[1][1] for one in by_steps}, _filled_in(steps), {one[1:3] for one in there})
+
+
+GAP = re.compile(r"\$?\{[^{}]*\}|%s|%\(\w+\)s")
+NAMED = re.compile(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\s+[\"`]?((?:[\w.]|\$?\{[^{}]*\}|%s|%\(\w+\)s)*)", re.I)
+
+
+def _filled_in(steps: Iterable[str]) -> list[re.Pattern[str]]:
+    """What the names of the triggers look like that a step makes for the table it is given: `{table}_keep`."""
+    names = {m[1].rpartition(".")[2] for text in steps for m in NAMED.finditer(_as_sql(text))}
+    return [
+        re.compile(r"\w+".join(map(re.escape, GAP.split(n))) or ".*", re.I) for n in names if not n or GAP.search(n)
+    ]
 
 
 RUNS = re.compile(r"\bEXECUTE\s+(?:FUNCTION|PROCEDURE)\s+([\w.\"`]+)", re.I)
 
 
-def _replaced(text: str, by_steps: set[str], there: set[tuple[tuple[str, str], str]]) -> str | None:
+def _replaced(
+    text: str, by_steps: set[str], filled_in: list[re.Pattern[str]], there: set[tuple[tuple[str, str], str]]
+) -> str | None:
     """A trigger that was there before and is made again, when nobody can read what it did."""
     sql = _as_sql(text)
     for m in TRIGGER.finditer(sql):
@@ -266,7 +283,8 @@ def _replaced(text: str, by_steps: set[str], there: set[tuple[tuple[str, str], s
         gone = re.search(rf"\bDROP\s+TRIGGER\s+(IF\s+EXISTS\s+)?[\"`]?{re.escape(name[1])}\b", sql[: m.start()], re.I)
         again = gone or re.match(r"CREATE\s+OR\s+REPLACE", m[0], re.I)
         runs = RUNS.search(m[2])
-        if (gone and not gone[1]) or (again and runs and _bare(runs[1])[1] in by_steps):
+        a_steps = runs and _bare(runs[1])[1] in by_steps or any(p.fullmatch(name[1]) for p in filled_in)
+        if (gone and not gone[1]) or (again and a_steps):
             return (
                 f"it makes the trigger `{name[1]}` again, and what it did before can't be read, so it may protect less"
             )
