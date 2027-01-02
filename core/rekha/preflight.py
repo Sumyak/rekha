@@ -156,10 +156,16 @@ DOCKER_DOWN = (
 )
 
 
+A_REPO = "a GitHub repo"
 NO_REPO = (
-    "this session has no GitHub repo to push to, and a cloud session keeps only what is pushed. Create a new, empty, "
-    "private repo on GitHub (https://github.com/new, with nothing ticked), start a cloud session on it, and run "
-    "/rekha:init there"
+    "this session has no GitHub repo to push to, and a cloud session keeps only what is pushed. To make one by hand: "
+    "create it at https://github.com/new, private, with nothing else ticked; open https://claude.ai/code (not an "
+    "ordinary chat), start a session on that repo, and run /rekha:init there"
+)
+NO_PUSH = (
+    "this session may not push to its GitHub repo, so the setup would be lost when the session ends. See at "
+    "https://claude.ai/connect-github that Claude may write to that repo, start a new session on it at "
+    "https://claude.ai/code, and run /rekha:init there"
 )
 
 
@@ -169,6 +175,24 @@ def has_origin(folder: Path, run: Run) -> bool:
         return run(ask, capture_output=True, text=True, timeout=GH_TIMEOUT).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
+
+
+def may_push(folder: Path, run: Run) -> bool:
+    """Whether GitHub would take a push from here, asked with a push that sends nothing (`--dry-run`) of an empty commit
+    no branch holds. What the account may do (`permissions.push`) doesn't say what this session may."""
+
+    def git(*args: str) -> str:
+        done = run(["git", "-C", str(folder), *args], capture_output=True, text=True, timeout=GH_TIMEOUT)
+        if done.returncode != 0:
+            raise OSError(done.stderr)
+        return done.stdout.strip()
+
+    try:
+        empty = git("commit-tree", git("hash-object", "-w", "-t", "tree", os.devnull), "-m", "May this session push?")
+        git("push", "--dry-run", "origin", f"{empty}:refs/heads/rekha-preflight")
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
 
 
 NO_NAME = (
@@ -213,12 +237,16 @@ def preflight(folder: Path, pack: Pack, *, which: Which | None = None, run: Run 
         missing.append(("node", old))
     if "docker" in tools and (down := docker_problem(which, run)):
         missing.append(("docker", down))
-    if which("git") and no_identity(folder, run):
+    state = _state(folder, which, run)
+    nameless = which("git") is not None and no_identity(folder, run)
+    if nameless:
         missing.append(("a name for git", NO_NAME))
-    if in_cloud() and which("git") and not has_origin(folder, run):
-        missing.append(("a GitHub repo", NO_REPO))
-    signed_in = gh_works(which, run)
-    return PreflightReport(_state(folder, which, run), missing, gh_logged_in=signed_in, cloud=in_cloud())
+    if in_cloud() and which("git"):
+        if not has_origin(folder, run):
+            missing.append((A_REPO, NO_REPO))
+        elif state in ("new-git", "has-draft") and not nameless and not may_push(folder, run):
+            missing.append(("leave to push", NO_PUSH))
+    return PreflightReport(state, missing, gh_logged_in=gh_works(which, run), cloud=in_cloud())
 
 
 def describe(report: PreflightReport) -> str:
@@ -239,6 +267,8 @@ def describe(report: PreflightReport) -> str:
             "Folder: has-draft. An interview was started here (.rekha/profile.draft.json). "
             "Offer to resume it with /rekha:init."
         )
+    elif report.state == "not-empty" and report.cloud and any(tool == A_REPO for tool, _ in report.missing):
+        pass  # the session's own files: the setup goes into the clone of the repo, which isn't there yet
     elif report.state == "not-empty":
         lines.append(
             "Folder: not-empty. /rekha:init sets up an empty folder or a new git repo only. "
