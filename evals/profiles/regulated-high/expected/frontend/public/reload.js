@@ -4,7 +4,11 @@
 addEventListener(
   "error",
   ({ target }) => {
-    if (!(target instanceof HTMLScriptElement || target instanceof HTMLLinkElement)) return;
+    const address =
+      target instanceof HTMLScriptElement
+        ? target.src
+        : target instanceof HTMLLinkElement && target.href;
+    if (!address || !address.startsWith(`${location.origin}/assets/`)) return; // somebody else's script may fail
     const tries = Number(sessionStorage.getItem("reloads") ?? 0);
     if (tries >= 5) return;
     sessionStorage.setItem("reloads", String(tries + 1));
@@ -12,6 +16,5 @@ addEventListener(
   },
   true,
 );
-addEventListener("load", () => {
-  if (document.getElementById("root")?.hasChildNodes()) sessionStorage.removeItem("reloads");
-});
+// A page that stays is a page that works: the next release may count from nothing.
+setTimeout(() => sessionStorage.removeItem("reloads"), 10_000);

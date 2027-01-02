@@ -526,68 +526,98 @@ def check_folder(target: str, cwd: Path) -> None:
 
 # What changes or opens what runs at a host, by its own program: one of these words is enough. None: every use does.
 DEPLOY: dict[str, set[str]] = {
-    "railway": set("up run connect ssh down delete redeploy restart scale rollback variables shell apply cutover".split()),
-    "fly": set("deploy launch ssh console destroy proxy secrets scale restart rollback pg postgres mpg".split()),
-    "heroku": set(),
-    "vercel": set("--prod deploy rm remove env promote rollback redeploy alias".split()),
-    "netlify": set("deploy env:set env:unset env:list env:get sites:delete".split()),
-    "wrangler": set("deploy delete rollback secret --remote".split()),
-    "render": set("deploys ssh psql restart delete".split()),
-    "supabase": set("push --linked deploy delete secrets".split()),
-    "neon": set("delete reset restore connection-string".split()),
-    "terraform": set("apply destroy import".split()),
-    "pulumi": set("up update destroy import".split()),
-    "kubectl": set("apply delete exec edit scale patch replace rollout set drain create cp port-forward".split()),
-    "helm": set("install upgrade uninstall delete rollback".split()),
-    "kamal": set("deploy redeploy rollback setup remove app accessory proxy server".split()),
-    "eb": set("deploy create terminate scale setenv ssh".split()),
-    "sam": set("deploy delete sync".split()),
-    "cdk": set("deploy destroy".split()),
-    "sst": set("deploy remove".split()),
-    "serverless": set("deploy remove".split()),
+    program: set(words.split())
+    for program, words in {
+        "railway": "up deploy run connect ssh down delete redeploy restart scale rollback variables shell apply",
+        "fly": "deploy launch ssh console destroy delete stop proxy secrets scale restart rollback pg postgres mpg",
+        "heroku": "",
+        "vercel": "--prod deploy rm remove env promote rollback redeploy alias",
+        "netlify": "deploy env:set env:unset env:list env:get sites:delete",
+        "wrangler": "deploy delete rollback secret --remote",
+        "render": "deploys ssh psql restart delete",
+        "supabase": "push --linked --db-url deploy delete secrets",
+        "neon": "delete reset restore connection-string",
+        "terraform": "apply destroy import state",
+        "pulumi": "up update destroy import",
+        "kubectl": "apply delete exec edit scale patch replace rollout set drain create cp port-forward",
+        "helm": "install upgrade uninstall delete rollback",
+        "kamal": "deploy redeploy rollback setup remove exec boot reboot stop start server",
+        "eb": "deploy create terminate scale setenv ssh",
+        "sam": "deploy delete sync",
+        "cdk": "deploy destroy",
+        "sst": "deploy remove",
+        "serverless": "deploy remove",
+    }.items()
 }
 DEPLOY |= {"flyctl": DEPLOY["fly"], "tofu": DEPLOY["terraform"], "neonctl": DEPLOY["neon"], "sls": DEPLOY["serverless"]}
 # The big clouds name a command by what it does: `aws ecs update-service`, `gcloud run deploy`.
 CLOUDS = ("aws", "gcloud", "gsutil", "az", "doctl")
 ACTS = re.compile(
     r"(?:add|apply|attach|cp|create|delete|deploy|destroy|detach|disable|enable|execute|failover|import|invoke|mb|modify|mv"
-    r"|patch|promote|purge|put|rb|reboot|register|remove|reset|restart|restore|rm|rsync|run|scale|set|ssh|start|stop|sync"
-    r"|terminate|truncate|up|update|upgrade)(?:-.+)?"
+    r"|patch|promote|purge|put|rb|reboot|register|remove|reset|restart|restore|rm|rsync|run|scale|set|ssh|start|stop|submit"
+    r"|sync|terminate|truncate|up|update|upgrade)(?:-.+)?|access|get-secret-value"
 )
-AT_HOME = re.compile(r"--endpoint-url[= ]https?://(?:localhost|127\.0\.0\.1)\b")  # a stand-in on this computer
+# Tried out on this computer, or only said and not done.
+AT_HOME = re.compile(
+    r"(?:^| )(?:--local|--dry-?run(?:=(?!none)\S+)?|--context[= ](?:kind-\S+|minikube|docker-desktop))(?= |$)"
+    r"|(?:^| )(?:--endpoint-url|AWS_ENDPOINT_URL\w*)[= ]https?://(?:127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[a-z]+)(?=[:/ ]|$)"
+)
+PACKAGES = ("npx", "bunx", "pnpm", "npm", "yarn", "bun")
 
 
-def acts_at_a_host(words: list[str]) -> str:
+def through_a_package(words: list[str]) -> list[str]:
+    """The program behind `npx`, `pnpm exec`, `yarn`: `pnpm --dir web dlx vercel@latest --prod` is vercel's."""
+    if os.path.basename(words[0]) not in PACKAGES:
+        return words
+    for i, word in enumerate(words[1:6], start=1):
+        name = word.partition("@")[0]
+        if name in DEPLOY or name == "netlify-cli":
+            return [name[:-4] if name.endswith("-cli") else name, *words[i + 1 :]]
+        if not word.startswith("-") and not words[i - 1].startswith("-") and word not in ("exec", "x", "dlx"):
+            break
+    return words
+
+
+def acts_at_a_host(words: list[str], given: list[str]) -> str:
     """The program of a host's that this starts to change or open something there, or nothing."""
-    if os.path.basename(words[0]) in ("npx", "bunx") or words[:2] in (["pnpm", "dlx"], ["yarn", "dlx"]):
-        words = words[1 if words[0].endswith("x") else 2 :]
-        while words and words[0].startswith("-"):
-            words = words[1:]
-    if not words or {"--help", "-h", "--version", "help"} & set(words[1:]):
+    words = through_a_package(words)
+    program, rest = os.path.basename(words[0]), words[1:]
+    if program not in DEPLOY and program not in CLOUDS:
         return ""
-    program, rest = os.path.basename(words[0]).partition("@")[0], words[1:]
-    if program in DEPLOY and (not DEPLOY[program] or DEPLOY[program] & set(rest)):
+    inside = (
+        {"run", "exec", "ssh", "--"} & set(rest[:-2]) if program not in CLOUDS else set()
+    )  # another program's words
+    if rest[:1] == ["help"] or (rest and not inside and rest[-1] in ("--help", "-h", "--version", "help")):
+        return ""
+    if not inside and AT_HOME.search(" ".join(given)):
+        return ""
+    if program in DEPLOY:
+        looks = {("heroku", "logs"), ("heroku", "local"), ("vercel", "build"), ("kubectl", "rollout", "status")}
+        if (program, *rest[:1]) in looks or (program, *rest[:2]) in looks:
+            return ""
+        shown = program == "kubectl" and rest[:1] == ["get"] and any(w.startswith("secret") for w in rest)
+        return program if shown or not DEPLOY[program] or DEPLOY[program] & set(rest) else ""
+    if rest[:1] in (["config"], ["auth"], ["configure"], ["login"]) or "emulators" in rest:
+        return ""
+    said = [w for i, w in enumerate(rest) if not w.startswith("-") and not (i and rest[i - 1].startswith("--"))]
+    said = [w for w in said if w not in ("alpha", "beta")]
+    if program == "gcloud" and said[:1] == ["run"]:
+        said = said[1:]  # the name of a service: `gcloud run services list`
+    if program == "az" and "keyvault" in said and "show" in said:
         return program
-    if program in CLOUDS and not AT_HOME.search(" ".join(rest)) and rest[:1] not in (["config"], ["auth"], ["configure"]):
-        said = [w for i, w in enumerate(rest) if not w.startswith("-") and not (i and rest[i - 1].startswith("--"))]
-        # `gcloud run services list` has `run` as the name of a service: the last word that acts or looks counts.
-        if said[:1] == ["run"] and program == "gcloud":
-            said = said[1:]
-        if any(ACTS.fullmatch(w) for w in said[:5]):
-            return program
-    return ""
+    return program if any(ACTS.fullmatch(w) for w in said[:5]) else ""
 
 
 # The same through a connector (an MCP server): a host's own, whoever set it up.
 HOSTS = re.compile(
-    r"railway|vercel|netlify|cloudflare|supabase|neon|render|heroku|digital_?ocean|planetscale|kubernetes|terraform"
-    r"|(?:^|[_-])(?:fly|aws|gcp|gcloud|azure)(?:$|[_-])",
+    r"(?:^|[_-])(?:railway|vercel|netlify|cloudflare|supabase|heroku|digital_?ocean|planetscale|kubernetes"
+    r"|k8s|terraform|fly|flyio|aws|gcp|gcloud|cloud[_-]run|azure)(?![a-z]|[_-]?devops)"
+    r"|^(?:claude_ai_)?(?:render|neon)(?![a-z])",
     re.I,
 )
 LOOKS = re.compile(
-    r"(?:get|list|search|describe|read|fetch|show|check|find|explain|validate|view|inspect|whoami|diagnose)(?:[_-].*)?"
-    r"|.*[_-](?:status|docs|documentation|logs|schema|diff|validate)",
-    re.I,
+    r"(?:get|list|search|describe|read|fetch|show|check|find|explain|validate|view|inspect|whoami|diagnose)(?:[A-Z_-].*)?"
+    r"|.*[_-](?:status|docs|documentation|logs|schema|diff|validate|list|get)"
 )
 TELLS = re.compile(r"variable|credential|secret|password|connection_?string|env_?vars?|api_?keys?", re.I)
 
@@ -597,7 +627,7 @@ def check_connector(tool: str) -> None:
     server, _, name = rest.partition("__")
     if not HOSTS.search(server):
         return
-    asks = re.sub(rf"^(?:{HOSTS.pattern})[_-]", "", name, flags=re.I)
+    asks = re.sub(rf"(?:{HOSTS.pattern})[_-]", "", name, count=1, flags=re.I)
     if not LOOKS.fullmatch(asks) or TELLS.search(name.replace("-", "_")):
         raise Refuse(f"`{name}` of {server} acts on what runs at the host, or shows its keys. {OWNER}")
 
@@ -634,7 +664,7 @@ def check_production(words: list[str], config: dict, given: list[str]) -> None:
     program, line = os.path.basename(words[0]), " ".join(words)
     if config["live_reads"] and only_reads(given, words):
         pass
-    elif host := acts_at_a_host(words):
+    elif host := acts_at_a_host(words, given):
         how = f"One query may be read: PGOPTIONS='{READ_ONLY[10:]}' railway run psql -c \"select ...\". "
         raise Refuse(f"`{host}` acts on the live system. {how if config['live_reads'] else ''}{OWNER}")
     if program in NAMES_ONLY | PATTERN_FIRST | {"git", "cat", "head", "tail"}:

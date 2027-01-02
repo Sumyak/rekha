@@ -19,6 +19,7 @@ import { globSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";
 
 import { settings } from "#config/env.ts";
+import { statement } from "#modules/core/db.ts";
 
 const FOLDER = new URL("../migrations/", import.meta.url);
 const SCHEMA = new URL("schema.json", FOLDER);
@@ -65,6 +66,17 @@ export async function migrateDatabase(
     await client.end();
   }
   return ran;
+}
+
+let released = false;
+/** Whether the release step has run for this version. Once it has, nobody asks again. */
+export async function isReleased(): Promise<boolean> {
+  if (!released) {
+    const { rows } = await statement("select name from app_migrations").catch(() => ({ rows: [] }));
+    const ran = new Set((rows as { name: string }[]).map(({ name }) => name));
+    released = names().every((name) => ran.has(name));
+  }
+  return released;
 }
 
 interface Table {

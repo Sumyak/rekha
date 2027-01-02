@@ -12,8 +12,8 @@ One image (`Dockerfile`) for the API and the built React app, on one domain, wit
 | What | Command | |
 |---|---|---|
 | Release step | `python backend/manage.py release` | Once for each release, before the new version starts. When it fails, the version that runs stays |
-| The app | the image's own | Listens on `PORT`. It is healthy when `/api/health` answers 200, under any host name, also without HTTPS |
-| The worker | `python backend/manage.py procrastinate worker --shutdown-graceful-timeout 30` | A service that always runs and has no address. It may run the release step too: two at once wait in line |
+| The app | the image's own | Listens on `PORT`. It is healthy when `/api/health` answers 200, under any host name, also without HTTPS. It doesn't before the release step has run |
+| The worker | `python backend/manage.py run_worker` | A service that always runs and has no address. It may run the release step too: two at once wait in line |
 
 `make try-image` builds the image and runs all of this here. Run it after a change to the `Dockerfile`, to how the app starts, or to its settings.
 
@@ -21,14 +21,15 @@ The host must also:
 
 - give the site HTTPS, and say so in `X-Forwarded-Proto`, as most do;
 - wait 40 seconds between telling the app or the worker to stop and killing it;
-- pass on each visitor's address. By default the app believes the last one in `X-Forwarded-For`. Look up how this host's proxy does it, and set `CLIENT_IP_HEADER` or `PROXY_COUNT` where that differs: with a wrong one, all visitors count as one for the limit on sign-in tries, and one of them can lock everybody out. Once live, look in the host's log that two people get two addresses;
+- pass on each visitor's address. By default the app believes the last one in `X-Forwarded-For`. Look up how this host's proxy does it, and set `CLIENT_IP_HEADER` or `PROXY_COUNT` where that differs: with a wrong one nobody can sign in, or all visitors count as one for the limit on sign-in tries, and one of them can lock everybody out. Once live, type a wrong password 12 times, and sign in from another network;
 - reach the database at its direct address, never through a pooler that gives each transaction another connection;
+- start the app and the worker again whenever it ends, without giving up after some tries: the worker ends when the database is away;
 - back the database up every day.
 
 ## Choosing a host and going live
 
 1. Ask the owner what they have or prefer, then recommend one. Read the host's documentation as it is today: what you remember of its products, prices and files is likely out of date. It needs to run a container and a second one that never sleeps from this `Dockerfile`, a command before each release, and Postgres with backups. Record the choice (`make decision`).
-2. Write the files that this host wants, as its documentation has them now, and the owner's steps into this page in place of "No host is chosen yet". If the host has an official plugin or connector for agents, use it to read and to plan.
+2. Write the owner's steps, and the files that this host wants, if any, as its documentation has them now. The steps go into this page in place of "No host is chosen yet". If the host has an official plugin or connector for agents, use it to read and to plan.
 3. What touches the live site is the owner's: the account, the keys, the values of the settings, the first release. Give them each step as a click or a command, with what they should see. No key that can change the live site belongs in this repo or where an agent can read it.
 4. The owner makes sure that a backup can't be deleted with the key that runs the site, and brings one back once, as a try.
 5. There is no demo data on the live site. In the app's shell there, this makes the first login and prints its password once: `python backend/manage.py add_person --email <email> --role owner --organisation "<name>" --new-organisation`. With `--email <email> --new-password` somebody who forgot theirs gets a new one.
@@ -36,7 +37,9 @@ The host must also:
 
 ## A release, and going back
 
-While a release goes on, the old version and the new one run side by side on the same database. Then the owner may go back: that is the image before, released again; the database stays as the new version left it. So every change fits the version before it:
+While a release goes on, the old version and the new one run side by side on the same database. Then the owner may go back: that is the image before, released again; the database stays as the new version left it. So every change fits the version before it. When the code goes back on `main` too, its migrations stay: one that was there never changes, and a new one takes away what it added.
+
+What that asks of a change:
 
 - **Database:** add in one release, and take away or rename in a later one, when no version in use needs the old. A new required column has a default in the database (`db_default`): Django's own `default` is only in the new version's code, so the old version would fail on every new row.
 - **API:** an open page still calls the old version's addresses. Keep them, and what they answer, for one release more.

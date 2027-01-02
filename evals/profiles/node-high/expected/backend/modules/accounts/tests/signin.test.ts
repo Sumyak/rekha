@@ -81,6 +81,12 @@ test.each([
   { header: "x-real-ip", said: "203.0.113.9", address: "203.0.113.9" },
   { header: "x-real-ip", said: undefined, address: "10.0.0.1" },
   { header: "x-real-ip", said: " ", address: "10.0.0.1" },
+  { header: "x-real-ip", said: "203.0.113.9:5123", address: "203.0.113.9" },
+  { header: "x-real-ip", said: "2001:DB8:1:2:3:4:5:6", address: "2001:db8:1:2" },
+  { header: "x-real-ip", said: "[2001:db8:1:2::9]:443", address: "2001:db8:1:2" },
+  { header: "x-real-ip", said: "2001:db8::9", address: "2001:db8:0:0" },
+  { header: "x-real-ip", said: "::ffff:203.0.113.9", address: "203.0.113.9" },
+  { header: "x-real-ip", said: "unknown", address: "unknown" },
 ])("the address a sign-in counts under, with the header $header saying $said", ({ header, said, address }) => {
   expect(callerAddress({ ip: "10.0.0.1", headers: { "x-real-ip": said } }, header)).toBe(address);
 });

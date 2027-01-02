@@ -49,7 +49,7 @@ export async function addPerson(args: string[]): Promise<string> {
       await createUser(db, { email, role, password });
 {% endif %}
     } else if (!(await newPassword(db, email, password)))
-      throw new Error("Nobody signs in with this email. Fix: check it, or leave --new-password off.");
+      throw new Error("Nobody signs in with this email, or they are switched off. Fix: check it, or leave --new-password off.");
   });
   return password;
 }

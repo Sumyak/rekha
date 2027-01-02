@@ -18,7 +18,7 @@
     ".claude/guard/guard.py": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "6641127bf78cf351268ce041ed090eb40ecee4c27df951c0405d109dd1f3c86c"
+      "sha256": "c54dde6dad1f5a495ac58e1528bba4fd2d18d245998e7eae6b784d88d21f87a5"
     },
     ".claude/settings.json": {
       "kind": "owned",
@@ -627,7 +627,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "9b76feda1b8bff0b85c5af52bd12a9135af8953908421813601279aca7e25671"
+      "sha256": "e9b2c65953fd10c7de8aaf0b9d06b9671d48f44068b4d6fc58af59faaa8376bc"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -667,7 +667,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1cf008bd638e1857cab2bbf72696fb27533ac08941bcd5eaf94ca92d8812b6a5"
+      "sha256": "fe62d842078b284307a9eeab27a6e7509ef41e4a96293f9eb9114d2629771c4d"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -692,7 +692,7 @@
     "backend/config/health.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "b320ba69a234f6c7efc3e48c6c3517b0f1e3c42d92bb15ef78308bc434a7bb18"
+      "sha256": "75f6091cd2a80abee3c6f1ef362f34c2f8d1f5cc52312438468263df508c6182"
     },
     "backend/config/settings/__init__.py": {
       "kind": "seeded",
@@ -702,7 +702,7 @@
     "backend/config/settings/base.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "4bc3493ee7500f41ac5a6ece9a337c6f57b00d70d06b535feb799246d9abd3b9"
+      "sha256": "751edc49b28dbc6a001a22434ecdfd66f9f1929c2c90b8a2a49c59bc0477db8e"
     },
     "backend/config/settings/local.py": {
       "kind": "seeded",
@@ -712,7 +712,7 @@
     "backend/config/settings/production.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "127319e7112eccc660887a99f0bdfd964b02e44004f11ea78749a75f5a9b5695"
+      "sha256": "5ca1f3a5cf9eac88f46e2cbf00815ab560e8ac57c88bb51809df868342ed0523"
     },
     "backend/config/settings/test.py": {
       "kind": "seeded",
@@ -747,7 +747,7 @@
     "backend/config/tests/test_health.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "49880aacf5c01e6b1f2102d139cacc1c0932b669966528ecfdb933e5b8901cee"
+      "sha256": "3329da55c6d4b05745fd0844e8a3410a6a1f21cec74209c9660176eca297f747"
     },
     "backend/config/tests/test_openapi_export.py": {
       "kind": "seeded",
@@ -827,7 +827,7 @@
     "backend/modules/accounts/management/commands/add_person.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "11c353cd045e0f3e6fa42a5ec8930b7e366a87bc8e1dd178468e3c4cb6aaaa22"
+      "sha256": "c36b6cbf6dd3011fd61b05fce72198d106b0eb3821ffbed4505011e4deecb9f1"
     },
     "backend/modules/accounts/migrations/0001_initial.py": {
       "kind": "seeded",
@@ -882,7 +882,7 @@
     "backend/modules/accounts/tests/test_add_person.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "c2120026c77c3c4c96fa25eb528084c722e98485fb04c1bd97e109de9d2b595e"
+      "sha256": "ecc5f6b47d148df5c430887e22993b9638fff18bf6b53352f094fe0c4f4d86ad"
     },
     "backend/modules/accounts/tests/test_role_screens.py": {
       "kind": "seeded",
@@ -1332,7 +1332,7 @@
     "docs/deploy.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "28c4941b04f310ad4ee0d7ed3ed233f2f18c1f88654700673e91e37c89f063e8"
+      "sha256": "ef61c0c36bc6dde2ceac1e324ea0023e6845152e16c36bf5d0e8bc23a82b9026"
     },
     "docs/design.md": {
       "kind": "seeded",
@@ -1482,7 +1482,7 @@
     "frontend/public/reload.js": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "960d92842b812a9d635b18973dbb9d5704cf6bc0d6d9ee8c3b8845d927caa11b"
+      "sha256": "a6f5b75a83418ed952c379b63328be49e99d30e57476f2da5e0efd643ce888c1"
     },
     "frontend/src/app/context.ts": {
       "kind": "seeded",
@@ -1917,7 +1917,7 @@
     "tools/stack.toml": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d74f76f55a74b77ab269588ff9b243a69314676797c82d83dcbf4de98ce9d02b"
+      "sha256": "02c6c1c35e47047e99b0951d5a71dfc2d857b08c96fb74cda43084c50513c279"
     },
     "tools/verify_steps.toml": {
       "kind": "owned",

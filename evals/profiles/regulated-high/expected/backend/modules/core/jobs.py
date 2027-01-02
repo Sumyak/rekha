@@ -15,6 +15,8 @@ file imports Procrastinate, so moving to Django's own task system later changes 
 The rest is what core's later actions (`later.py`, `tasks.py`) need from the queue.
 """
 
+import asyncio
+import signal
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -152,3 +154,34 @@ async def retry(stalled: Any) -> None:
         if error.constraint_name != QUEUEING_LOCK_CONSTRAINT:
             raise
         await app.job_manager.finish_job(stalled, status=Status.FAILED, delete_job=False)
+
+
+async def work() -> bool:
+    """Run the jobs until this process is told to stop. Then it takes no new one and gives those under way 30 seconds.
+    False: the worker ended by itself, because the database went away."""
+    told = False
+
+    def stop() -> None:
+        nonlocal told
+        told = True
+        worker.cancel()
+
+    async with app.open_async():
+        worker = asyncio.ensure_future(
+            app.run_worker_async(install_signal_handlers=False, shutdown_graceful_timeout=30)
+        )
+        for each in (signal.SIGTERM, signal.SIGINT):
+            asyncio.get_running_loop().add_signal_handler(each, stop)
+        try:
+            await worker
+        except asyncio.CancelledError:
+            if not told:
+                raise
+    return told
+
+
+def run_worker() -> bool:
+    """`work`, over the connections a worker needs (`manage.py run_worker`)."""
+    connector: Any = app.connector
+    with app.replace_connector(connector.get_worker_connector()):
+        return asyncio.run(work())

@@ -33,6 +33,8 @@ class Command(BaseCommand):
             user = User.objects.filter(email=email).first()
             if user is None:
                 raise CommandError("Nobody signs in with this email. Fix: check it, or leave --new-password off.")
+            if not user.is_active:
+                raise CommandError("This person is switched off, so a new password wouldn't let them in.")
             user.set_password(password)  # and every browser they were signed in with is signed out
             user.save()
         else:

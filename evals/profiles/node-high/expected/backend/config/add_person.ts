@@ -37,7 +37,7 @@ export async function addPerson(args: string[]): Promise<string> {
       const organisationId = await organisationOf(db, given.organisation.trim(), given["new-organisation"]);
       await createUser(db, { email, role, password, organisationId });
     } else if (!(await newPassword(db, email, password)))
-      throw new Error("Nobody signs in with this email. Fix: check it, or leave --new-password off.");
+      throw new Error("Nobody signs in with this email, or they are switched off. Fix: check it, or leave --new-password off.");
   });
   return password;
 }

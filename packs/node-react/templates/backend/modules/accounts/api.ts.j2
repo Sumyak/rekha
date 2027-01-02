@@ -1,5 +1,5 @@
 /** The accounts module's public functions: the only file other modules import from `accounts`. */
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 
 import { type Db, Refused{% if answers.E3 %}, scoped{% endif %} } from "#modules/core/api.ts";
@@ -81,10 +81,15 @@ export async function ensureUser(db: Db, user: NewUser): Promise<User> {
   return made!;
 }
 
-/** Give who signs in with this email a new password, and sign them out everywhere. False: nobody does. */
+/** Give who signs in with this email a new password, and sign them out everywhere. False: nobody does, or they are
+ * switched off. */
 export async function newPassword(db: Db, email: string, password: string): Promise<boolean> {
   const values = { passwordHash: await hashPassword(password) };
-  const [user] = await db.update(users).set(values).where(eq(users.email, email.trim().toLowerCase())).returning();
+  const [user] = await db
+    .update(users)
+    .set(values)
+    .where(and(eq(users.email, email.trim().toLowerCase()), eq(users.isActive, true)))
+    .returning();
   if (user) await db.delete(sessions).where(eq(sessions.userId, user.id));
   return user !== undefined;
 }

@@ -1,7 +1,7 @@
 # The one image the live site runs, on any host that runs containers (docs/deploy.md). It is started in three ways:
 #   python backend/manage.py release    once for each release, before the new version starts
 #   (its own command, at the end)       the app, which listens on $PORT
-#   python backend/manage.py procrastinate worker --shutdown-graceful-timeout 30    the background jobs
+#   python backend/manage.py run_worker    the background jobs
 # Settings come from the host: none is in here. Try a change with `make try-image`.
 
 FROM node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS frontend

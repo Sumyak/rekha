@@ -16,6 +16,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import subprocess
 import sys
 import time
@@ -52,7 +53,7 @@ def settings() -> dict[str, str]:
     known = {
         "SECRET_KEY": secrets.token_urlsafe(50),
         "ALLOWED_HOSTS": HOST,
-        "DATABASE_URL": f"postgresql://postgres:made-up@{NAME}-db:5432/postgres",
+        "DATABASE_URL": f"postgresql://live:made-up@{NAME}-db:5432/live",
     }
     return {name: known.get(name, "made-up") for name in names} | {"PORT": PORT}
 
@@ -141,14 +142,20 @@ def try_out(image: str) -> None:
     # Over the network: while it sets itself up, Postgres answers only inside its container, and then starts again.
     answers = ("exec", database, "pg_isready", "--host", database, "--username", "postgres")
     soon("the database runs", lambda: "accepting" in docker(*answers, ok=False), database)
+    # The app's user isn't the one who may do everything, as at most hosts.
+    for sql in ("CREATE ROLE live LOGIN CREATEROLE PASSWORD 'made-up'", "CREATE DATABASE live OWNER live"):
+        docker("exec", database, "psql", "--username", "postgres", "--command", sql)
 
+    visitor = Visitor("192.0.2.1")
+    early = start("server-before-the-release", image)
+    soon("before the release step a server says it isn't ready", lambda: visitor.ask(early, "/api/health")[0] == 503, early)
+    docker("rm", "--force", early)
 {% if flags.has_jobs %}
     release(image, "release", "release-beside-it")
 {% else %}
     release(image, "release")
 {% endif %}
     one, two = start("server-1", image), start("server-2", image)
-    visitor = Visitor("192.0.2.1")
     for server in (one, two):
         plain = {"Host": "10.0.0.7", "X_Forwarded_Proto": "http"}
         soon(
@@ -158,14 +165,15 @@ def try_out(image: str) -> None:
         )
 {% if flags.has_jobs %}
     worker = start("worker", image, *RUN["worker"])
-    soon("the worker does the background jobs", lambda: visitor.ask(one, "/api/health/jobs")[0] == 200, worker)
+    soon("the worker runs, and no job is late", lambda: visitor.ask(one, "/api/health/jobs")[0] == 200, worker)
 {% endif %}
 
     status, page, headers = visitor.ask(one, "/sign-in")
-    script = re.search(r'src="(/assets/[^"]+\.js)"', page)
+    files = re.findall(r'(?:src|href)="(/assets/[^"]+\.(?:js|css))"', page)
     anew = re.search(r"no-cache|max-age=0\b", headers.get("cache-control", ""))
     hold("a screen opens, and is asked for anew each time", status == 200 and anew is not None, one)
-    hold("its script is there", script is not None and visitor.ask(one, script[1])[0] == 200, one)
+    sizes = [len(said) for status, said, _ in (visitor.ask(one, file) for file in files) if status == 200]
+    hold("its script and its styles are there", len(sizes) == len(files) >= 2 and min(sizes) > 1000, one)
     hold("a script of another version is a 404, never a page", visitor.ask(one, "/assets/gone.js")[0] == 404, one)
     hold("http goes to https", visitor.ask(one, "/", X_Forwarded_Proto="http")[0] in (301, 308), one)
     hold("who isn't signed in is refused", visitor.ask(one, "/api/accounts/me")[0] == 401, one)
@@ -199,6 +207,7 @@ def try_out(image: str) -> None:
 
 def main() -> int:
     image = os.environ.get("IMAGE", "")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # a time limit's way to end it: clean up first
     try:
         if not image:
             image = f"{NAME}:built"
@@ -211,7 +220,11 @@ def main() -> int:
     except Wrong as wrong:
         print(f"try-image: {wrong}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        return 130
     finally:
+        for each in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(each, signal.SIG_IGN)
         with contextlib.suppress(FileNotFoundError):
             left = docker("ps", "--all", "--quiet", "--filter", f"name=^{NAME}-", ok=False).split()
             if left:

@@ -1,5 +1,7 @@
 /** Signing in and out, and who is signed in. The browser holds only cookies: the session's, which the page's scripts
  * can't read, and the token that every change sends back in a header. */
+import { isIP } from "node:net";
+
 import type { FastifyRequest } from "fastify";
 
 import { settings } from "#config/env.ts";
@@ -15,7 +17,17 @@ import { Login, Me } from "./schemas.ts";
  * tries would lock all others out. */
 export function callerAddress(request: Pick<FastifyRequest, "headers" | "ip">, header = settings.clientIpHeader): string {
   const said = header ? request.headers[header] : undefined;
-  return (typeof said === "string" && said.trim()) || request.ip;
+  return oneVisitor((typeof said === "string" && said.trim()) || request.ip);
+}
+
+/** An address without its port. A home has a whole /64 of IPv6 addresses, so those are one visitor. */
+function oneVisitor(address: string): string {
+  const bare = address.replace(/^\[(.*)\](:\d+)?$/, "$1").replace(/^([\d.]+):\d+$/, "$1");
+  if (isIP(bare) !== 6) return bare;
+  const [head = "", tail = ""] = bare.replace(/%.*/, "").toLowerCase().split("::");
+  const [first, last] = [head, tail].map((part) => part.split(":").filter(Boolean));
+  const zeros = Array.from({ length: Math.max(0, 8 - first!.length - last!.length) }, () => "0");
+  return /\d+\.\d+\.\d+\.\d+$/.exec(bare)?.[0] ?? [...first!, ...zeros, ...last!].slice(0, 4).join(":");
 }
 
 /** /api/accounts */

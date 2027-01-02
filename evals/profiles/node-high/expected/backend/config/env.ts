@@ -65,6 +65,11 @@ if (live && !env.DATABASE_URL) {
 /** For tests/global.ts: the database the test processes, which start after this, copy. */
 export const useDatabase = (name: string): void => void (process.env.APP_DB_NAME = name);
 // Each test process works in a copy of its own (tests/setup.ts).
+/** The address as Postgres's own programs read it, and Django: `sslmode=require` encrypts, and `verify-full` checks the
+ * certificate too. By itself this driver would check it in both cases, and refuse the many hosts that sign their own. */
+function asPostgresReadsIt(url: string): string {
+  return /[?&]sslmode=/.test(url) && !url.includes("uselibpqcompat") ? `${url}&uselibpqcompat=true` : url;
+}
 const databaseName = env.APP_DB_NAME + (process.env.VITEST_POOL_ID ? `_w${process.env.VITEST_POOL_ID}` : "");
 /** The address of a database in this worktree's own Postgres (docker-compose.yml: 127.0.0.1 only, no password). */
 export const localDatabase = (name: string): string => `postgres://app@127.0.0.1:${env.APP_DB_PORT}/${name}`;
@@ -72,7 +77,7 @@ export const localDatabase = (name: string): string => `postgres://app@127.0.0.1
 export const settings = {
   environment: env.APP_ENV,
   live,
-  databaseUrl: live && env.DATABASE_URL ? env.DATABASE_URL : localDatabase(databaseName),
+  databaseUrl: live && env.DATABASE_URL ? asPostgresReadsIt(env.DATABASE_URL) : localDatabase(databaseName),
   databaseName,
   poolSize: env.DB_POOL_SIZE,
   port: env.PORT ?? env.APP_WEB_PORT,

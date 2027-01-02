@@ -9,6 +9,7 @@ from django.db import DatabaseError, DataError, connection
 from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI, Schema
 
+from config.health import released
 from modules.accounts.api import Role, require_role
 
 # Closed by default: a route that doesn't say `auth=` still needs a signed-in user with one of the
@@ -49,6 +50,8 @@ def health(request) -> tuple[int, dict[str, str]]:
             cursor.execute("SELECT 1")
     except DatabaseError:
         return 503, {"status": "no database"}
+    if not released():
+        return 503, {"status": "the release step has not run"}
     return 200, {"status": "ok"}
 
 

@@ -17,7 +17,7 @@ capabilities = ["a11y", "ai-gate", "ask-gate", "banned-api", "boundary", "deny-r
 
 [run]
 release = ["python", "backend/manage.py", "release"]
-worker = ["python", "backend/manage.py", "procrastinate", "worker", "--shutdown-graceful-timeout", "30"]
+worker = ["python", "backend/manage.py", "run_worker"]
 add_person = ["python", "backend/manage.py", "add_person"]
 migrate = ["uv", "run", "python", "backend/manage.py", "migrate", "--noinput"]
 seed = ["uv", "run", "python", "backend/seed.py"]

@@ -4,7 +4,13 @@ import helmet from "@fastify/helmet";
 import multipart from "@fastify/multipart";
 import files from "@fastify/static";
 import swagger from "@fastify/swagger";
-import Fastify, { type FastifyBaseLogger, type FastifyError, type FastifyInstance, LogController } from "fastify";
+import Fastify, {
+  type FastifyBaseLogger,
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyReply,
+  LogController,
+} from "fastify";
 import {
   hasZodFastifySchemaValidationErrors,
   jsonSchemaTransform,
@@ -15,6 +21,7 @@ import {
 import { z } from "zod";
 
 import { settings } from "#config/env.ts";
+import { isReleased } from "#config/migrate.ts";
 import { loadModules } from "#config/modules.ts";
 import { guard } from "#modules/accounts/api.ts";
 import { routes as accounts, signInRoutes } from "#modules/accounts/signin/endpoint.ts";
@@ -109,7 +116,10 @@ export async function buildApp(more?: Routes): Promise<FastifyInstance> {
   app.get(
     "/api/health",
     { config: { open: true }, schema: { operationId: "getHealth", tags: ["health"], response: up } },
-    async (_, reply) => ((await databaseAnswers()) ? { status: "ok" } : reply.code(503).send({ status: "no database" })),
+    async (_, reply) => {
+      if (!(await databaseAnswers())) return reply.code(503).send({ status: "no database" });
+      return (await isReleased()) ? { status: "ok" } : reply.code(503).send({ status: "the release step has not run" });
+    },
   );
   // Are background jobs being done? The app itself looks fine when its worker is dead.
   app.get(
@@ -136,7 +146,10 @@ export async function buildApp(more?: Routes): Promise<FastifyInstance> {
     await app.register(files, { root, serve: false });
     await app.register(async (web) => {
       web.addHook("onRoute", (route) => void (route.config = { ...route.config, open: true }));
-      await web.register(files, { root, prefix: "/", wildcard: false, decorateReply: false });
+      // Those files are named by what is in them, so a browser may keep one for good.
+      const setHeaders = (reply: FastifyReply, path: string) =>
+        void (path.includes("/dist/assets/") && reply.header("cache-control", "public, max-age=31536000, immutable"));
+      await web.register(files, { root, prefix: "/", wildcard: false, decorateReply: false, setHeaders });
     });
   }
   app.setNotFoundHandler((request, reply) => {

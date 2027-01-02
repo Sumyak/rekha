@@ -4,6 +4,7 @@ last_verified: {{ created }}
 # Deploying
 
 {% set new_column = "A new required column has a default in the database, or the old version would fail on every new row." %}
+{% set database_user = ", as a user who may create roles (the first user of most hosts may), on a database server that no other copy of this app shares: Postgres keeps organisations apart by a role of its own" if answers.E3 else "" %}
 {% set connections = "each app server `DB_POOL_SIZE`" ~ ("; the worker that and a few" if flags.has_jobs else "") %}
 {% include "core/partials/deploying.md.j2" %}
 

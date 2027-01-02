@@ -72,6 +72,9 @@ def test_somebody_who_forgot_theirs_gets_a_new_password():
     new = add("--new-password")
     user = User.objects.get()
     assert new != old and user.check_password(new) and not user.check_password(old)
+    User.objects.update(is_active=False)
+    with pytest.raises(CommandError, match="switched off"):
+        add("--new-password")
 
 
 def test_no_email_address_no_login():

@@ -51,8 +51,8 @@ CACHES = {
     }
 }
 # Those tries are counted for each visitor's address too. Every request comes from the host's proxy, so the address is
-# the one that proxy wrote: last in X-Forwarded-For, or in a header of its own (docs/deploy.md). Without it all visitors
-# would count as one, and one of them could lock everybody out.
+# the one that proxy wrote: last in X-Forwarded-For, or in a header of its own (docs/deploy.md). With a wrong name or
+# count nobody can sign in.
 ALLAUTH_TRUSTED_CLIENT_IP_HEADER = env.str("CLIENT_IP_HEADER", "") or None
 ALLAUTH_TRUSTED_PROXY_COUNT = env.int("PROXY_COUNT", 1)
 
@@ -73,9 +73,9 @@ X_FRAME_OPTIONS = "DENY"
 SERVE_FRONTEND = True
 MIDDLEWARE = [
     "config.health.any_host",
-    MIDDLEWARE[0],
+    *MIDDLEWARE[:2],  # before WhiteNoise, so that what it sends has their headers too
     "whitenoise.middleware.WhiteNoiseMiddleware",
-    *MIDDLEWARE[1:],
+    *MIDDLEWARE[2:],
 ]
 WHITENOISE_ROOT = FRONTEND_DIST
 WHITENOISE_INDEX_FILE = True

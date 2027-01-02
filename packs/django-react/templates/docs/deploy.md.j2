@@ -4,6 +4,7 @@ last_verified: {{ created }}
 # Deploying
 
 {% set new_column = "A new required column has a default in the database (`db_default`): Django's own `default` is only in the new version's code, so the old version would fail on every new row." %}
+{% set database_user = "" %}
 {% set connections = "each app server one for every thread, 8 as the `Dockerfile` has it; the worker a few" %}
 {% include "core/partials/deploying.md.j2" %}
 

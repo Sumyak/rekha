@@ -939,6 +939,13 @@ LOCK_BYPASSES = {
         "web.Dockerfile:2",
         "the image has no digest",
     ),
+    "an image on a continued line": (
+        lambda r: (r / "Dockerfile.web").write_text(
+            "FROM scratch\nRUN --mount=type=cache,target=/c \\\n  --mount=type=bind,from=a/b:1 true\n"
+        ),
+        "Dockerfile.web:2",
+        "the image has no digest",
+    ),
     "a folder mounted out of an image": (
         lambda r: (r / "Dockerfile.web").write_text("FROM scratch\nRUN --mount=type=bind,from=a/b:1,target=/b true\n"),
         "Dockerfile.web:2",
@@ -991,6 +998,8 @@ def test_a_dockerfile_s_own_stages_need_no_digest(tmp_path, rendered):
     (repo / "tool.Dockerfile").write_text(
         f"FROM node:24@sha256:{'a' * 64} AS Build\nFROM build AS next\nCOPY --from=build /a /a\nCOPY --from=0 /a /b\n"
         "RUN uvx --from=ruff ruff --version\nFROM scratch\nCOPY --from=next /a /a\n"
+        f"ARG BASE=b:1@sha256:{'b' * 64}\nFROM \\\n  ${{BASE}}\nRUN <<END\nFROM users\nEND\n"
+        "RUN python -c 'import a' \\\n  # a note\n  from os import path\n"
     )
     done = run_checks(repo, "dep-lock", "tool.Dockerfile")
     assert not [p for p in broken(done, "R-LOCK") if "ockerfile" in p], done.stdout

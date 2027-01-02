@@ -107,6 +107,23 @@ gcloud sql instances delete shop
 gcloud --project shop sql instances delete shop
 az webapp restart --name shop
 doctl apps create-deployment 1
+railway run psql -h db.internal -U postgres -c "delete from orders"
+kubectl exec web -- psql -h db -c "drop table orders"
+fly deploy -h -a x
+pnpm exec wrangler deploy
+pnpm wrangler deploy
+yarn vercel --prod
+npm exec wrangler deploy
+pnpm --dir frontend dlx vercel --prod
+railway deploy
+fly volumes delete v
+terraform state rm x
+supabase db reset --db-url postgres://x
+gcloud builds submit
+gcloud secrets versions access latest --secret x
+aws secretsmanager get-secret-value --secret-id x
+az keyvault secret show --name x
+kubectl get secret x -o yaml
 dropdb app
 dropdb -U app -h localhost app
 docker compose exec db dropdb -U app app
@@ -279,6 +296,23 @@ gcloud --project shop run services describe shop
 az webapp list
 wrangler dev
 supabase start
+supabase db push --local
+wrangler deploy --dry-run
+vercel build --prod
+kubectl apply --dry-run=client -f x.yaml
+kubectl --context kind-dev apply -f x.yaml
+kubectl rollout status deploy/web
+gcloud emulators pubsub start
+gcloud beta emulators firestore start
+gcloud beta run services list
+AWS_ENDPOINT_URL=http://localhost:4566 aws s3 cp a s3://test/a
+aws --endpoint-url http://minio:9000 s3 mb s3://test
+heroku logs --tail
+heroku local web
+kamal app logs
+pnpm --dir frontend build
+npm run deploy-docs
+pnpm exec vite build
 python3 - <<'PY'\nfrom pathlib import Path\np = Path('a.py')\np.write_text(p.read_text().replace('drop table', 'x'))\nPY
 cat > /tmp/fix.sql <<'SQL'\nDROP TABLE orders;\nSQL
 cat <<'EOF' > README.md\nCopy .env.example to .env, then `git push origin main` is refused.\nEOF
@@ -357,6 +391,16 @@ CONNECTORS = {
     "mcp__github__create_pull_request": False,
     "mcp__claws__delete_note": False,
     "mcp__playwright__browser_click": False,
+    "mcp__flyio__deploy": True,
+    "mcp__cloud-run__deploy_service": True,
+    "mcp__k8s__apply": True,
+    "mcp__mermaid-renderer__draw": False,
+    "mcp__html-render__to_png": False,
+    "mcp__prerender__open": False,
+    "mcp__azure-devops__create_pull_request": False,
+    "mcp__cloudflare__workers_list": False,
+    "mcp__digitalocean__apps-list": False,
+    "mcp__terraform__getProviderDocs": False,
 }
 
 

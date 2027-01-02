@@ -194,8 +194,8 @@ A new release wipes a server's own disk, and an app looks fine while its worker 
 
 Opus 5.6 knows the hosts, and reads their documentation when it is told to. What it kept losing time on, and once got wrong, was the app: no image, no first login, sign-in limits that one visitor could use up for everybody (`docs/research/deploying.md`). So every repo comes ready for a host that runs containers, and names none (R140):
 
-- **One image,** the `Dockerfile`, with its base images pinned by digest (R-LOCK reads them). It is started as the app and, *(if E4)* with another command, as the worker.
-- **A release step** that the host runs before a new version starts. Two at once wait in line, it gives up rather than hold up the live site behind a busy table, and when it fails the old version stays. On a version older than the database it changes nothing, which is what going back is.
+- **One image,** the `Dockerfile`, with its base images pinned by digest (R-LOCK reads them). It is started as the app and, *(if E4)* with another command, as the worker. The worker ends with an error when the database goes away, so a host starts it again.
+- **A release step** that the host runs before a new version starts. Two at once wait in line, it gives up rather than hold up the live site behind a busy table, and when it fails the old version stays. A server of a version whose release step hasn't run says that it isn't healthy, so a host sends nobody there. On a version older than the database it changes nothing, which is what going back is.
 - **A first login** on the live site, and a new password for who forgot theirs: `add_person`. It makes the password up and prints it once.
 - **Several servers** from the first day: sessions, files, jobs and the count of wrong passwords are in the database. The count is by the visitor's own address, as the host's proxy gives it (`CLIENT_IP_HEADER`, `PROXY_COUNT`).
 - **Two versions at once.** During a release a page may ask the other version for its script: that is a 404 and not a page, and `frontend/public/reload.js` loads the page again.
