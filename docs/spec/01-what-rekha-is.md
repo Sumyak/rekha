@@ -43,7 +43,7 @@ Rekha sets up all five. The first three are the common definition; the last two 
 | Superpowers, Matt Pocock's skills | Strong skills: TDD, debugging, "grill me" | A whole repo and workflow around them (patterns adapted, credited) |
 | Agent-ready templates | AGENTS.md, hooks, CI gates | An interview that fits them to your product and what is at stake in it; a health check that keeps them true |
 
-The core idea we haven't found in a tool (the closest are written guides): **the interview turns your answers into enforcement.** "What must never happen?" becomes a rule with a check, and a planted mistake that proves the check works.
+The core idea we haven't found whole in a tool, as of January 2027 (single projects check invariants that somebody writes down for them: `docs/research/sources.md`): **the interview turns your answers into enforcement.** "What must never happen?" becomes a rule with a check, and a planted mistake that proves the check works.
 
 ## What Rekha does not do (v0)
 

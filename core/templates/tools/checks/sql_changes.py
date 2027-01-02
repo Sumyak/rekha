@@ -10,6 +10,7 @@ else is named, one this can't read too. Postgres, SQLite and MySQL spellings. Wr
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 PLANTED = "DELETE FROM planted;\n"  # the migration that a planted test adds (ask_gate.py)
 
@@ -182,6 +183,24 @@ def _remade(statement: list[Token]) -> tuple[str, str, str] | None:
 def _made_again(statement: list[Token], remade: Remade) -> bool:
     wanted = _remade(statement)
     return bool(wanted) and any(r and r[:2] == wanted[:2] and wanted[2] in ("", r[2]) for r in remade)
+
+
+GUARDS = re.compile(
+    r"\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([\w.\"]+)\s*\([^;$]{0,300}?\bRETURNS\b[^;$]{0,20}?\bTRIGGER\b", re.I
+)
+
+
+def guards(text: str) -> set[str]:
+    """The functions this makes for a trigger, by name without schema: what keeps rows from being changed."""
+    return {m[1].replace('"', "").rsplit(".", 1)[-1].lower() for m in GUARDS.finditer(text)}
+
+
+def made_anew(text: str, earlier: Iterable[str]) -> str | None:
+    """Why this waits when it makes a trigger's function again that a migration before it made: the trigger stays, and
+    what it refuses may be less than before. `text` is the file as it stands, in any language."""
+    mine = guards(text)
+    again = sorted(mine & set().union(*map(guards, earlier))) if mine else []
+    return f"it makes `{again[0]}` anew, which a trigger uses and may hold less than before" if again else None
 
 
 Remade = set[tuple[str, str, str] | None]

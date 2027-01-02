@@ -49,6 +49,7 @@ class FakeModelAdapter(ModelAdapter):
 
     script: ClassVar[list[Any]] = []
     asked: ClassVar[list[Question]] = []
+    lined_up: ClassVar[bool] = False  # inside `scripted`, where a job that isn't live answers too
 
     def ask(self, question: Question) -> Reply:
         self.asked.append(question)

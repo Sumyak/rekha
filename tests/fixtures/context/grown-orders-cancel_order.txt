@@ -29,7 +29,7 @@ Decisions for orders/cancel_order (2 current)
         The owner's words: "if they cancel before it ships, give all the money back"
         What changed: R-NEVER-2 kept; docs/spec/orders.md Addition (0147)
           docs/spec/payments.md Addition (0147)
-Decisions for all of orders (3 current)
+Decisions for all of orders (3 current; 1 more for its features: FEATURE=<name>, or ALL=1)
   0139  2027-01-01  A SAST finding in the cancel service is a false alarm
   0040  2027-01-09  Staff can edit an order until it is packed
   0012  2026-12-22  Order numbers are per shop and never reused

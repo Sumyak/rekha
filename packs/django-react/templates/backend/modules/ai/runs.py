@@ -32,7 +32,7 @@ from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import F, Model
 from django.utils.crypto import salted_hmac
 
-from modules.ai.adapters import ModelAdapter
+from modules.ai.adapters import FakeModelAdapter, ModelAdapter
 from modules.ai.models import AiRun, AiSpend
 from modules.ai.provider import (
     Busy,
@@ -212,7 +212,7 @@ def run(
 ) -> Proposal | Fallback:
     """Ask the live version of `job` about `text` (and `files`): a `Proposal`, or a `Fallback`."""
     try:
-        version = live_version(job)
+        version = live_version(job, rehearsed=FakeModelAdapter.lined_up)
     except JobNotLive as e:
         logger.warning("%s", e, exc_info=True)
         return Fallback(Reason.NOT_LIVE)

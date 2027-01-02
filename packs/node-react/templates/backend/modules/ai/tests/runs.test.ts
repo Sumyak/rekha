@@ -150,7 +150,7 @@ test("a job that isn't live, or has nothing to read, asks nobody", async () => {
   expect(await run("  ")).toMatchObject({ fallback: "no_input" });
   expect(await run("x".repeat(100_001))).toMatchObject({ fallback: "too_long" });
   for (const [old, changed] of [
-    ["sum_up = 1", ""],
+    ["sum_up = 1", 'sum_up = "1"'],
     ["max_tokens = 500", 'max_tokens = 500\ntools = ["find_order"]'],
     ["max_tokens = 500", ""],
     ["[prices.model-b]", "[prices.other]"],
@@ -160,6 +160,16 @@ test("a job that isn't live, or has nothing to read, asks nobody", async () => {
   }
   expect(asked).toEqual([]);
   expect(await runs()).toEqual([]);
+});
+
+test("the callers of a job that isn't live can be tested", async () => {
+  sumUp().live("sum_up = 1", "");
+  const run = await asker();
+  expect(await run("Order 12.")).toMatchObject({ fallback: "not_live" });
+  ai.scripted(new ai.Unavailable(), new ai.Unavailable(), GOOD);
+  expect(await run("Order 12.")).toMatchObject({ fallback: "unavailable" });
+  expect(await run("Order 12.")).toMatchObject({ answer: GOOD });
+  expect((await runs()).map(({ usd }) => usd)).toEqual([0, 0]);
 });
 
 test.each(["../etc", "Bad", "a/b", "", "nobody_wrote_it"])("%j is no job: a mistake in the code", async (name) => {

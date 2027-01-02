@@ -133,6 +133,15 @@ def of(root: Path) -> Change:
     return change
 
 
+def before_it(root: Path, path: str) -> list[bytes]:
+    """The migrations before this one: those beside it with an earlier name, or in the folders beside its own where
+    each has a folder (Prisma). Alembic's names carry no order, so there it is all the others."""
+    file = root / path
+    alone = [f for f in file.parent.parent.glob(f"*/{file.name}") if f.parent.name < file.parent.name]
+    beside = [f for f in file.parent.glob(f"*{file.suffix}") if f.name < file.name or not re.search(r"^V?\d", f.name)]
+    return [f.read_bytes() for f in sorted([*alone, *beside]) if f != file and f.is_file()]
+
+
 def _moved(root: Path, base: str, paths: dict[str, str]) -> dict[str, str]:
     """The files the change renamed. git sees that for files it holds; one not added yet only counts as moved when the
     same bytes left another name."""

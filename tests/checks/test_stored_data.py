@@ -129,6 +129,18 @@ def test_a_name_the_file_gives_twice_is_no_written_out_sql(more):
     assert "isn't written out" in (stored_data.why_ask(text + more.encode()) or "")
 
 
+def test_a_triggers_function_made_anew_asks():
+    """The trigger stays, and its new function may let every row go (found on a live app, 2 Jan 2027)."""
+    made = migration(f"migrations.RunSQL({KEEP.format('RAISE EXCEPTION %s;')!r})")
+    emptied = migration(f"migrations.RunSQL({KEEP.format('RETURN OLD;')!r})")
+    assert stored_data.why_ask(made) is None
+    assert "makes `keep_rows_fn` anew" in (stored_data.why_ask(emptied, [BEFORE[0], made]) or "")
+    assert stored_data.why_ask(emptied.replace(b"keep_rows_fn", b"other_fn"), [made]) is None
+
+
+KEEP = "CREATE OR REPLACE FUNCTION public.keep_rows_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN {} END; $$;"
+
+
 def test_a_column_is_followed_through_its_new_name_and_what_sql_did_to_it():
     renamed = [*BEFORE, migration("migrations.RenameField(model_name='order', old_name='note', new_name='remark')")]
     renamed.append(migration("migrations.RenameModel(old_name='Order', new_name='Sale')"))

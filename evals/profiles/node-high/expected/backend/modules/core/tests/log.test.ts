@@ -15,6 +15,14 @@ test("a failed query is logged without the values it was given", () => {
   expect(line).toContain("log.test.ts"); // its stack
 });
 
+test.each(["Hello\\n+1 415 555 0134", "call\\t98765 43210", "\\r\\n9876543210\\n"])(
+  "%j: after a line break that JSON wrote",
+  (text) => {
+    expect(masked(text)).toContain("[phone]");
+    expect(masked(text)).not.toMatch(/43210|0134/);
+  },
+);
+
 test("details are masked wherever they are", () => {
   expect(masked({ a: [{ b: "ann@example.test" }], n: 5, at: new Date(0) })).toEqual({
     a: [{ b: "[email]" }],

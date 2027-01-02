@@ -18,6 +18,7 @@ from typing import Any
 
 import against_main
 import checklib
+import sql_changes
 from report import Violation
 
 CAPABILITY = "ask-gate"
@@ -49,12 +50,12 @@ def _alters(change: against_main.Change, path: str) -> str | None:
     data, reader = change.now(path), _reader(path)
     if reader is None:
         return "Rekha can't read this kind of migration"
+    before = against_main.before_it(change.root, path)
     if hasattr(reader, "changes"):
-        return next((f"{why}, line {n}" for n, why in reader.changes((data or b"").decode("utf-8", "replace"))), None)
-    if reader.needs_nothing(path, data):
-        return None
-    before = [f.read_bytes() for f in sorted((change.root / path).parent.glob("*.py")) if f.name < Path(path).name]
-    return reader.why_ask(data, before)
+        text = (data or b"").decode("utf-8", "replace")
+        why = next((f"{why}, line {n}" for n, why in reader.changes(text)), None)
+        return why or sql_changes.made_anew(text, (b.decode("utf-8", "replace") for b in before))
+    return None if reader.needs_nothing(path, data) else reader.why_ask(data, before)
 
 
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:

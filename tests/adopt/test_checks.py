@@ -407,3 +407,20 @@ def test_a_django_migration_with_sql_or_an_operation_the_owner_knows(repo: Repo)
     more = "\n\ndef upgrade(apps, schema_editor): ...\n"  # a name of Alembic's, and no Alembic migration
     repo.write({path: head + "    operations = [keep_rows('a'), migrations.RunSQL('DELETE FROM a')]\n" + more})
     assert repo.places("R-ASK") == [path]
+
+
+def test_a_triggers_function_made_anew_asks_in_any_language(repo: Repo) -> None:
+    keep = "CREATE OR REPLACE FUNCTION keep() RETURNS trigger AS $$ BEGIN RETURN OLD; END $$ LANGUAGE plpgsql"
+    other = keep.replace("keep()", "stamp(x numeric(3, 2)) ")
+    setup = {**SETUP, "migrations": ["db/*.sql", "ts/*/up.ts", "alembic/*.py"]}
+    alembic = 'from alembic import op\n\n\ndef upgrade():\n    op.execute("""{}""")\n'
+    places = {"ts/01/up.ts": f"exports.up = (k) => k.raw(`{keep}`);\n", "alembic/b_x.py": alembic.format(keep)}
+    repo.main({"db/0001_a.sql": f"{keep};\n", **places})
+    repo.git("switch", "-q", "-C", "work")
+    adopt.write(repo.root, setup)
+    repo.merge()
+    new = {"db/0002_b.sql": "{};\n", "ts/02/up.ts": "exports.up = (k) => k.raw(`{}`);\n", "alembic/a_y.py": alembic}
+    repo.write({path: text.replace("{}", other) for path, text in new.items()})
+    assert repo.places("R-ASK") == []
+    repo.write({path: text.replace("{}", keep) for path, text in new.items()})
+    assert repo.places("R-ASK") == sorted(new)

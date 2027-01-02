@@ -33,6 +33,14 @@ def not_to_be_kept(request: HttpRequest, error: DataError) -> HttpResponse:
     return api.create_response(request, {"detail": "The text holds a character that can't be kept."}, status=422)
 
 
+@api.exception_handler(UnicodeEncodeError)
+def half_a_character(request: HttpRequest, error: UnicodeEncodeError) -> HttpResponse:
+    """Half an emoji (a lone surrogate) in a text: JSON can carry one, and no database can keep it."""
+    if error.reason != "surrogates not allowed":
+        raise error
+    return api.create_response(request, {"detail": "The text holds a character that can't be kept."}, status=422)
+
+
 class Health(Schema):
     status: str
 

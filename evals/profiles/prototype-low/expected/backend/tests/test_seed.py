@@ -46,9 +46,10 @@ def test_restore_brings_back_a_changed_or_removed_login(seeded):
     roles = list(Role)
     User.objects.filter(email=seed.demo_email(roles[0])).update(is_active=False, role="nobody")
     if len(roles) > 1:
-        User.objects.filter(email=seed.demo_email(roles[1])).delete()
+        # Renamed, not deleted: demo data you add may say who made it, and the database then keeps that person.
+        User.objects.filter(email=seed.demo_email(roles[1])).update(email="gone@example.test")
     seed.restore()
-    assert User.objects.count() == len(roles)
+    assert User.objects.exclude(email="gone@example.test").count() == len(roles)
     assert authenticate(email=seed.demo_email(roles[0]), password=seed.DEMO_PASSWORD) is not None
 
 

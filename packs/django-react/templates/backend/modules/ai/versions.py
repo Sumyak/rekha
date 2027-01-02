@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from modules.ai.provider import LiveSettings, StrictAnswer, Tool
 
 AI_DIR = Path(__file__).resolve().parent
+REHEARSED = "rehearsed"  # the made-up model of a job that isn't live yet, in a test: it costs nothing
 JOB_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 FENCED = re.compile(r"\s*```(?:json)?\s*\n(.*)\n\s*```\s*", re.DOTALL)
 SETTINGS: dict[str, type | tuple[type, ...]] = {
@@ -78,13 +79,18 @@ def _fits(value: Any, kind: type | tuple[type, ...]) -> bool:
     return isinstance(value, kind) and (kind is bool or not isinstance(value, bool))
 
 
-def live_version(job: str) -> Version:
-    """The version of `job` that is live, with its settings. A name that isn't a job is a mistake in the code."""
+def live_version(job: str, rehearsed: bool = False) -> Version:
+    """The version of `job` that is live, with its settings. A name that isn't a job is a mistake in the code.
+    `rehearsed` (a test lined up answers): a job that isn't in live.toml yet runs at its newest version."""
     if not JOB_NAME.fullmatch(job) or not (AI_DIR / "prompts" / job).is_dir():
         raise ValueError(f"{job!r} isn't an AI job. Fix: name a folder of backend/modules/ai/prompts/, like orders.")
     live = _live()
     number, given = live.get("jobs", {}).get(job), live.get("settings", {}).get(job)
-    if not _fits(number, int):
+    written = [int(f.stem[1:]) for f in (AI_DIR / "prompts" / job).glob("v*.md") if f.stem[1:].isdigit()]
+    if rehearsed and number is None and written:
+        number, given = max(written), {"model": REHEARSED, "max_tokens": 2000}
+        live = {**live, "prices": {REHEARSED: {"input": 0, "output": 0}}}
+    if number is None or not _fits(number, int):
         raise JobNotLive(f"The AI job `{job}` has no live version. Fix: put it in live.toml, then make ai-eval.")
     if not isinstance(given, dict) or not given.get("model") or "max_tokens" not in given:
         raise JobNotLive(f"The AI job `{job}` has no model and max_tokens in live.toml. Fix: write [settings.{job}].")
@@ -123,6 +129,8 @@ def limits() -> Limits:
 
 def usd(model: str, tokens_in: int, tokens_out: int) -> float:
     """What a call cost, at live.toml's prices (USD for a million tokens)."""
+    if model == REHEARSED:
+        return 0.0
     price = _live().get("prices", {})[model]
     return (tokens_in * price["input"] + tokens_out * price["output"]) / 1_000_000
 

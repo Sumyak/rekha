@@ -54,10 +54,15 @@ def scripted(*replies: Any) -> Iterator[list[Question]]:
 
         with ai.scripted(ai.Unavailable(), ai.Unavailable()):
             ...                                                # the page without AI
+
+    A job that isn't live yet answers here too, at its newest version, so its callers can be tested before it goes live.
     """
+    before = FakeModelAdapter.lined_up
     FakeModelAdapter.script[:] = replies
     FakeModelAdapter.asked.clear()
+    FakeModelAdapter.lined_up = True
     try:
         yield FakeModelAdapter.asked
     finally:
         FakeModelAdapter.script.clear()
+        FakeModelAdapter.lined_up = before

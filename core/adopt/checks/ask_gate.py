@@ -43,13 +43,9 @@ def why_ask(path: str, data: bytes, earlier: list[bytes], own: list[str]) -> str
     reader = script_changes.changes if suffix in SCRIPTS else readers.get(suffix)
     if reader is None:
         return "nobody can tell from here what it does"
-    found = reader(text)
-    return f"line {found[0][0]}: {found[0][1]}" if found else None
-
-
-def before(root: Path, path: str) -> list[bytes]:
-    folder = (root / path).parent
-    return [f.read_bytes() for f in sorted(folder.glob("*.py")) if f.name < PurePosixPath(path).name]
+    if found := reader(text):
+        return f"line {found[0][0]}: {found[0][1]}"
+    return sql_changes.made_anew(text, (b.decode("utf-8", "replace") for b in earlier))
 
 
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
@@ -59,7 +55,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         waiting = dict.fromkeys(change.touched(checklib.strings(i.get("globs"), "globs")), "")
         own = checklib.strings(i.get("operations"), "operations")
         for path in change.touched(checklib.strings(i.get("migrations"), "migrations"), "A"):
-            if why := why_ask(path, change.now(path), before(change.root, path), own):
+            if why := why_ask(path, change.now(path), against_main.before_it(change.root, path), own):
                 waiting[path] = f" ({why})"
         found += [
             Violation(i["rule"], path, None, i["message"] + why, i["fix"])

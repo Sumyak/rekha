@@ -136,13 +136,23 @@ def test_a_job_that_is_not_live_or_has_nothing_to_read_asks_nobody(job: Job):
     with ai.scripted() as asked:
         assert fallback(ai.run("sum_up", "  ")) == ai.Reason.NO_INPUT
         assert fallback(ai.run("sum_up", "x" * 100_001)) == ai.Reason.TOO_LONG
-        job.live(("sum_up = 1", ""))
-        assert fallback(ai.run("sum_up", "Order 12.")) == ai.Reason.NOT_LIVE
         job.live(("max_tokens = 500", 'max_tokens = 500\ntools = ["find_order"]'))
         assert fallback(ai.run("sum_up", "Order 12.")) == ai.Reason.NOT_LIVE
         job.live(("[prices.model-b]", "[prices.other]"))
         assert fallback(ai.run("sum_up", "Order 12.")) == ai.Reason.NOT_LIVE
+    job.live(("sum_up = 1", ""))
+    assert fallback(ai.run("sum_up", "Order 12.")) == ai.Reason.NOT_LIVE
     assert not asked and not AiRun.objects.exists()
+
+
+def test_callers_of_a_job_that_is_not_live_can_be_tested(job: Job):
+    """Its newest version answers inside `scripted`, and nowhere else."""
+    job.live(("sum_up = 1", ""))
+    with ai.scripted(ai.Unavailable(), ai.Unavailable(), GOOD):
+        assert fallback(ai.run("sum_up", "Order 12.")) == ai.Reason.UNAVAILABLE
+        assert answer(ai.run("sum_up", "Order 12.")).summary == GOOD["summary"]
+    assert [float(row.usd) for row in AiRun.objects.all()] == [0, 0]
+    assert fallback(ai.run("sum_up", "Order 13.")) == ai.Reason.NOT_LIVE
 
 
 @pytest.mark.parametrize("name", ["../etc", "Bad", "a/b", "", "nobody_wrote_it"])

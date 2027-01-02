@@ -77,6 +77,11 @@ def test_dates_times_ids_and_addresses_are_left_alone(text):
     assert mask(text) == text
 
 
+@pytest.mark.parametrize("text", [f"Hello\\n{PHONE}", "call\\t98765 43210", "\\r\\n9876543210\\n"])
+def test_a_phone_number_after_a_line_break_that_json_wrote_is_masked(text):
+    assert "[phone]" in mask(text) and "43210" not in mask(text) and "0134" not in mask(text)
+
+
 def test_every_log_handler_masks():
     """Django has configured logging from settings.LOGGING: each handler that writes has the filter."""
     loggers = [logging.getLogger(), *(logging.getLogger(name) for name in list(logging.root.manager.loggerDict))]

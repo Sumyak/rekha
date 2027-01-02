@@ -282,6 +282,41 @@ def test_a_browser_test_that_is_named_runs_in_the_browser_and_alone(tmp_path):
     assert asked("frontend/src/shop.test.ts") == ["exec", "vitest", "run", "src/shop.test.ts"]
 
 
+def test_a_second_browser_run_of_one_command_keeps_what_the_first_left(tmp_path):
+    """Playwright empties test-results when it starts, so the screenshots of the flow were gone once the screens'
+    tests had run: every one of five builders ran it again to see them."""
+    root = repo_with_tests(tmp_path / "shop")
+    with (root / "tools/verify_steps.toml").open("a") as steps:
+        steps.write(E2E_STEP)
+    (root / "frontend/e2e/rules").mkdir(parents=True)
+    for name in ("shop.spec.ts", "rules/roles.spec.ts"):
+        (root / "frontend/e2e" / name).write_text("")
+    fakes = tmp_path / "bin"
+    fakes.mkdir()
+    (fakes / "pnpm").write_text(
+        f"#!{sys.executable}\nimport shutil, sys\nfrom pathlib import Path\n"
+        "name = 'rules' if 'rules' in sys.argv[5] else 'shop'\n"
+        "shutil.rmtree('test-results', ignore_errors=True)\n"
+        "for file in (f'screenshots/{name}.png', 'screenshots/both.png', f'.sessions/{name}.json'):\n"
+        "    Path('test-results', file).parent.mkdir(parents=True, exist_ok=True)\n"
+        "    Path('test-results', file).write_text(name)\n"
+    )
+    (fakes / "pnpm").chmod(0o755)
+    env = {**os.environ, "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}"}
+    stale = root / "frontend/test-results/screenshots/last-week.png"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("old")
+    argv = [sys.executable, "tools/verify.py", "--tests", "frontend/e2e/rules", "frontend/e2e/shop.spec.ts"]
+    subprocess.run(argv, cwd=root, env=env, check=True, capture_output=True, timeout=120)
+    left = {f.relative_to(root / "frontend").as_posix(): f.read_text() for f in (root / "frontend").rglob("*.[pj]*")}
+    assert left == {
+        "test-results/screenshots/shop.png": "shop",
+        "test-results/screenshots/rules.png": "rules",
+        "test-results/screenshots/both.png": "rules",
+        "test-results/.sessions/rules.json": "rules",
+    }
+
+
 def test_only_the_tests_that_are_named_needs_tests_that_exist(tmp_path):
     root = repo_with_tests(tmp_path / "shop")
     (root / "docs").mkdir(exist_ok=True)
