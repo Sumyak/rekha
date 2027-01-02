@@ -454,9 +454,27 @@ def cloud(tmp_path, monkeypatch):
     monkeypatch.setattr("rekha.preflight.NODES", str(tmp_path / "node{}"))
     monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
     git_init(tmp_path / "new")
-    origin = ["remote", "add", "origin", "https://github.com/example-owner/example-shop.git"]
+    REAL_RUN(["git", "init", "-q", "--bare", str(tmp_path / "origin.git")], check=True)
+    origin = ["remote", "add", "origin", str(tmp_path / "origin.git")]
     REAL_RUN(["git", "-C", str(tmp_path / "new"), *origin], check=True)
     return load_pack(rekha.ROOT, "django-react")
+
+
+def test_a_cloud_session_that_may_not_push_is_told_before_the_interview(tmp_path, cloud):
+    """The account may write to the repo and the session still not: the answers would be lost at the very end."""
+    assert preflight(tmp_path / "new", cloud, which=every_tool, run=cloud_says([])).ok
+    assert preflight(tmp_path / "new", cloud, which=every_tool, run=cloud_says([])).state == "new-git"  # still
+    refs = REAL_RUN(["git", "-C", str(tmp_path / "origin.git"), "for-each-ref"], capture_output=True, text=True)
+    assert refs.stdout == ""
+
+    def refused(cmd, **kwargs):
+        if "push" in cmd:
+            return subprocess.CompletedProcess(cmd, 128, "", "fatal: unable to access: The requested URL returned 403")
+        return cloud_says([])(cmd, **kwargs)
+
+    report = preflight(tmp_path / "new", cloud, which=every_tool, run=refused)
+    assert [what for what, _ in report.missing] == ["leave to push"] and not report.ok
+    assert "claude.ai/connect-github" in describe(report)
 
 
 def test_a_cloud_session_is_ready_as_it_comes(tmp_path, cloud, monkeypatch):
@@ -474,9 +492,13 @@ def test_a_cloud_session_with_no_repo_to_push_to_is_told_before_the_interview(tm
     git_init(tmp_path / "bare")
     for folder in ("bare", "plain"):
         report = preflight(tmp_path / folder, cloud, which=every_tool, run=cloud_says([]))
-        assert not report.ok and "start a cloud session on it" in describe(report)
+        assert not report.ok and "https://claude.ai/code" in describe(report)
         assert [what for what, _ in report.missing] == ["a GitHub repo"]
+    (tmp_path / "plain/session.log").write_text("an ordinary chat's folder holds files of its own")
+    report = preflight(tmp_path / "plain", cloud, which=every_tool, run=cloud_says([]))
+    assert report.state == "not-empty" and "not-empty" not in describe(report)  # the clone will be the folder
     monkeypatch.delenv("CLAUDE_CODE_REMOTE")
+    assert "not-empty" in describe(preflight(tmp_path / "plain", PACK, which=every_tool, run=gh_says(0)))
     assert preflight(tmp_path / "bare", PACK, which=every_tool, run=gh_says(0)).ok  # a computer keeps it
 
 

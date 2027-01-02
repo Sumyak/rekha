@@ -53,11 +53,11 @@ claude --plugin-dir ~/rekha
 
 ### Without a computer: in Claude's cloud
 
-New, and not yet tried by an owner from start to end. Nothing to install; you need a paid Claude plan and a GitHub account connected to it.
+New: adding Rekha there works, and the whole setup has not yet been done by an owner. Nothing to install; you need a paid Claude plan and a GitHub account connected to it.
 
-1. **Turn Rekha on for your account,** once: on [claude.ai/customize/plugins](https://claude.ai/customize/plugins) click **Add**, then **Add marketplace**, then **Add from a repository**, give this page's address, and add `rekha` from it.
+1. **Turn Rekha on for your account,** once: on [claude.ai/customize/plugins](https://claude.ai/customize/plugins) click **Add**, then **Add marketplace**, then **Add from a repository**, give this page's address, and add `rekha` from it. Chats and sessions that were open before may not know it: start a new one.
 2. **Make an empty private repo** on [GitHub](https://github.com/new), named after your product, with nothing ticked.
-3. **Start a cloud session on it** at [claude.ai/code](https://claude.ai/code) and type `/rekha:init`. Answer in one sitting: until the setup is on GitHub, a session that ends takes your answers with it.
+3. **Start a cloud session on it** at [claude.ai/code](https://claude.ai/code) (the `</>` switch beside the chats, not an ordinary chat), choose that repo, and type `/rekha:init`. If you start in a chat, or on no repo, it offers to make the repo for you, where it can. Answer in one sitting: until the setup is on GitHub, a session that ends takes your answers with it.
 
 You can build and merge from there. To see the app running, use a computer for now.
 

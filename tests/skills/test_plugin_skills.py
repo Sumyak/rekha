@@ -469,7 +469,7 @@ def test_skills_name_only_things_the_rendered_repo_has():
         for target in named_make_targets(text):
             assert target in targets, (name, target)
         for path in named_paths(text):
-            if path.startswith("/rekha:"):  # a slash command, not a path
+            if path.startswith("/rekha:") or path == "user/repos":  # a slash command, an address of GitHub's API
                 continue
             if path.startswith('"${CLAUDE_PLUGIN_ROOT}/'):  # the plugin's own, not the repo's
                 assert (ROOT / path.strip('"').split("/", 1)[1]).is_file(), (name, path)

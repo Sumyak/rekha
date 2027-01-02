@@ -1,0 +1,5 @@
+# What a person notices in 0.4.2. Section 13 says how this file is read.
+schema_version = 1
+
+[[change]]
+says = "Starting a new app from a chat on claude.ai now offers to make its GitHub repo. Nothing changes in this app."

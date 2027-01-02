@@ -19,7 +19,14 @@ Rules that hold the whole way through:
 - Never use `--no-verify`, never force-push, never commit to a branch the owner did not agree to. Nothing is pushed, no GitHub repo is created and no protection is switched on without the owner's yes to that very step.
 
 **In a cloud session** (step 1's answer says `"cloud": true`) the owner may have no terminal, and nothing is kept but what is pushed. The steps are the same, with these differences, which win over the step's own words:
-- Step 1: nobody can install a tool there, and `gh auth login` doesn't apply. Tell the owner what `message` says and stop until it is put right; without a GitHub repo to push to, no question is asked. Then say that this is best done in one sitting: until step 9's push, an ended session takes the answers and the setup with it.
+- Step 1: nobody can install a tool there, and `gh auth login` doesn't apply. Tell the owner in plain words what `message` says and stop until it is put right; no question of the interview comes before that. One thing you can put right yourself: is `a GitHub repo` what is missing (an ordinary chat, or a session opened on no repo)? Then the folder's `state` doesn't matter. Offer it in one question: "Shall I make an empty private GitHub repo for it, in your own account, and what should it be called?" On a yes with a name:
+  1. `gh api user/repos -f name=NAME -F private=true --jq .full_name` (for an organisation the owner names, the same on that organisation). Nothing else in it: no README, no licence. A 422 mostly means that the name is taken: ask for another, and never use a repo that is there already unless the owner says it is the one.
+  2. Attach it to the session with leave to push, where there is a tool for that (such as `add_repo`), and clone it into a new folder beside this one.
+  3. Go on in the clone: run preflight again there. It also tries whether this session may push.
+
+  Is a step refused, or is there no tool for it? Don't look for another way. Say which steps are done, give the rest of the steps by hand from `message`, and stop. When question A0 comes, offer the repo's name as the answer.
+
+  Then say that this is best done in one sitting: until step 9's push, an ended session takes the answers and the setup with it.
 - Step 3: without the question tool, ask each round in plain chat: the same questions and options, numbered, the recommended one first.
 - Steps 7 and 11: nobody trusts a folder there; leave that out.
 - Step 8: the folder is a clone of the owner's GitHub repo, so the remote is there. Create none, and don't offer "on this computer only".

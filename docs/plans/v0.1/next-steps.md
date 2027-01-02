@@ -52,7 +52,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 
 **Done when** a scripted interview (`rekha interview --answers`) in an untouched cloud container goes from preflight to a pushed setup with no step by hand, `make verify` passes there, and the same skill still passes its tests on a computer.
 
-**The owner's:** one real run of the interview from a cloud session, whenever they like.
+**The owner's:** one real run of the interview from a cloud session, whenever they like. On 2 Jan 2027 they added the plugin and started the command in an ordinary chat, where it stopped for want of a repo (R138).
 
 ## 3. Back end
 
