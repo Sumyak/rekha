@@ -25,7 +25,7 @@ One sentence, a "never" or an "always", in the owner's words. Two rules are done
 | `rule-test` | A behaviour rule | `module` |
 
 - **`banned-api`:** give what code holds: the web address (`graph.example.com`), the package as code imports it (`stripe`), the function (`requests.post`), the setting (`PAY_API_KEY`). One rule names one thing: a service reached by an address and by its SDK takes two.
-- **`rule-test`:** the check is the rule's own table test, `test_<slug>_table` (`test_r_never_<number>_table` for a never) in the module's tests, parametrized over cases that start `blocked`, `allowed` and `boundary`.
+- **`rule-test`:** the check is the rule's own table test, `test_<slug>_table` (`test_r_never_<number>_table` for a never) in the module's tests, run over cases that start `blocked`, `allowed` and `boundary`.
 - **`ask-gate`:** a change to one of its paths needs a decision that quotes the owner and names the file; its commands are refused by the guard, so only the owner runs them.
 - **A rule that guards something outside** (a message, a payment) also gets a `banned-api` rule: the adapter is used only in `backend/modules/<module>/gateway.ts`. Then every way in goes through one place.
 - **`scoped-data`:** Where the repo scopes data by organisation (the organisation rule in `docs/rules.md`, if this repo has one):
@@ -46,7 +46,7 @@ If nothing fits, it is `prose-only` with a `reason`: written down, and nothing f
 
 A rule about code that isn't written yet (a model, a table test) is pending: nothing checks it. When that code exists, `make rule-activate RULE=<id> TARGET=<module or module.Model>` switches it on. A pending rule's module that gets a new way in (a route, a job, a later action) fails `make verify` until you switch the rule on or write `- Entry points: none apply yet (checked: <every way in>)` on its entry.
 
-Where something is at stake (`docs/facts.md`), a behaviour rule also has a test through each way in, for `blocked`, `allowed` and `boundary`, named `wired <rule id> <way in> <case>`; or a `- Not applicable: <way in> (<reason>)` line.
+Where something is at stake (`docs/facts.md`), a behaviour rule also has a test through each way in, for `blocked`, `allowed` and `boundary`, named `wired <rule id> <way in> <case>`, with the address written out in its call and nothing imported from `logic.ts`; or a `- Not applicable: <way in> (<reason>)` line.
 
 A rule never goes back to pending. To retire one, remove it from the profile with a decision that names it on its `- Rules:` line.
 

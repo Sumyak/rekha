@@ -26,7 +26,7 @@ dev:
 	echo "(http://127.0.0.1:$(APP_WEB_PORT) is the API. It starts again at each change in backend/; a new migration needs \`make dev\` again.)"; \
 	echo ""
 	@trap 'kill 0' INT TERM EXIT; \
-	node --watch-path=backend backend/config/server.ts & \
+	node --watch-path=backend/modules --watch-path=backend/config backend/config/server.ts & \
 	pnpm --dir frontend dev --port $(FRONTEND_PORT) & \
 	wait
 {% if flags.has_jobs %}

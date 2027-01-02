@@ -14,9 +14,12 @@ from modules.core.scoping import (
     ScopedModel,
     ScopedQuerySet,
     UnscopedQuery,
+    answer_for,
+    only_theirs,
     organisation_in_scope,
     scoped,
     unscoped,
+    whole_product,
 )
 from modules.core.seen.sensitive import SensitiveManager, SensitiveModel, SensitiveQuerySet, unnamed, who_saw
 
@@ -33,11 +36,13 @@ __all__ = [
     "SensitiveModel",
     "SensitiveQuerySet",
     "UnscopedQuery",
+    "answer_for",
     "job",
     "later",
     "mask",
     "notify",
     "now",
+    "only_theirs",
     "organisation_in_scope",
     "read_only",
     "scoped",
@@ -48,4 +53,5 @@ __all__ = [
     "unnamed",
     "unscoped",
     "who_saw",
+    "whole_product",
 ]

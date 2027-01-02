@@ -6,6 +6,7 @@ the scaffolds has one, with the same names. -#}
 {% set migration_tests = "the `before_migration` fixture, `backend/conftest.py`" %}
 {% set seed = "backend/seed.py" %}
 {% set transaction = "`transaction.atomic` block" %}
+{% set guards = "`require_screen(id)` or `require_role(...)` from `modules.accounts.api`" %}
 {% set search = "`filters: Query[OrderFilters]`" %}
 {% set wired = "marked `harness.wired(\"<rule id>\", entry=\"<way in>\", case=\"<case>\")`" %}
 {% set job_tries = "`@job(tries=3)`" %}

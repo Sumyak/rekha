@@ -376,7 +376,7 @@ def test_detailed_questions_are_defaulted_and_listed(tmp_path, pack):
     alerts = [line for line in shown["page"] if line.startswith("- Alerts:")]
     assert alerts == [
         "- Alerts: on GitHub, the nightly run opens an issue when something isn't right; without GitHub nothing runs "
-        "at night, so nothing alerts you"
+        "at night until you switch it on with `make nightly-on`, and nothing alerts you"
     ]
 
 
@@ -575,6 +575,50 @@ def test_cli_answer_saves_json_or_plain_text(in_tmp, capsys):
     assert saved["sources"]["B3"] == "default"
     code, _, err = run(capsys, "interview", "answer", "S1", "beta")
     assert code == 1 and "S1" in err
+
+
+def test_the_draft_keeps_the_stack_from_the_first_answer_to_the_profile(in_tmp, capsys, monkeypatch):
+    """An owner who asked for Node got a Django app: nothing wrote the stack down, and only one line of the playback
+    said so."""
+    top = Path(__file__).parents[2]
+    monkeypatch.setattr(rekha, "ROOT", top)
+    data = json.loads((top / "evals/profiles/node-high/profile.json").read_text())
+    assert data["pack"] == "node-react"
+    assert run(capsys, "interview", "next", "--pack", "node-react")[0] == 0
+    given = list(data["answers"].items())
+    assert run(capsys, "interview", "answer", given[0][0], json.dumps(given[0][1]), "--pack", "node-react")[0] == 0
+    for qid, value in [*given[1:], ("modules", data["modules"])]:
+        code, _, err = run(capsys, "interview", "answer", qid, json.dumps(value))
+        assert code == 0, err
+    assert run(capsys, "interview", "answer", "B3", "[]")[0] == 0
+    assert read_draft(in_tmp / ".rekha/profile.draft.json")["pack"] == "node-react"
+    assert "Stack: the node-react pack" in run(capsys, "interview", "playback", "--text")[1]
+    code, _, err = run(capsys, "interview", "confirm", "--date", DAY)
+    assert code == 0, err
+    assert json.loads((in_tmp / ".rekha/profile.json").read_text())["pack"] == "node-react"
+
+
+def test_another_stack_half_way_is_checked_against_what_is_saved(in_tmp, capsys, monkeypatch):
+    monkeypatch.setattr(rekha, "ROOT", Path(__file__).parents[2])
+    data = json.loads((rekha.ROOT / "evals/profiles/node-high/profile.json").read_text())
+    for qid in ("A0", "A2"):
+        value = json.dumps(data["answers"][qid])
+        assert run(capsys, "interview", "answer", qid, value, "--pack", "node-react")[0] == 0
+    taken = {"layers": [["ninja"]], "first": "ninja", "first_feature": "list_things"}
+    code, _, err = run(capsys, "interview", "answer", "modules", json.dumps(taken))
+    assert code == 0, err
+    code, _, err = run(capsys, "interview", "answer", "A1", "A tool", "--pack", "django-react")
+    assert code == 1 and "ninja" in err, err
+    assert read_draft(in_tmp / ".rekha/profile.draft.json")["pack"] == "node-react"
+
+
+def test_an_answers_file_names_its_stack(in_tmp, capsys, monkeypatch):
+    monkeypatch.setattr(rekha, "ROOT", Path(__file__).parents[2])
+    data = json.loads((rekha.ROOT / "evals/profiles/node-high/profile.json").read_text())
+    Path("a.json").write_text(json.dumps({key: data[key] for key in ("answers", "nevers", "modules", "pack")}))
+    code, _, err = run(capsys, "interview", "--answers", "a.json", "--out", "repo")
+    assert code == 0, err
+    assert json.loads(Path("repo/.rekha/profile.json").read_text())["pack"] == "node-react"
 
 
 def test_cli_playback_and_confirm(in_tmp, capsys):

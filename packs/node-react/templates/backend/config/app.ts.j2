@@ -18,7 +18,7 @@ import { settings } from "#config/env.ts";
 import { loadModules } from "#config/modules.ts";
 import { guard } from "#modules/accounts/api.ts";
 import { routes as accounts, signInRoutes } from "#modules/accounts/signin/endpoint.ts";
-import { log } from "#modules/core/api.ts";
+import { log, type Routes } from "#modules/core/api.ts";
 import { databaseAnswers } from "#modules/core/db.ts";
 {% if flags.has_jobs %}
 import { troubleWithJobs } from "#modules/core/jobs.ts";
@@ -48,7 +48,14 @@ function onlyUsed(given: Described): Described {
   return { ...given, components: { ...api.components, schemas } };
 }
 
-export async function buildApp(): Promise<FastifyInstance> {
+/** Whether Postgres refused a text with a NUL character in it, which only a broken or hostile caller sends. */
+function holdsNul(error: Error): boolean {
+  const first = (error.cause ?? error) as { code?: unknown };
+  return first.code === "22021" || first.code === "22P05"; // in a text, in a json
+}
+
+/** The app, with every route. A test may give it routes of its own (`more`, under /made). */
+export async function buildApp(more?: Routes): Promise<FastifyInstance> {
   await loadModules();
   const logger: FastifyBaseLogger = log;
   const app: FastifyInstance = Fastify({
@@ -84,6 +91,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       );
       return reply.code(422).send({ detail: wrong.join("; ") });
     }
+    if (holdsNul(error)) return reply.code(422).send({ detail: "The text holds a character that can't be kept." });
     const status = error.statusCode ?? 500;
     if (status < 500) return reply.code(status).send({ detail: error.message });
     request.log.error({ err: error, route: request.routeOptions.url }, "A request failed");
@@ -133,6 +141,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 {% endif %}
   // routes:end
+  if (more) await app.register(more, { prefix: "/made" });
 
   // The live site's server also gives out the built frontend; an address it doesn't know is a screen's.
   if (settings.live) {

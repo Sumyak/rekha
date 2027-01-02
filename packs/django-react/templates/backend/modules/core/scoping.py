@@ -25,6 +25,11 @@ What holds, whatever the code does through the ORM:
   refused.
 - A key to a shared table (users) is hidden, `related_name="+"`, so no query on the shared table can
   join to an organisation's rows (`ScopedModel.check`, and the leak test).
+- While the app answers somebody who is signed in, only their organisation opens, whichever way the code goes
+  there: `scoped(another)` and `unscoped()` are refused, and `User.objects` and `Organisation.objects` give their
+  own. Only a route with `auth=require_screen(..., across=True)` may read across, and the owner decides which
+  (docs/decisions/README.md). A thread of its own would not know whom the app is answering, so the scoped-data check
+  refuses one; and nothing holds what a cache keeps: put the organisation in its key.
 - A request starts outside every scope, whatever an earlier one left behind in its thread. Never
   `yield` inside `with scoped(...)`: a generator's scope is its caller's too while it is paused.
 """
@@ -38,6 +43,7 @@ from typing import Any, ClassVar
 from django.apps import apps
 from django.core import checks
 from django.core.exceptions import FieldDoesNotExist
+from django.core.handlers.asgi import ASGIRequest
 from django.core.signals import request_finished, request_started
 from django.db import models
 from django.db.models import Value
@@ -51,6 +57,8 @@ ORGANISATION = ("organisation", "organisation_id")
 ORGANISATION_MODEL = "accounts.Organisation"  # by label: core imports no other module
 _ALL = object()  # inside unscoped(): every organisation
 _current: contextvars.ContextVar[Any] = contextvars.ContextVar("organisation_in_scope", default=None)
+# (their organisation's id, may the route read across) while the app answers somebody who is signed in
+_answering: contextvars.ContextVar[tuple[Any, bool] | None] = contextvars.ContextVar("answering", default=None)
 _before_request: contextvars.ContextVar[Any] = contextvars.ContextVar("scope_before_request", default=None)
 
 
@@ -75,6 +83,36 @@ def _in_scope(where: str) -> Any:
     return value
 
 
+def answer_for(request: Any, organisation_id: Any, *, across: bool) -> None:
+    """Until this request ends, only this organisation opens. For accounts' guard of a route (RoleAuth)."""
+    # A guard called by hand, outside a request, holds nobody. An asynchronous request has a context of its own, which
+    # ends with it and which `request_started` doesn't reach.
+    if _before_request.get() is not None or isinstance(request, ASGIRequest):
+        _answering.set((organisation_id, across))
+
+
+def _allowed(organisation_id: Any) -> None:
+    """Refuses to open an organisation, or (_ALL) every one, that isn't for whom the app is answering."""
+    who = _answering.get()
+    if who is None or who[1] or (organisation_id is not _ALL and organisation_id == who[0]):
+        return
+    raise _refuse(
+        "a request",
+        ("every organisation's rows were" if organisation_id is _ALL else "another organisation than theirs was")
+        + " opened while answering somebody who is signed in",
+        "work in `scoped(current_user(request).organisation)`. Is this page meant to read across organisations, like a "
+        "head office's totals? Ask the owner; on a yes, `auth=require_screen(..., across=True)` on the route and a "
+        "decision (docs/decisions/README.md)",
+    )
+
+
+def only_theirs(rows: models.QuerySet, field: str) -> models.QuerySet:
+    """Of a table every organisation shares (users, the organisations themselves): while the app answers somebody who
+    is signed in, the rows of their own organisation."""
+    who = _answering.get()
+    return rows if who is None or who[1] else rows.filter(**{field: who[0]})
+
+
 @contextmanager
 def scoped(organisation: Any) -> Iterator[None]:
     """Inside this block, scoped tables read and write `organisation`'s rows only."""
@@ -84,6 +122,7 @@ def scoped(organisation: Any) -> Iterator[None]:
             "scoped() needs a saved organisation, not a user or an id. "
             "Fix: pass the signed-in user's organisation, like scoped(request.user.organisation)."
         )
+    _allowed(organisation.pk)
     token = _current.set(organisation.pk)
     try:
         yield
@@ -99,12 +138,25 @@ def unscoped(reason: str) -> Iterator[None]:
             "unscoped() needs the reason the work crosses organisations. "
             'Fix: write it, like unscoped("nightly totals across every shop").'
         )
+    _allowed(_ALL)
     logger.warning("Data used across organisations: %s", reason.strip())
     token = _current.set(_ALL)
     try:
         yield
     finally:
         _current.reset(token)
+
+
+@contextmanager
+def whole_product(reason: str) -> Iterator[None]:
+    """`unscoped` for what belongs to the whole product and is shown to nobody, whoever is being answered: old AI
+    answers that go. For Rekha's own modules."""
+    token = _answering.set(None)
+    try:
+        with unscoped(reason):
+            yield
+    finally:
+        _answering.reset(token)
 
 
 def organisation_in_scope() -> Any:
@@ -118,11 +170,13 @@ def _request_starts(**kwargs: Any) -> None:
     export the reader dropped) leaves its scope in the worker's thread, and a test may call the API from
     inside a scope. Neither may stand in for the endpoint's own `scoped(...)`."""
     _before_request.set(_current.set(None))
+    _answering.set(None)
 
 
 def _request_ends(**kwargs: Any) -> None:
     """Give the caller (a test's `with scoped(...)`) its scope back."""
     token = _before_request.get()
+    _answering.set(None)
     if token is not None:
         _before_request.set(None)
         try:

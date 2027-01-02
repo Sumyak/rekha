@@ -2,13 +2,17 @@
  * product's roles (401 without a session, 403 for anyone else). `config: requireScreen(...)` or `requireRole(...)`
  * narrows it. Only `config: { open: true }` opens a route to everyone, and the owner decides which may
  * (docs/decisions/README.md).
+ *
+ * While a route answers, only the signed-in user's organisation opens. `across: true` in its `config` lifts that, for a
+ * page that is meant to read across organisations: `config: { ...requireScreen("earnings"), across: true }`. That is the
+ * owner's to decide too.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import { settings } from "#config/env.ts";
-import { Refused } from "#modules/core/api.ts";
+import { answerFor, Refused } from "#modules/core/api.ts";
 
 import { type Role, ROLES } from "./roles.ts";
 import { userOf } from "./sessions.ts";
@@ -18,10 +22,11 @@ declare module "fastify" {
   interface FastifyContextConfig {
     roles?: readonly Role[];
     open?: boolean;
+    across?: boolean;
   }
   interface FastifyInstance {
     /** Every route, and who may call it. */
-    allRoutes: { method: string; url: string; open: boolean; roles: readonly Role[] }[];
+    allRoutes: { method: string; url: string; open: boolean; roles: readonly Role[]; across?: string }[];
   }
   interface FastifyRequest {
     user: Omit<typeof users.$inferSelect, "passwordHash"> | null;
@@ -50,9 +55,10 @@ export function checkCsrf(request: FastifyRequest): void {
 export function guard(app: FastifyInstance): void {
   app.decorateRequest("user", null);
   app.decorate("allRoutes", []);
-  app.addHook("onRoute", ({ method, url, config }) => {
+  app.addHook("onRoute", ({ method, url, config, schema }) => {
+    const across = config?.across ? { across: schema?.operationId ?? "a route with no operationId" } : {};
     for (const each of [method].flat()) {
-      app.allRoutes.push({ method: each, url, open: config?.open ?? false, roles: config?.roles ?? ROLES });
+      app.allRoutes.push({ method: each, url, open: config?.open ?? false, roles: config?.roles ?? ROLES, ...across });
     }
   });
   app.addHook("onRequest", async (request) => {
@@ -62,5 +68,11 @@ export function guard(app: FastifyInstance): void {
     if (!request.user) throw new Refused(401, "Sign in first.");
     if (!(config.roles ?? ROLES).some((role) => role === request.user?.role)) throw new Refused(403, "This role can't do that.");
     checkCsrf(request);
+  });
+  // Once the body is in: what reads it would lose whom the app is answering.
+  app.addHook("preValidation", (request, _, done) => {
+    if (!request.user) return done();
+    const { organisationId } = request.user;
+    answerFor({ organisationId, across: request.routeOptions.config.across ?? false }, done);
   });
 }

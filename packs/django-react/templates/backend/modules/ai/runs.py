@@ -348,6 +348,6 @@ def empty_old_answers() -> int:
     """Empty the answers older than live.toml's `keep_answers_days`, for every organisation. The day's first
     request does it."""
     before = core.now() - timedelta(days=limits().keep_answers_days)
-    everyone: Any = getattr(core, "unscoped", None)  # there with organisations (E3)
+    everyone: Any = getattr(core, "whole_product", None)  # there with organisations (E3)
     with everyone("emptying old AI answers") if everyone else nullcontext():
         return AiRun.objects.filter(answer__isnull=False, finished_at__lt=before).update(answer=None)

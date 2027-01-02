@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from asgiref.sync import async_to_sync
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -24,8 +25,11 @@ from django.core.signals import request_finished, request_started
 from django.db import DatabaseError, close_old_connections, connection, models, transaction
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, ProtectedError, Subquery, Value
 from django.db.models.signals import post_save
+from django.test import AsyncClient, Client
+from django.urls import path
+from ninja import NinjaAPI
 
-from modules.accounts.api import Organisation, Role, create_user
+from modules.accounts.api import Organisation, Role, create_user, require_role
 from modules.core.api import ScopedManager, ScopedModel, UnscopedQuery, organisation_in_scope, scoped, unscoped
 
 pytestmark = pytest.mark.django_db
@@ -757,6 +761,82 @@ def test_a_request_made_inside_a_scope_does_not_inherit_it(world, client):
         assert during == [None]
         assert organisation_in_scope() == world.a.pk and world.Shelf.objects.count() == 1
     assert organisation_in_scope() is None
+
+
+# An API made up here: each way to another organisation's rows, on a route that may read across and on one that may not.
+made = NinjaAPI(urls_namespace="whose-data-opens")
+OTHER: list[Any] = []
+
+
+def everyones(open_all: Any = unscoped) -> list[str]:
+    with open_all("a helper in any file"):
+        return ["opened"]
+
+
+def another() -> list[str]:
+    with scoped(OTHER[0]):
+        return ["opened"]
+
+
+def people() -> list[str]:
+    return sorted(get_user_model().objects.values_list("email", flat=True))
+
+
+def organisations() -> list[str]:
+    return sorted(Organisation.objects.values_list("name", flat=True))
+
+
+WAYS = {way.__name__: way for way in (everyones, another, people, organisations)}
+
+
+def add(name: str, way: Any) -> None:
+    def answer(request: Any) -> list[str]:
+        return way()
+
+    made.post(f"/{name}", auth=require_role(*Role), operation_id=name)(answer)
+    made.post(f"/across/{name}", auth=require_role(*Role, across=True), operation_id=f"across_{name}")(answer)
+    made.post(f"/open/{name}", auth=None, operation_id=f"open_{name}")(answer)
+
+
+for each in WAYS:
+    add(each, WAYS[each])
+
+urlpatterns = [path("made/", made.urls)]
+
+
+@pytest.mark.urls(__name__)
+def test_whoever_is_signed_in_opens_their_own_organisation_only_however_the_code_goes_there():
+    ours, theirs = organisation("Ours"), organisation("Theirs")
+    OTHER[:] = [theirs]
+    role = next(iter(Role))
+    signed_in = Client(raise_request_exception=False)
+    signed_in.force_login(create_user("ours@example.test", role, organisation=ours))
+    create_user("theirs@example.test", role, organisation=theirs)
+
+    def answers(where: str) -> list[Any]:
+        found = [signed_in.post(f"/made/{where}{name}") for name in WAYS]
+        return [got.json() if got.status_code == 200 else got.status_code for got in found]
+
+    assert answers("") == [500, 500, ["ours@example.test"], ["Ours"]]
+    both = [["opened"], ["opened"], ["ours@example.test", "theirs@example.test"], ["Ours", "Theirs"]]
+    assert answers("across/") == both
+    assert answers("open/") == both  # nobody to hold it to: the owner opened it
+    assert everyones() and organisations() == ["Ours", "Theirs"]  # nothing is left behind for what runs next
+
+
+@pytest.mark.urls(__name__)
+@pytest.mark.django_db(transaction=True)
+def test_the_same_holds_for_an_asynchronous_server():
+    ours = organisation("Ours")
+    organisation("Theirs")
+    signed_in = AsyncClient(raise_request_exception=False)
+    signed_in.force_login(create_user("ours@example.test", next(iter(Role)), organisation=ours))
+
+    async def answers() -> list[Any]:
+        found = [await signed_in.post(f"/made/{name}") for name in ("everyones", "organisations")]
+        return [got.json() if got.status_code == 200 else got.status_code for got in found]
+
+    assert async_to_sync(answers)() == [500, ["Ours"]]
 
 
 def test_signal_handlers_run_in_the_callers_scope(world):

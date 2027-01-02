@@ -222,7 +222,7 @@ CRASH = """test("an outside call made again after a crash passes the same key an
 
 def test_source(root: Path, kind: str, module: str, feature: str, steps: list[Step]) -> str:
     flow = const(feature)
-    many = "export function scoped" in (root / MODULES / "core" / "db.ts").read_text(encoding="utf-8")
+    many = "function scoped<" in (root / MODULES / "core" / "db.ts").read_text(encoding="utf-8")
     takes = any(fields(s) for s in steps)
     names = handler_names(flow, steps)
     setup = [*(["organisation"] if many else []), *(["laterActions", "runLater"] if kind != "transaction" else [])]

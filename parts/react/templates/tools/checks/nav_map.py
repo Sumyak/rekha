@@ -981,26 +981,27 @@ def lazy_partner(rel: str) -> str:
 # --- the API: closed by default ---------------------------------------------------------------------------------
 
 
-def opened_by_a_decision(root: Path) -> dict[str, str]:
-    """The operation ids a decision of the owner's opens to anyone (tools/decision.py)."""
+def opened_by_a_decision(root: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """The operation ids a decision of the owner's opens to anyone, and those one lets read across organisations
+    (tools/decision.py)."""
     tools = str(Path(__file__).resolve().parents[1])
     if tools not in sys.path:
         sys.path.append(tools)
     import decision  # tools/decision.py
 
-    return decision.open_to_anyone(root)
+    return decision.open_to_anyone(root), decision.across_organisations(root)
 
 
 def check_api(instance: dict[str, Any], root: Path, universe: list[str], scoped: list[str] | None) -> list[Violation]:
     mapped = uilib.read_map(root)
     ids = {s.id for s in mapped.screens}
-    opened = opened_by_a_decision(root)
+    opened, across = opened_by_a_decision(root)
     found: list[Violation] = []
     for rel in universe:
         if not server_roles.is_code(rel) or (scoped is not None and rel not in scoped):
             continue
         text = (root / rel).read_text(encoding="utf-8", errors="replace")
-        hits = server_roles.hits(instance, rel, text, ids, opened, root)
+        hits = server_roles.hits(instance, rel, text, ids, opened, across, root)
         for line, what, fix in hits:
             found.append(Violation(instance["rule"], rel, line, f"{instance['message']}: {what}", fix))
     return found

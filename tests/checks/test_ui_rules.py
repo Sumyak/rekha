@@ -571,6 +571,38 @@ def test_an_address_is_open_only_with_the_owners_decision(rendered, tmp_path, wo
         assert again.returncode == done.returncode, again.stdout + again.stderr
 
 
+ACROSS_ROUTE = """from ninja import Router
+
+from modules.accounts.api import Role, require_role
+
+r = Router()
+
+
+@r.get("/totals", auth=require_role(*Role, across=True), operation_id="get_totals")
+def totals(request):
+    return 1
+"""
+KEPT_ASIDE = ACROSS_ROUTE.replace("auth=require_role(*Role, across=True)", "auth=own").replace(
+    "r = Router()", "r = Router()\nown = require_role(*Role, across=True)"
+)
+
+
+def test_an_address_reads_across_organisations_only_with_the_owners_decision(rendered, tmp_path):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    yes = repo / "docs/decisions/0098-totals.md"
+    for route, changed, passes in (
+        (ACROSS_ROUTE, "docs/spec/orders.md", False),
+        (ACROSS_ROUTE, "reads across organisations: `get_totals`", True),
+        (ACROSS_ROUTE, "reads across organisations: `get_total`", False),
+        (KEPT_ASIDE, "reads across organisations: `get_totals`", False),  # it could stand on any route
+    ):
+        yes.write_text(DECISION.format(n=98, more="", words='"head office sees the totals"', changed=changed))
+        with planting(repo, {"backend/modules/orders/zz_open.py": route}) as files:
+            done = run_checks(repo, "nav-map", *files)
+        assert (done.returncode == 0) == passes, done.stdout + done.stderr
+        assert passes or "reads across organisations: `" in done.stdout, done.stdout
+
+
 # --- in installed repos (the sample tests) ----------------------------------------------------------------------
 
 BYPASS = [

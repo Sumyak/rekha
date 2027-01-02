@@ -4,7 +4,12 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
 
 from modules.accounts.roles import Role
-from modules.core.api import now
+from modules.core.api import now, only_theirs
+
+
+class OrganisationManager(models.Manager["Organisation"]):
+    def get_queryset(self) -> Any:
+        return only_theirs(super().get_queryset(), "pk")
 
 
 class Organisation(models.Model):
@@ -13,12 +18,17 @@ class Organisation(models.Model):
     name = models.CharField(max_length=200)
     created_at = models.DateTimeField(default=now)
 
+    objects: ClassVar[OrganisationManager] = OrganisationManager()  # pyright: ignore[reportIncompatibleVariableOverride]
+
     def __str__(self) -> str:
         return self.name
 
 
 class UserManager(BaseUserManager["User"]):
     use_in_migrations = True
+
+    def get_queryset(self) -> Any:
+        return only_theirs(super().get_queryset(), "organisation")
 
     def create_user(self, email: str, role: str, password: str | None = None, **fields: Any) -> "User":
         if not email:

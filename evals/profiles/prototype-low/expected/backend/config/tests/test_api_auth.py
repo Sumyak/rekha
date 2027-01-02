@@ -9,22 +9,24 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from django.contrib.auth import get_user_model
+from django.db import DataError, transaction
+from django.http import HttpRequest
 
-from config.api import api
+from config.api import api, not_to_be_kept
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def opened_by_the_owner() -> set[str]:
-    """The operation ids the owner's decisions open to anyone: tools/decision.py reads them."""
+def decision() -> Any:
+    """tools/decision.py, which reads the owner's decisions. By name: the type checker reads backend/ only."""
     if str(ROOT / "tools") not in sys.path:
         sys.path.append(str(ROOT / "tools"))
-    decision: Any = importlib.import_module("decision")  # by name: the type checker reads backend/ only
-    return set(decision.open_to_anyone(ROOT))
+    return importlib.import_module("decision")
 
 
 # Operation ids anyone may call, signed in or not. `ask_` is the same address asked with HEAD.
-PUBLIC = {"get_health", "ask_health", "get_jobs_health", "ask_jobs_health"} | opened_by_the_owner()
+PUBLIC = {"get_health", "ask_health", "get_jobs_health", "ask_jobs_health"} | set(decision().open_to_anyone(ROOT))
 
 
 def operations() -> Iterator[tuple[str, str, dict]]:
@@ -68,3 +70,12 @@ def test_the_default_is_signed_in_with_a_known_role():
     assert isinstance(api.auth, list) and len(api.auth) == 1
     guard = api.auth[0]
     assert isinstance(guard, RoleAuth) and guard.roles == frozenset(Role)
+
+
+@pytest.mark.django_db
+def test_a_text_that_postgres_cannot_keep_is_the_callers_mistake():
+    with pytest.raises(DataError) as raised, transaction.atomic():
+        get_user_model().objects.filter(email="a\0b").exists()
+    assert not_to_be_kept(HttpRequest(), raised.value).status_code == 422
+    with pytest.raises(DataError, match="too long"):  # any other is still ours to look into
+        not_to_be_kept(HttpRequest(), DataError("value too long"))

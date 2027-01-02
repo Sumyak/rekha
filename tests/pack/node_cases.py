@@ -97,6 +97,11 @@ BROKEN: dict[str, tuple[str, str, str]] = {
     "a weak hash": ("R-SAST", O + "h7.ts", 'import { createHash } from "node:crypto";\nexport const f = (text: string) => createHash("md5").update(text).digest("hex");\n'),
     "a certificate not looked at": ("R-SAST", O + "h8.ts", "export const options = { ssl: { rejectUnauthorized: false } };\n"),
     "a token anyone can guess": ("R-SAST", O + "h9.ts", 'export function f() {\n  const resetToken = Math.random().toString(36);\n  return resetToken;\n}\n'),
+    # Organisations kept apart while a request is answered (R137)
+    "a route that reads across organisations": ("R-ROLES", O + "l1/endpoint.ts", 'import type { Routes } from "#modules/core/api.ts";\nexport const routes: Routes = async (app) => {\n  app.get("/x", { config: { across: true }, schema: { operationId: "l1" } }, async () => ({}));\n};\n'),
+    "and one that says why first": ("R-ROLES", O + "l4/endpoint.ts", 'import type { Routes } from "#modules/core/api.ts";\nexport const routes: Routes = async (app) => {\n  app.get("/x", { config: { /* the head office */ across: true }, schema: { operationId: "l4" } }, async () => ({}));\n};\n'),
+    "and one with the key in quotes": ("R-ROLES", O + "l5/endpoint.ts", 'import type { Routes } from "#modules/core/api.ts";\nexport const routes: Routes = async (app) => {\n  app.get("/x", { config: { "across": true }, schema: { operationId: "l5" } }, async () => ({}));\n};\n'),
+    "Rekha's own way out of it": ("R-TENANT", O + "l2.ts", 'export { wholeProduct as everyone } from "#modules/core/api.ts";\n'),
     # R-TODO, R-NEVER-1
     "a note to do it later": ("R-TODO", O + "i1.ts", "// TODO: later\nexport const f = 1;\n"),
     "the payment provider outside payments": ("R-NEVER-1", O + "i2.ts", 'import * as provider from "payment_provider";\nexport const f = provider;\n'),
@@ -120,6 +125,9 @@ FINE: dict[str, tuple[str, str]] = {
     "an error logged where nothing was caught": (O + "k3.ts", CORE + 'export const f = (orderId: number) => {\n  log.error({ orderId }, "No such order");\n};\n'),
     "ids in a log line": (O + "k4.ts", CORE + 'export const f = (user: { id: number }, order: { id: number }) => log.info({ userId: user.id, orderId: order.id }, "placed");\n'),
     "how many people": (O + "k12.ts", CORE + 'export const f = (users: { email: string }[]) => log.info({ sent: users.filter((u) => u.email).length }, "sent");\n'),
+    "a sentence with the word across": (O + "l3.ts", 'export const f = "up, across: down, across";\n'),
+    "a size named across": (O + "l6.ts", 'export const size = (across: number, down: number) => ({ across, down, as: `${across} mm` });\n'),
+    "a comment on it": (O + "l7.ts", "// `{ across: true }` is for the owner to decide\nexport const g = 1;\n"),
     "an answer that says open": (O + "k13/endpoint.ts", 'import type { Routes } from "#modules/core/api.ts";\nexport const routes: Routes = async (app) => {\n  app.get("/x", { schema: { operationId: "k13" } }, async () => ({ open: true }));\n};\n'),
     "a sentence that sounds like SQL": (O + "k14.ts", "export const f = (name: string, shop: string) => `Select ${name} from the list, or update ${shop} and set '${name}'`;\n"),
     "a test about a skip": (O + "tests/k15.test.ts", 'import { expect, test } from "vitest";\ntest("skip: a page", () => {\n  const page = { skip: 10, only: 1 };\n  expect(page.skip).toBe(10);\n});\n'),

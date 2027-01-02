@@ -148,12 +148,12 @@ derives = { files = ["docs/facts.md"], note = "R068: what an agent does where th
 [[question]]
 id = "E3"
 header = "Orgs"
-text = "Do many organisations share one app, each seeing only its own data?"
+text = "Do several organisations share one app (customers' companies, or your own branches), each seeing only its own data?"
 options = ["No", "Yes"]
-descriptions = ["One organisation uses it. Who may see what inside it is for your \"nevers\" to say.", "Every page and list shows one organisation's data only, and a test tries to get at another's."]
+descriptions = ["One organisation uses it. Who may see what inside it is for your \"nevers\" to say.", "Every page shows one organisation's data only; reading across them, like a head office's totals, needs your yes."]
 values = [false, true]
 recommend = "No"
-why = "If yes, every page and list shows one organisation's data only, and a test tries to get at another's."
+why = "If yes, every page shows one organisation's data only; reading across them, like a head office's totals, needs your yes."
 tier = "core"
 only_if = "has_db"
 depends_on = []

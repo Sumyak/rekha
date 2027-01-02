@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { and, count, eq, getTableColumns, gt, inArray, lt, sql } from "drizzle-orm";
 
-import { type Db, now, Refused, unscoped } from "#modules/core/api.ts";
+import { type Db, now, Refused, wholeProduct } from "#modules/core/api.ts";
 
 import { isPassword } from "./passwords.ts";
 import { sessions, signInFailures, users } from "./tables.ts";
@@ -14,7 +14,8 @@ const WINDOW = 5 * 60 * 1000;
 const MOST = { email: 5, address: 50 }; // wrong tries in five minutes, before the next is refused unheard
 
 const hash = (text: string): string => createHash("sha256").update(text).digest("hex");
-const signingIn = <T>(work: (db: Db) => Promise<T>) => unscoped("nobody's organisation is known before they sign in", work);
+/** Sessions and sign-in belong to a person, in no organisation. Here too for what somebody changes of their own. */
+const signingIn = <T>(work: (db: Db) => Promise<T>) => wholeProduct("a person's own sign-in", work);
 const { passwordHash: _, ...known } = getTableColumns(users);
 
 /** The user a session's token belongs to, while it holds and they may sign in. */

@@ -11,7 +11,7 @@ function setCookie(value: string) {
 }
 
 describe("signIn", () => {
-  it("posts the email and password to allauth with the CSRF header from the cookie", async () => {
+  it("posts the email and password with the CSRF header from the cookie", async () => {
     setCookie("abc123");
     let seen: { token: string | null; body: unknown } | undefined;
     server.use(
@@ -67,7 +67,7 @@ describe("signIn", () => {
 
   it("too many wrong tries says to wait, not that the password is wrong", async () => {
     setCookie("t");
-    // What allauth answers once a login is locked out, even to the right password.
+    // What the server answers once a login is locked out, even to the right password.
     const lockedOut = {
       status: 400,
       errors: [
@@ -118,7 +118,7 @@ describe("signIn", () => {
 });
 
 describe("signOut and session", () => {
-  it("signOut counts allauth's 401 as done", async () => {
+  it("signOut counts a 401 as done", async () => {
     setCookie("t");
     server.use(
       http.delete(`${SIGN_IN}/auth/session`, () =>

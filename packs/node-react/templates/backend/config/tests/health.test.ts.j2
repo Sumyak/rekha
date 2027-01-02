@@ -21,3 +21,8 @@ test("the API describes itself", async () => {
 test("an address that isn't there says so", async () => {
   expect(await client().get("/nowhere")).toMatchObject({ status: 404, body: { detail: "There is nothing here." } });
 });
+
+test("a text that Postgres can't keep is the caller's mistake, not a failure of ours", async () => {
+  const body = { email: "a\u0000b@example.test", password: "whatever it is" };
+  expect(await client().post("/_auth/auth/login", body)).toMatchObject({ status: 422 });
+});

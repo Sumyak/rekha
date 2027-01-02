@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 
 import { and, desc, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
 
-import { type Db, log, mask, now, {{ "scoped, today, unscoped" if answers.E3 else "today, transaction" }} } from "#modules/core/api.ts";
+import { type Db, log, mask, now, {{ "scoped, today, wholeProduct" if answers.E3 else "today, transaction" }} } from "#modules/core/api.ts";
 
 import { ModelAdapter } from "./adapters.ts";
 import {
@@ -146,7 +146,7 @@ export async function ask(
 /** The request could pass the day's limit, so it isn't made. */
 class OverLimit extends Error {}
 
-const ourSpending = <T>(work: (db: Db) => Promise<T>) => {{ 'unscoped("what AI cost today, over the whole product", work)' if answers.E3 else "transaction(work)" }};
+const ourSpending = <T>(work: (db: Db) => Promise<T>) => {{ 'wholeProduct("what AI cost today, over the whole product", work)' if answers.E3 else "transaction(work)" }};
 
 /** About the most this request can cost, taken from the day's money before it is made. It gives a function that puts what
  * it did cost in its place. So workers that ask at the same moment can't pass the limit together. */

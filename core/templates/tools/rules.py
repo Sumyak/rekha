@@ -588,7 +588,8 @@ def out_of_step(root: Path, rows: list[dict[str, Any]]) -> list[tuple[str, str]]
             targets = targets_of(never["capability"], never.get("params") or {})
             if target not in targets:
                 waits = ", ".join(targets) or "nothing (it waits for no code)"
-                found.append((f"{rule} waits for {waits}, not {target}", "correct the row's target, or remove it"))
+                how = "name one at a time" if "," in target else "correct the row's target, or remove it"
+                found.append((f"{rule} waits for {waits}, not {target}", how))
         elif target in (row.get("waiting") or []):
             found.append(
                 (

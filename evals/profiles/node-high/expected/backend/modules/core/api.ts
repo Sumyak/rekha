@@ -1,7 +1,7 @@
 /** The core module's public functions: the only file other modules import from `core`. */
 export { Adapter, NotSent } from "./adapters.ts";
 export { dayOf, now, today } from "./clock.ts";
-export { type Db, scoped, unscoped } from "./db.ts";
+export { answerFor, type Db, scoped, unscoped, wholeProduct } from "./db.ts";
 export { Refused } from "./errors.ts";
 export { notify, subscribe } from "./events.ts";
 export { readFile, sendFile, storeFile } from "./files.ts";
