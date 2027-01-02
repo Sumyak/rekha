@@ -606,16 +606,26 @@ def page(root: Path, setup: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-# Asked of the checks themselves, as they will be in the app: each line in is a migration, each line out why it waits.
+# Asked of the checks themselves, as they will be in the app: why each migration waits, and then in which changes one of
+# the app's own operations, in which file, was made to do something else.
 ASK = """import json, pathlib, sys
 sys.path.insert(0, sys.argv[1])
 import against_main, ask_gate, sql_changes
 root, own = pathlib.Path.cwd(), json.loads(sys.argv[2])
 helpers = list(ask_gate.defining(root, "HEAD", own).values())
-for path in json.load(sys.stdin):
+asked, said = json.load(sys.stdin), {"why": {}, "remade": []}
+for path in asked["paths"]:
     data, before = (root / path).read_bytes(), against_main.before_it(root, path)
     texts = [b.decode("utf-8", "replace") for b in (data, *before)]
-    print(json.dumps(ask_gate.why_ask(path, data, before, own) or sql_changes.made_anew(texts[0], texts[1:] + helpers)))
+    why = ask_gate.why_ask(path, data, before, own)
+    said["why"][path] = why or sql_changes.made_anew(texts[0], texts[1:], helpers)
+for n, commit in enumerate(asked["commits"] if own else []):
+    python = [p for p in asked["changed"][n] if p.endswith(".py")]
+    files = ask_gate.defining(root, f"{commit}^1", own) if python else {}
+    then = against_main.blobs(root, commit, tuple(python))
+    now = {p: then[p].decode("utf-8", "replace") if p in then else None for p in python}
+    said["remade"] += [[n, *one] for one in ask_gate.remade(files, now, own)]
+print(json.dumps(said))
 """
 RECENT = 50  # changes of the main branch that the plan looks back on
 
@@ -625,18 +635,22 @@ def waits(root: Path, setup: dict[str, Any]) -> list[str]:
     clicked through, and then it guards nothing."""
     from rekha.nevers import _load
 
-    said = ["git", "log", "--first-parent", "-m", "--no-renames", "--name-status", "--format=%x01", "-z"]
+    said = ["git", "log", "--first-parent", "-m", "--no-renames", "--name-status", "--format=%x01%H", "-z"]
     said += ["--min-parents=1", f"-{RECENT}"]  # a first commit, and the edge of a shallow clone, add every file at once
     done = subprocess.run([*said, "HEAD"], cwd=root, capture_output=True, check=False)
     checklib, asks = _load(HERE / "checks/checklib.py"), [c for c in checks(setup) if c["check"] == "ask-gate"]
-    changes = []
+    changes, commits = [], []
     for change in done.stdout.decode("utf-8", "surrogateescape").split("\x01")[1:]:
-        words = [w for w in change.strip("\n\0").split("\0") if w]
+        commit, *words = [w for w in change.strip("\n\0").split("\0") if w.strip()]
+        commits.append(commit.strip())
         changes.append([(k.strip(), p) for k, p in zip(words[::2], words[1::2], strict=False)])
     new = sorted({p for change in changes for k, p in change if k == "A" and (root / p).is_file()})
     forms = [form for c in asks for g in c.get("migrations", []) for form in _forms(g)]
-    why = _why(root, [p for p in new if checklib.matches(p, forms)], setup.get("operations", []))
-    out, waited = [], set()
+    paths = [p for p in new if checklib.matches(p, forms)]
+    said = _why(root, paths, commits, [[p for _, p in c] for c in changes], setup.get("operations", []))
+    why = said["why"]
+    waited = {n for n, _, _ in said["remade"]}
+    out = [f"R-ASK: `{name}` does something else in `{path}`" for _, path, name in said["remade"]]
     for c in asks:
         globs = [form for g in c.get("globs", []) for form in _forms(g)]
         for n, change in enumerate(changes):
@@ -665,19 +679,18 @@ def _shallow(root: Path) -> str:
     return " (this clone holds no older ones: `git fetch --unshallow`)" if done.stdout.strip() == b"true" else ""
 
 
-def _why(root: Path, paths: list[str], own: list[str]) -> dict[str, str | None]:
-    if not paths:
-        return {}
+def _why(root: Path, paths: list[str], commits: list[str], changed: list[list[str]], own: list[str]) -> dict[str, Any]:
+    if not paths and not own:
+        return {"why": {}, "remade": []}
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp) / "checks.pyz"
         archive.write_bytes(_archive())
-        done = subprocess.run(
-            [sys.executable, "-I", "-c", ASK, str(archive), json.dumps(own)],
-            cwd=root, input=json.dumps(paths), capture_output=True, text=True, check=False,
-        )  # fmt: skip
+        command = [sys.executable, "-I", "-c", ASK, str(archive), json.dumps(own)]
+        asked = json.dumps({"paths": paths, "commits": commits, "changed": changed})
+        done = subprocess.run(command, cwd=root, input=asked, capture_output=True, text=True, check=False)
     if done.returncode:
         raise AdoptError(f"The check of migrations failed here: {done.stderr.strip()[-300:]}")
-    return dict(zip(paths, map(json.loads, done.stdout.splitlines()), strict=True))
+    return json.loads(done.stdout)
 
 
 def _unchecked(root: Path, setup: dict[str, Any]) -> list[str]:

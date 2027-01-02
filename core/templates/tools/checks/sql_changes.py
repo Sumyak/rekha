@@ -235,11 +235,13 @@ def _protections(text: str) -> list[tuple[str, tuple[str, str], str, str]]:
     return [(kind, name, on, what.translate(plain)) for (kind, name, on, _), what in zip(found, does, strict=True)]
 
 
-def made_anew(text: str, earlier: Iterable[str]) -> str | None:
+def made_anew(text: str, earlier: Iterable[str], steps: Iterable[str] = ()) -> str | None:
     """Why this waits when it makes a trigger, or a trigger's function, that a migration before it made, and makes it
-    do something else: the name stays, and what it refuses may be less. `text`: the whole file, in any language."""
+    do something else: the name stays, and what it refuses may be less. `text`: the whole file, in any language.
+    `steps`: files with the app's own migration steps, which make a trigger under a name that nobody can read there."""
     mine = _protections(text)
-    there = [one for other in earlier for one in _protections(other)] if mine else []
+    by_steps = [one for other in steps for one in _protections(other)] if mine else []
+    there = [*by_steps, *(one for other in earlier for one in _protections(other))] if mine else []
     for kind, (schema, name), on, what in mine:
         for its_kind, (its_schema, its_name), its_on, its_what in there:
             same = (kind, name, on) == (its_kind, its_name, its_on) and (
@@ -248,6 +250,26 @@ def made_anew(text: str, earlier: Iterable[str]) -> str | None:
             if same and what != its_what:
                 which = "a trigger's function" if kind == "function" else "the trigger"
                 return f"it makes {which} `{name}` do something else, which may protect less than before"
+    return _replaced(text, {one[1][1] for one in by_steps}, {one[1:3] for one in there}) if mine else None
+
+
+RUNS = re.compile(r"\bEXECUTE\s+(?:FUNCTION|PROCEDURE)\s+([\w.\"`]+)", re.I)
+
+
+def _replaced(text: str, by_steps: set[str], there: set[tuple[tuple[str, str], str]]) -> str | None:
+    """A trigger that was there before and is made again, when nobody can read what it did."""
+    sql = _as_sql(text)
+    for m in TRIGGER.finditer(sql):
+        name, on = _bare(m[1]), _bare(m[3])[1]
+        if any(name[1] == n[1] and on == t for n, t in there):
+            continue  # compared above
+        gone = re.search(rf"\bDROP\s+TRIGGER\s+(IF\s+EXISTS\s+)?[\"`]?{re.escape(name[1])}\b", sql[: m.start()], re.I)
+        again = gone or re.match(r"CREATE\s+OR\s+REPLACE", m[0], re.I)
+        runs = RUNS.search(m[2])
+        if (gone and not gone[1]) or (again and runs and _bare(runs[1])[1] in by_steps):
+            return (
+                f"it makes the trigger `{name[1]}` again, and what it did before can't be read, so it may protect less"
+            )
     return None
 
 

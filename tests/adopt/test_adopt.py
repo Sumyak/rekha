@@ -337,5 +337,12 @@ def test_the_plan_says_what_would_have_waited(app: Repo) -> None:
     assert "Of the last 5 changes, 4 would have waited for the owner's yes:\n- 3 times R-ASK: `keep_rows`" in page
     assert "- 3 times R-NEVER-4: `src/prices.ts`\n" in page
     assert "- once R-ASK: `DROP TABLE` can change or delete stored data\n" in page
-    page = adopt.page(app.root, {**copy.deepcopy(SETUP), "operations": ["keep_rows"]})
+    known = {**copy.deepcopy(SETUP), "operations": ["keep_rows"]}
+    page = adopt.page(app.root, known)
     assert "keep_rows` can" not in page and "4 would" in page
+    for does in ("1", "2"):
+        app.write({"shop/ops.py": f"def keep_rows(table):\n    return {does}\n"})
+        app.git("add", "-A")
+        app.git("commit", "-q", "-m", "x")
+    page = adopt.page(app.root, known)
+    assert "Of the last 7 changes, 5 would" in page and "once R-ASK: `keep_rows` does something else in" in page

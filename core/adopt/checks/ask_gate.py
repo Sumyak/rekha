@@ -12,6 +12,7 @@ Written by Rekha; standard library only."""
 from __future__ import annotations
 
 import ast
+import json
 import re
 from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
@@ -62,51 +63,81 @@ def defining(root: Path, base: str | None, own: list[str]) -> dict[str, str]:
     return {p: (against_main.git(root, "show", f"{base}:{p}") or b"").decode("utf-8", "replace") for p in paths}
 
 
+IN_TESTS = re.compile(r"(?:^|/)(?:tests?/|test_|conftest\.py$)|_test\.py$")
+Import = (ast.Import, ast.ImportFrom)
+Def = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+
+
+def _plain(value: ast.expr | None) -> bool:  # `append_only = True` is no operation
+    return isinstance(value, ast.Constant) and not isinstance(value.value, str)
+
+
 def _names(node: ast.stmt) -> Iterator[str]:
-    """What a statement at the top of a file gives a name."""
-    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+    """What a statement at the top of a file gives a name, imports aside."""
+    if isinstance(node, Def):
         yield node.name
-        return
-    for n in ast.walk(node):
-        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
-            yield n.id
-        elif isinstance(n, ast.alias):
-            yield n.asname or n.name.partition(".")[0]
-        elif isinstance(n, (ast.FunctionDef, ast.ClassDef)):
-            yield n.name
+    elif not (isinstance(node, (ast.Assign, ast.AnnAssign)) and _plain(node.value)):
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                yield n.id
+            elif isinstance(n, Def):
+                yield n.name
+
+
+def _imports(body: list[ast.stmt]) -> dict[str, str]:
+    """{name: what it stands for} of a file's imports."""
+    found = {}
+    for n in [n for top in body for n in ast.walk(top) if isinstance(n, Import)]:
+        home = "." * n.level + f"{n.module or ''}:" if isinstance(n, ast.ImportFrom) else ""
+        found |= {a.asname or a.name.partition(".")[0]: home + a.name for a in n.names}
+    return found
 
 
 def made_of(text: str, name: str) -> list[str] | None:
-    """What a file's operation does: its code and all that it uses in that file, without comments and docstrings.
-    None when the file has no such operation."""
+    """What a file's operation does: its code and all that it uses in that file, without comments and docstrings. None
+    when the file doesn't make it; one that the file only imports counts where it had another name there."""
     try:
         body = ast.parse(text).body
     except (SyntaxError, ValueError):
         return None
+    imports = _imports(body)
+    if not any(name in _names(node) for node in body):
+        other = imports.get(name, name).rpartition(":")[2] != name
+        return [imports[name]] if other else None
     for node in [n for top in body for n in ast.walk(top)]:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and ast.get_docstring(node):
+        if isinstance(node, Def) and ast.get_docstring(node):
             del node.body[0]
-    used, grew = {name}, True
+    used, grew, mine = {name}, True, []
     while grew:
         mine = [node for node in body if used & set(_names(node))]
         more = {n.id for node in mine for n in ast.walk(node) if isinstance(n, ast.Name)} - used
         used, grew = used | more, bool(more)
-    return [ast.dump(node) for node in mine] or None
+    return [*sorted(f"{n}={imports[n]}" for n in used & set(imports)), *map(ast.dump, mine)]
 
 
-def _changed(change: against_main.Change, files: dict[str, str], own: list[str]) -> Iterator[tuple[str, str]]:
-    """(path, operation) where the change makes an operation that the owner knows do something else: in its own file,
-    or in another one that a migration could take it from."""
-    changed = change.touched(["**/*.py", "*.py"], "AM") if files else []
-    now = {p: change.now(p).decode("utf-8", "replace") for p in changed}
-    for name in own:
-        known = [made_of(text, name) for text in files.values()]
-        made = {p: made_of(text, name) for p, text in now.items() if name in text}
-        for path in files:
-            moved = any(m and m in known for m in made.values())
-            if path in change.paths and made_of(files[path], name) and not made.get(path) and not moved:
-                yield path, name
-        yield from ((path, name) for path, m in made.items() if m and known != [None] * len(known) and m not in known)
+def remade(files: dict[str, str], now: dict[str, str | None], own: list[str]) -> Iterator[tuple[str, str]]:
+    """(path, operation) where a change makes an operation that the owner knows do something else: in its own file, or
+    in another one that a migration could take it from. `files`: what defines them on main; `now`: what the change
+    touched, as it is now (None: gone)."""
+    for name in own if files else []:
+        was = {path: made for path, text in files.items() if (made := made_of(text, name))}
+        made = {p: made_of(text, name) for p, text in now.items() if text and name in text and not IN_TESTS.search(p)}
+        moved = any(m in was.values() for m in made.values())
+        yield from ((p, name) for p in was if p in now and not made.get(p) and not moved)
+        yield from ((p, name) for p, m in made.items() if was and m and m not in was.values())
+
+
+def _known(change: against_main.Change, own: list[str]) -> list[str]:
+    """The operations that main's settings name too: a change can't vouch for a step of its own."""
+    said = against_main.git(change.root, "show", f"{change.base}:{checklib.SETTINGS}") if change.base else None
+    try:
+        was = json.loads(said) if said else None
+    except ValueError:
+        was = None
+    if not isinstance(was, dict):
+        return own  # Rekha is being added
+    there = {name for c in was.get("checks", []) for name in c.get("operations", [])}
+    return [name for name in own if name in there]
 
 
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
@@ -114,14 +145,18 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     found = []
     for i in instances:
         waiting = dict.fromkeys(change.touched(checklib.strings(i.get("globs"), "globs")), "")
-        own = checklib.strings(i.get("operations"), "operations")
+        own = _known(change, checklib.strings(i.get("operations"), "operations"))
         migrations = checklib.strings(i.get("migrations"), "migrations")
         new = change.touched(migrations, "A")
         helpers = defining(change.root, change.base, own) if change.paths else {}
-        merged = [*against_main.merged(change, migrations), *helpers.values()] if new else []
+        python = change.touched(["**/*.py", "*.py"]) if helpers else []
+        now = {p: change.now(p).decode("utf-8", "replace") if change.paths[p] != "D" else None for p in python}
+        merged = against_main.merged(change, migrations) if new else []
         for path in new:
             why = why_ask(path, change.now(path), against_main.before_it(change.root, path), own)
-            if why := why or sql_changes.made_anew(change.now(path).decode("utf-8", "replace"), merged):
+            if why := why or sql_changes.made_anew(
+                change.now(path).decode("utf-8", "replace"), merged, helpers.values()
+            ):
                 waiting[path] = f" ({why})"
         found += [
             Violation(i["rule"], path, None, i["message"] + why, i["fix"])
@@ -132,8 +167,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
             Violation(
                 i["rule"], path, None, f"`{name}` does something else now, and no migration asks for it", i["fix"]
             )
-            for path, name in _changed(change, helpers, own)
-            if not change.asked(path)
+            for path, name in remade(helpers, now, own)
+            if path not in waiting and not change.asked(path)
         ]
     return found
 
