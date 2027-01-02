@@ -611,10 +611,11 @@ ASK = """import json, pathlib, sys
 sys.path.insert(0, sys.argv[1])
 import against_main, ask_gate, sql_changes
 root, own = pathlib.Path.cwd(), json.loads(sys.argv[2])
+helpers = list(ask_gate.defining(root, "HEAD", own).values())
 for path in json.load(sys.stdin):
     data, before = (root / path).read_bytes(), against_main.before_it(root, path)
     texts = [b.decode("utf-8", "replace") for b in (data, *before)]
-    print(json.dumps(ask_gate.why_ask(path, data, before, own) or sql_changes.made_anew(texts[0], texts[1:])))
+    print(json.dumps(ask_gate.why_ask(path, data, before, own) or sql_changes.made_anew(texts[0], texts[1:] + helpers)))
 """
 RECENT = 50  # changes of the main branch that the plan looks back on
 
