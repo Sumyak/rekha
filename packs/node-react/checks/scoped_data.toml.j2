@@ -20,6 +20,11 @@ message = {{ ("the owner's rule: " ~ (item.rule.text | one_line | clause)) | tom
 # ai.AiSpend is what AI cost each day, over the whole product: a total with nobody's data in it.
 {% endif %}
 exempt = [{% if flags.has_ai %}"ai.AiSpend"{% endif %}]
+# Functions that read every organisation's rows on purpose (`unscoped`), each with a decision. Jobs (tasks.ts) need none.
+{% if flags.has_ai %}
+# What AI cost today, over the whole product, and the made-up tools of an eval.
+{% endif %}
+across = [{% if flags.has_ai %}"ai/evaluate.ts:evaluate", "ai/runs.ts:ourSpending"{% endif %}]
 message = "one organisation's data can reach another"
 {% endif %}
 fix = "give the table `organisationId: organisationId()` and `...inOrganisation(t)` (from #modules/core/api.ts), and read and write its rows inside scoped(organisation)"

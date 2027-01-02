@@ -1,0 +1,8 @@
+# What a person notices in 0.4.1. Section 13 says how this file is read.
+schema_version = 1
+
+[[change]]
+says = "Where several organisations share this app, new code that reads the rows of all of them at once (`unscoped`) now fails a check until you said yes to it. Before, one wrong line could show one organisation another's data with every check green. Code that does so already is named once: an agent asks you about each place."
+
+[[change]]
+says = "A text with a character the database can't keep is answered as the sender's mistake, and no longer as a failure of the app."

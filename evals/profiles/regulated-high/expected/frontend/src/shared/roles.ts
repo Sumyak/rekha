@@ -1,4 +1,4 @@
-// The product's roles (interview answer A2). Backend: `modules/accounts/roles.py`. These are
+// The product's roles (interview answer A2). Backend: the accounts module's `roles` file. These are
 // strings, never identifiers: a role may be called anything.
 export const roles = ["owner", "staff", "customer"] as const;
 

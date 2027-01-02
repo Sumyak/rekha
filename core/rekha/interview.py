@@ -539,16 +539,26 @@ NAMES_CODE = ("A2", "modules")  # the answers whose names become code: checked a
 PACK_CHECKED = (*NAMES_CODE, "B3")  # and the nevers: a check that can't keep one is refused at once (R080)
 
 
-def record_answer(draft_path: Path, qid: str, value: Any, *, source: str = "owner", pack: Pack | None = None) -> None:
+def record_answer(
+    draft_path: Path,
+    qid: str,
+    value: Any,
+    *,
+    source: str = "owner",
+    pack: Pack | None = None,
+    stack: str | None = None,
+) -> None:
     """Save one answer to the draft at once (temp file + rename). `qid` is a question id, or
     `modules` for the module map (SQ1). B3's answer is the list of nevers; the script numbers them. With the
     `pack`, a name its stack already uses is refused now, not at `confirm`, after the owner's yes; so is a never
-    whose check wouldn't catch what it names (R080)."""
+    whose check wouldn't catch what it names (R080). `stack` is the pack named with this answer: the draft keeps it."""
     if source not in SOURCES:
         raise InterviewError(f"Source {source!r} isn't one of {', '.join(SOURCES)}. Fix: use one of them.")
     draft_path = Path(draft_path)
     refuse_if_confirmed(draft_path.with_name(PROFILE.name), "so its answers are fixed and no new draft is started")
     draft = read_draft(draft_path)
+    if stack is not None:
+        draft["pack"] = stack
     if qid == "modules":
         draft["modules"] = value
         if source == "default":  # R073: the agent's proposal, shown as proposed in the playback
@@ -936,8 +946,8 @@ def _in_words(q: Question, value: Any) -> str:
 # Answers the repo doesn't follow as they are given: the page says what it really does, rather than read as
 # something the owner is about to get. The alerts' other routes and the watchdog are v0.1.
 REALLY = {
-    "E8": "on GitHub, the nightly run opens an issue when something isn't right; without GitHub nothing runs at night, "
-    "so nothing alerts you"
+    "E8": "on GitHub, the nightly run opens an issue when something isn't right; without GitHub nothing runs at night "
+    "until you switch it on with `make nightly-on`, and nothing alerts you"
 }
 
 
@@ -1054,7 +1064,8 @@ KEPT_BY = {
     "immutable-path": "a check that stops an edit of {glob}",
     "immutable-record": "the database refuses to change or delete {table}, so a mistake in one is put right with a "
     "new one",
-    "scoped-data": "every list and page of {models} is kept to one organisation, and tests try to get at another's",
+    "scoped-data": "every list and page of {models} is kept to one organisation, and code that reads "
+    "across them fails a check until you said yes to it",
     "pii-guard": "a search for {patterns}, in {places} and nowhere else",
     "ask-gate": "an agent stops and asks you first, for these commands and files only: {commands} {paths}",
     "rule-test": "tests in the module `{module}`, and in no other",

@@ -9,8 +9,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from django.contrib.auth import get_user_model
+from django.db import DataError, transaction
+from django.http import HttpRequest
 
-from config.api import api
+from config.api import api, not_to_be_kept
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -68,3 +71,12 @@ def test_the_default_is_signed_in_with_a_known_role():
     assert isinstance(api.auth, list) and len(api.auth) == 1
     guard = api.auth[0]
     assert isinstance(guard, RoleAuth) and guard.roles == frozenset(Role)
+
+
+@pytest.mark.django_db
+def test_a_text_that_postgres_cannot_keep_is_the_callers_mistake():
+    with pytest.raises(DataError) as raised, transaction.atomic():
+        get_user_model().objects.filter(email="a\0b").exists()
+    assert not_to_be_kept(HttpRequest(), raised.value).status_code == 422
+    with pytest.raises(DataError, match="too long"):  # any other is still ours to look into
+        not_to_be_kept(HttpRequest(), DataError("value too long"))

@@ -33,7 +33,7 @@
     ".claude/skills/add-check/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "dae29355383ccf13ad086cfd32669d8989f6d5c0efe8e277791ea9459e1a41b7"
+      "sha256": "5e4f3c97992d3623b19269b1960368bdaee37f3e5f40c8cfd3f6b5594ef1d7f3"
     },
     ".claude/skills/add-migration/SKILL.md": {
       "kind": "seeded",
@@ -48,7 +48,7 @@
     ".claude/skills/add-screen/SKILL.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "b47f11124fba52044aa476b42acfaacda75a297915a60b6eac07ec45ac9246e4"
+      "sha256": "16c5c0e2df1b5bd014dfc780c09084539db7b791cd22a15ac0e793105c8230d1"
     },
     ".claude/skills/add-workflow/SKILL.md": {
       "kind": "seeded",
@@ -622,7 +622,7 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "77784382d91ade8e66d3d5586791bd5c56fa859856682489bdf61724b8b274c9"
+      "sha256": "18ac74a0cf659d311316d331060216c6a2aed264ad4439d15b59311995da0e22"
     },
     "AGENTS.md": {
       "kind": "seeded",
@@ -657,7 +657,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "418c46037a7ed2b876870cdf23feb81b49c8edcdf28b532f1f100480d5e4109e"
+      "sha256": "036b233ce8ff77f9d8078c865aa2bdbe6ae3370bcd76032d29677903c6367fe9"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -712,7 +712,7 @@
     "backend/config/tests/test_api_auth.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "32f788a83bc9e28def70a6edc733a53b99feb42b49e75637c249199dc455de80"
+      "sha256": "18164c42124adcb2d850b1c89e87e1bb72acccbc0be410cb6ef177473f9d434a"
     },
     "backend/config/tests/test_browser_database.py": {
       "kind": "seeded",
@@ -942,7 +942,7 @@
     "backend/modules/core/AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "3985c12fa8fa2e75d6a2c98352012c657f3e4556db66ca19667c4d44b4969a4c"
+      "sha256": "1cf83209b15ca7c23234f164d595d2a182a3bdc07f1aff108909236853b9c083"
     },
     "backend/modules/core/CLAUDE.md": {
       "kind": "seeded",
@@ -1327,7 +1327,7 @@
     "docs/rules.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "454beb6e2904803a7e69dafd87cd5bc797ba619bfbc33d2857b1b0e24cb5d201"
+      "sha256": "3ca4d2e5ae32082aaa2f63b285a6c3364eefcaedf07565fc577f847964809c5c"
     },
     "docs/spec/bookings.md": {
       "kind": "seeded",
@@ -1387,12 +1387,12 @@
     "frontend/e2e/rules/links.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "d6d48d53c2b7118476e3e2c617183255aee9d929cc1a4577df2abed32bcfa269"
+      "sha256": "b979d3ee2b298493ae93adcbe672d3104430cd4d9191821562dd91ebc97f0a94"
     },
     "frontend/e2e/rules/roles.spec.ts": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "346e37ee94105498bb72d87e53180097b62dec23d318e9c6a7ac0e89fdca36cd"
+      "sha256": "9fd343a7fdaea05d8cafe692839a69d97ad363b0920d01a149cf51ba666687ee"
     },
     "frontend/e2e/screenshot.ts": {
       "kind": "seeded",
@@ -1577,12 +1577,12 @@
     "frontend/src/shared/auth.test.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "6b4fa75aa0d4223199bf0cfdbfa838806270553e0a4439055bc941a7ea7bf29c"
+      "sha256": "09942554091b3be9273f59a97ce6e2d56a4000a5f1199cbfb02b051dd89a41c0"
     },
     "frontend/src/shared/auth.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "2078e170cf076f0fee03bc9e2d0b040be6319c372d2fe769e1f16dadfcad34d5"
+      "sha256": "1f83cae74b5121b3a33135f548b38ca40562e7a16f1725523cd0c18ba93321a8"
     },
     "frontend/src/shared/http.ts": {
       "kind": "seeded",
@@ -1602,7 +1602,7 @@
     "frontend/src/shared/roles.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "25114765eb17a142ba83137035fa1867c968f487130dfbbf86e996e9f09d7229"
+      "sha256": "ba8d5bba6531c0f908558f7f1ad892a719b74b4492aa7d10c575537478a4c316"
     },
     "frontend/src/shared/ui/Button.tsx": {
       "kind": "seeded",
@@ -1866,6 +1866,6 @@
     }
   },
   "profile_sha256": "3dcad1c7a4a563c934f2ef828961c58e79eac5e54aaa259a839d6c556b89f153",
-  "rekha_version": "0.4.0",
+  "rekha_version": "0.4.1",
   "schema_version": 1
 }

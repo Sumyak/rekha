@@ -3,7 +3,7 @@
 // is one kind). The page that opens is the one the screen map gives for the address, holds no error, and shows what
 // the link or its row says. So a link with the id of something else, or to a page that lost what it was for, fails
 // here. The nav-map check reads which pages are linked at all; this opens them, so a list needs a few rows in
-// backend/seed.py. A link that can't be judged, as the only "Open" on a page without rows, only has to open.
+// the backend's seed file. A link that can't be judged, as the only "Open" on a page without rows, only has to open.
 import type { Page } from "@playwright/test";
 
 import { isDetail, screenAt, screensFor } from "../../src/app/nav";

@@ -28,7 +28,7 @@ The questions, their options and what waits for what are data: `core/interview.t
 | B4 | AI | Will the product itself call AI models? | Yes · No | R-AI: one module calls providers and checks what comes back, prompts are versioned, evals run at live settings |
 | C2 | Merge | How do finished changes get into the product? | They go in by themselves, risky ones ask me · Small ones go in by themselves, I approve the rest · I approve every change | Who merges (below) |
 | C3 | Spec gaps | When the spec doesn't say what to do, should agents ask you first or decide? | Ask me first · Decide, note it in the spec and the PR, carry on (recommended when an agent merges) | One line in `docs/facts.md` |
-| E3 | Orgs | Do many organisations share one app, each seeing only its own data? | No · Yes | R-TENANT: scoped queries and a leak test |
+| E3 | Orgs | Do several organisations share one app (customers' companies, or your own branches), each seeing only its own data? | No · Yes | R-TENANT: scoped queries and a leak test |
 | E4 | Jobs | Any work that runs later or on a schedule? | Yes · No | A job queue and a worker |
 | B3 | Never | What must never happen? Rekha proposes 3–5; you edit, remove or add. | (open, with proposals) | Each becomes a rule with a check and a planted violation (section 05) |
 | G1 | 6 more | Answer 6 more now, so agents ask less later? | Skip for now · Answer 6 more | Asks the next table |
@@ -45,6 +45,8 @@ The questions, their options and what waits for what are data: `core/interview.t
 | A4 | Words | Words that mean something special in your field | None |
 
 **Defaulted in v0:** B5 Records (none; B3's text asks for them too), C1 Decider (you, in the session), C4 Reports (plain words), D1 Tasks (GitHub issues), D4 Workspace (this machine), E1 Stack (the pack), E2 Sign-in (email and password), E5 Hosting (decide later), E6 Languages (English), E7 Chat bot (no), E8 Alerts (a GitHub issue), F3 Access (WCAG AA). Where v0 builds only the default, the playback lists it under "Fixed in this version", from the same source the refusal uses.
+
+**The stack** is Django + React, and nobody is asked. Where the owner's words ask for Node or TypeScript, the first answer is saved with `--pack node-react`, and the draft keeps it up to the profile (R137).
 
 **The module map** (layers from top to bottom, the first module, its first feature, the modules that take part in the first flow) is proposed by the agent and saved like an answer, as soon as G1 is skipped or right after A3. `rekha interview next` gives the names the stack already uses, so they aren't proposed.
 

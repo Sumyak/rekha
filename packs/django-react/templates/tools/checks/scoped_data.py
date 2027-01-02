@@ -15,11 +15,13 @@ migrations aside):
 - no way in from a table every organisation shares: a scoped model's key to one (users, an
   organisation, an exempt model) is hidden, `related_name="+"`, so no query on the shared table can
   join to an organisation's rows; and no lookup is written through a hidden key's own name (`"+__..."`);
+- no `unscoped(...)` outside tasks.py and management commands: what answers a person sees one organisation. Work
+  that is meant to cross them is in the instance's `across` (orders/totals/service.py:this_month, by decision);
 - no `yield` inside `with scoped(...)` or `with unscoped(...)`: while the generator is paused, its scope
   is its caller's too, and one that is dropped half way leaves the scope behind.
 An owner's rule names its `models` instead: each definition of each must be a ScopedModel.
 
-The [[instance]] in tools/checks/scoped_data.toml: `exempt` (R-TENANT) or `models` (an owner's rule),
+The [[instance]] in tools/checks/scoped_data.toml: `exempt` and `across` (R-TENANT) or `models` (an owner's rule),
 `message`, `fix`. Written by Rekha; standard library only.
 """
 
@@ -45,6 +47,8 @@ OUTSIDE = (
     "**/conftest.py",
 )
 LABEL = re.compile(r"([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9]*)")
+PLACE = re.compile(r"[a-z][\w/]*\.py:\w+")
+NO_ONE_WAITS = ("**/tasks.py", "**/management/commands/**")  # jobs and commands: nobody is shown what they read
 ORM = "use the ORM inside scoped(organisation) (from modules.core.api)"
 
 
@@ -56,12 +60,25 @@ def validate(instance: dict[str, Any]) -> None:
                 raise checklib.DataError(
                     f"{where}: `{label}` in {key} isn't module.Model. Fix: write it like orders.Receipt."
                 )
+    for place in checklib.strings(instance.get("across"), f"{where}: across"):
+        if not PLACE.fullmatch(place):
+            raise checklib.DataError(
+                f"{where}: `{place}` in across isn't a file and its function. Fix: write it like orders/totals/service.py:this_month."
+            )
 
 
 def targets(instance: dict[str, Any]) -> list[str]:
     validate(instance)
     models = checklib.strings(instance.get("models"), "models")
     return sorted({f"{MODULES}/{m.split('.')[0]}/**" for m in models}) or [f"{MODULES}/**"]
+
+
+CROSSES = "`{name}` reads every organisation's rows (`unscoped`)"
+ASK = (
+    "work inside scoped(the signed-in user's organisation). Is it meant to cross organisations, like a head office's "
+    "totals? Ask the owner; on a yes add `{}` to `across` in tools/checks/scoped_data.toml, with a decision that "
+    "quotes them, and test that only those people get it"
+)
 
 
 # --- reading a file -------------------------------------------------------------------------------------------------
@@ -204,6 +221,25 @@ def _yields_in_scope(tree: ast.Module) -> list[tuple[int, str]]:
 
     visit(tree, None)
     return found
+
+
+def crossings(tree: ast.Module) -> list[tuple[int, str]]:
+    """(line, the function or class at the top of the file) for each use of `unscoped`, under any name."""
+    names = {
+        a.asname or a.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for a in node.names
+        if a.name == "unscoped"
+    }
+    found = []
+    for top in tree.body:
+        for node in ast.walk(top):
+            if (isinstance(node, ast.Name) and node.id in names) or (
+                isinstance(node, ast.Attribute) and node.attr == "unscoped"
+            ):
+                found.append((node.lineno, getattr(top, "name", "") or "module"))
+    return sorted(set(found))
 
 
 # Database drivers and toolkits: a connection of their own runs SQL no scope sees.
@@ -362,6 +398,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
         if named:
             continue
         exempt = set(checklib.strings(instance.get("exempt"), "exempt"))
+        across = set(checklib.strings(instance.get("across"), "across"))
         for rel in universe:
             if not checklib.matches(rel, CODE) or checklib.matches(rel, OUTSIDE) or not (root / rel).is_file():
                 continue
@@ -369,6 +406,11 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
             text = (root / rel).read_text(encoding="utf-8", errors="replace")
             for line, what, how in problems(text, exempt, app):
                 found.append(Violation(rule, rel, line, f"{message}: {what}", how or fix))
+            tree = None if checklib.matches(rel, NO_ONE_WAITS) else checklib.parse(text)
+            for line, name in crossings(tree) if tree else ():
+                place = f"{rel.removeprefix(MODULES + '/')}:{name}"
+                if place not in across:
+                    found.append(Violation(rule, rel, line, f"{message}: {CROSSES.format(name=name)}", ASK.format(place)))
     return found
 
 
@@ -384,8 +426,8 @@ def unwritten(rule_id: str, target: str, root: Path = checklib.ROOT) -> str | No
 
 
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
-    """R-TENANT: a model that isn't scoped, a second manager that isn't, and raw SQL, in the first module
-    that isn't accounts or core. An owner's rule: each of its models, written again without the scope."""
+    """R-TENANT: a model that isn't scoped, a second manager that isn't, raw SQL, and a read of every
+    organisation's rows, in the first module that isn't accounts or core. An owner's rule: each of its models, written again without the scope."""
     validate(instance)
     tag = f"_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     named = checklib.strings(instance.get("models"), "models")
@@ -418,5 +460,8 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
         f"{at}/{tag}_sql.py": (
             "from django.db import connection\n\n\ndef planted():\n    with connection.cursor() as cursor:\n"
             '        cursor.execute("SELECT 1")\n'
+        ),
+        f"{at}/{tag}_across.py": (
+            'from modules.core.api import unscoped\n\n\ndef planted():\n    with unscoped("a list"):\n        pass\n'
         ),
     }

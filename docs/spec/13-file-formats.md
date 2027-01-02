@@ -10,7 +10,7 @@ The contracts between Rekha's parts: the interview writes these files, the rende
 [[question]]
 id = "E3"
 header = "Orgs"                  # at most 12 characters
-text = "Do many organisations share one app, each seeing only its own data?"
+text = "Do several organisations share one app (customers' companies, or your own branches), each seeing only its own data?"
 options = ["No", "Yes"]          # recommended first
 recommend = "No"                 # or recommend_if = [{ when = { … }, recommend = …, why = … }]
 depends_on = []                  # asked only after these are answered

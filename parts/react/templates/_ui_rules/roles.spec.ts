@@ -3,7 +3,8 @@
 // open pages: a test that changes something belongs in a spec outside this folder. Signed in as each role,
 // the main menu is the committed snapshot (`__snapshots__/menu.<role>.aria.yml`, written from nav.ts by
 // `make api`), every menu item, tab and page no menu shows opens a real page (not "doesn't exist", not
-// an error), and the screens of other roles send the person home. The server's half is backend/tests/rules/test_api_roles.py.
+// an error), and the screens of other roles send the person home. The server's half is a backend test that
+// calls every API route as every role.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 

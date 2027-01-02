@@ -83,8 +83,8 @@ export function client(cookies: Record<string, string> = {}): Client {
 }
 
 let made = 0;
-/** The same, signed in as a new user with that role, of that organisation. */
-export async function clientAs(role: Role, organisationId: number): Promise<Client> {
+/** The same, signed in as a new user with that role, of that organisation, or (null) of none. */
+export async function clientAs(role: Role, organisationId: number | null): Promise<Client> {
   const email = `${role}-${++made}@example.test`;
   await unscoped("a test", (db) => createUser(db, { email, role, password: PASSWORD, organisationId }));
   const signedIn = client();

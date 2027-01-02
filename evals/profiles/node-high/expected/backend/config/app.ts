@@ -44,6 +44,12 @@ function onlyUsed(given: Described): Described {
   return { ...given, components: { ...api.components, schemas } };
 }
 
+/** Whether Postgres refused a text with a NUL character in it, which only a broken or hostile caller sends. */
+function holdsNul(error: Error): boolean {
+  const first = (error.cause ?? error) as { code?: unknown };
+  return first.code === "22021";
+}
+
 export async function buildApp(): Promise<FastifyInstance> {
   await loadModules();
   const logger: FastifyBaseLogger = log;
@@ -80,6 +86,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       );
       return reply.code(422).send({ detail: wrong.join("; ") });
     }
+    if (holdsNul(error)) return reply.code(422).send({ detail: "The text holds a character that can't be kept." });
     const status = error.statusCode ?? 500;
     if (status < 500) return reply.code(status).send({ detail: error.message });
     request.log.error({ err: error, route: request.routeOptions.url }, "A request failed");

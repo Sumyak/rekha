@@ -284,8 +284,13 @@ def _interview(args: argparse.Namespace) -> int:
     if args.action == "answer":
         value = interview.typed_value(args.qid, args.value)  # JSON, or plain words for open questions
         # The users' names and the module map are checked against the names the stack already uses, now.
-        pack = load_pack(rekha.ROOT, _pack_name(args)) if args.qid in interview.PACK_CHECKED else None
-        interview.record_answer(draft_path, args.qid, value, source=args.source, pack=pack)
+        # The draft keeps the stack it was started with, so every later command finds it there.
+        stack, checked = getattr(args, "pack", None), args.qid in interview.PACK_CHECKED
+        name = _pack_name(args, interview.read_draft(draft_path)) if checked else stack
+        pack = load_pack(rekha.ROOT, name) if name else None  # also so that a wrong name isn't kept
+        interview.record_answer(
+            draft_path, args.qid, value, source=args.source, pack=pack if checked else None, stack=stack
+        )
         owned.record(Path.cwd())  # the owner's own interview, begun here (rekha.owned): it refused beside a profile
         print(f"Saved {args.qid} to {draft_path}")
         if args.qid == "B3" and pack is not None:

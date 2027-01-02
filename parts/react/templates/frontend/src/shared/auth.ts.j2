@@ -1,5 +1,5 @@
-// Sign-in, sign-out and "am I signed in?" against allauth's browser endpoints. These aren't in
-// the generated client (allauth isn't part of our API schema). No token is ever kept in the
+// Sign-in, sign-out and "am I signed in?" against the backend's sign-in addresses. These aren't in
+// the generated client (they aren't part of our API schema). No token is ever kept in the
 // browser: the session is an HttpOnly cookie, and the CSRF token is read from its cookie on every
 // request (it changes at sign-in, so it is never cached).
 import { config } from "../lib/config";
@@ -69,11 +69,11 @@ async function fetchOrFail(method: string, url: string, body?: unknown): Promise
   }
 }
 
-// Allauth's code for a login that is locked out after too many wrong passwords. It answers 400,
+// The server's code for a login that is locked out after too many wrong passwords. It answers 400,
 // like a wrong password, so the code is the only way to tell them apart.
 const LOCKED_OUT = "too_many_login_attempts";
 
-/** Does the response's body (allauth's `{ errors: [{ code }] }`) carry this error code? */
+/** Does the response's body (`{ errors: [{ code }] }`) carry this error code? */
 async function hasErrorCode(response: Response, code: string): Promise<boolean> {
   let body: unknown;
   try {
@@ -114,7 +114,7 @@ export async function signIn(email: string, password: string): Promise<void> {
   );
 }
 
-/** Sign out. Allauth answers 401 once the session is gone, which is the success case. */
+/** Sign out. The server answers 401 once the session is gone, which is the success case. */
 export async function signOut(): Promise<void> {
   const response = await send("DELETE", "/auth/session");
   if (response.ok || response.status === 401 || response.status === 410) return;

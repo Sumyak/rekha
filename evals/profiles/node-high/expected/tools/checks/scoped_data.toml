@@ -8,5 +8,8 @@ rule = "R-TENANT"
 # Tables that are shared by every organisation on purpose, as module.Model, each with a decision.
 # ai.AiSpend is what AI cost each day, over the whole product: a total with nobody's data in it.
 exempt = ["ai.AiSpend"]
+# Functions that read every organisation's rows on purpose (`unscoped`), each with a decision. Jobs (tasks.ts) need none.
+# What AI cost today, over the whole product, and the made-up tools of an eval.
+across = ["ai/evaluate.ts:evaluate", "ai/runs.ts:ourSpending"]
 message = "one organisation's data can reach another"
 fix = "give the table `organisationId: organisationId()` and `...inOrganisation(t)` (from #modules/core/api.ts), and read and write its rows inside scoped(organisation)"

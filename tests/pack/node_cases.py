@@ -97,6 +97,10 @@ BROKEN: dict[str, tuple[str, str, str]] = {
     "a weak hash": ("R-SAST", O + "h7.ts", 'import { createHash } from "node:crypto";\nexport const f = (text: string) => createHash("md5").update(text).digest("hex");\n'),
     "a certificate not looked at": ("R-SAST", O + "h8.ts", "export const options = { ssl: { rejectUnauthorized: false } };\n"),
     "a token anyone can guess": ("R-SAST", O + "h9.ts", 'export function f() {\n  const resetToken = Math.random().toString(36);\n  return resetToken;\n}\n'),
+    # R-TENANT: every organisation's rows, where somebody is shown the answer
+    "a list across organisations": ("R-TENANT", O + "l1.ts", 'import { unscoped } from "#modules/core/api.ts";\nexport const f = () => unscoped("a list", async () => []);\n'),
+    "the same under another name": ("R-TENANT", O + "l2.ts", 'import { unscoped as all } from "#modules/core/api.ts";\nconst every = all;\nexport function f() {\n  return every("a list", async () => []);\n}\n'),
+    "the same through the whole module": ("R-TENANT", O + "l3.ts", 'import * as core from "#modules/core/api.ts";\nexport const f = () => core.unscoped("a list", async () => []);\n'),
     # R-TODO, R-NEVER-1
     "a note to do it later": ("R-TODO", O + "i1.ts", "// TODO: later\nexport const f = 1;\n"),
     "the payment provider outside payments": ("R-NEVER-1", O + "i2.ts", 'import * as provider from "payment_provider";\nexport const f = provider;\n'),
@@ -116,6 +120,7 @@ FINE: dict[str, tuple[str, str]] = {
     "a new agreement and a read of them": (O + "k1.ts", CORE + SIGNED + 'export const add = (db: Db) => db.insert(signedAgreements).values({ orderId: 1, text: "" }).onConflictDoNothing();\nexport const all = (db: Db) => db.select().from(signedAgreements);\n'),
     "a column more on the append-only table": ("backend/migrations/0906_more.sql", 'alter table "signed_agreements" add column "place" text;\n'),
     "a view that runs as who asks": ("backend/migrations/0907_view.sql", "create view agreements_seen with (security_invoker = true) as select id from signed_agreements;\n"),
+    "a job across organisations": (O + "l4/tasks.ts", 'import { unscoped } from "#modules/core/api.ts";\nexport const f = () => unscoped("totals", async () => []);\n'),
     "a caught error with its stack": (O + "k2.ts", CORE + 'export function f(orderId: number) {\n  try {\n    JSON.parse("");\n  } catch (error) {\n    log.error({ err: error, orderId }, "It failed");\n  }\n}\n'),
     "an error logged where nothing was caught": (O + "k3.ts", CORE + 'export const f = (orderId: number) => {\n  log.error({ orderId }, "No such order");\n};\n'),
     "ids in a log line": (O + "k4.ts", CORE + 'export const f = (user: { id: number }, order: { id: number }) => log.info({ userId: user.id, orderId: order.id }, "placed");\n'),

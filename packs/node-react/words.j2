@@ -6,8 +6,9 @@ the scaffolds has one, with the same names. -#}
 {% set migration_tests = "`migrated`, from `#tests/setup.ts`" %}
 {% set seed = "backend/seed.ts" %}
 {% set transaction = "transaction" %}
+{% set guards = "`requireScreen(id)` or `requireRole(...)` from `#modules/accounts/api.ts`" %}
 {% set search = "`querystring: OrderFilters`" %}
-{% set wired = "named `wired <rule id> <way in> <case>`" %}
+{% set wired = "named `wired <rule id> <way in> <case>`, with the address written out in its call and nothing imported from `logic.ts`" %}
 {% set job_tries = "`job(name, { tries: 3 }, ...)`" %}
 {% set gave_up = "gaveUp" %}
 {% set idempotency_key = "idempotencyKey" %}
