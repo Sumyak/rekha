@@ -13,15 +13,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import { roles } from "../shared/roles";
 import { addressOf } from "../test/address";
 import { server, signedInAs } from "../test/msw";
-import { askedByTheFrame, emptyAnswers } from "../test/states";
+import * as given from "../test/states";
 import { isDetail, screens, type Screen } from "./nav";
 import { createAppRouter } from "./router";
 
+const { emptyAnswers } = given;
+// An app made before Rekha 0.4.4 has no such list until somebody takes it in.
+const frame = (given as { askedByTheFrame?: string[] }).askedByTheFrame ?? ["/api/accounts/me"];
 let asked: string[] = [];
 
 server.events.on("request:start", ({ request }) => {
   const { pathname } = new URL(request.url);
-  if (pathname.startsWith("/api/") && !askedByTheFrame.includes(pathname)) asked.push(pathname);
+  if (pathname.startsWith("/api/") && !frame.includes(pathname)) asked.push(pathname);
 });
 afterEach(() => {
   asked = [];

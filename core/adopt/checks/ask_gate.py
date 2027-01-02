@@ -43,9 +43,8 @@ def why_ask(path: str, data: bytes, earlier: list[bytes], own: list[str]) -> str
     reader = script_changes.changes if suffix in SCRIPTS else readers.get(suffix)
     if reader is None:
         return "nobody can tell from here what it does"
-    if found := reader(text):
-        return f"line {found[0][0]}: {found[0][1]}"
-    return sql_changes.made_anew(text, (b.decode("utf-8", "replace") for b in earlier))
+    found = reader(text)
+    return f"line {found[0][0]}: {found[0][1]}" if found else None
 
 
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
@@ -54,8 +53,12 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     for i in instances:
         waiting = dict.fromkeys(change.touched(checklib.strings(i.get("globs"), "globs")), "")
         own = checklib.strings(i.get("operations"), "operations")
-        for path in change.touched(checklib.strings(i.get("migrations"), "migrations"), "A"):
-            if why := why_ask(path, change.now(path), against_main.before_it(change.root, path), own):
+        migrations = checklib.strings(i.get("migrations"), "migrations")
+        new = change.touched(migrations, "A")
+        merged = against_main.merged(change, migrations) if new else []
+        for path in new:
+            why = why_ask(path, change.now(path), against_main.before_it(change.root, path), own)
+            if why := why or sql_changes.made_anew(change.now(path).decode("utf-8", "replace"), merged):
                 waiting[path] = f" ({why})"
         found += [
             Violation(i["rule"], path, None, i["message"] + why, i["fix"])

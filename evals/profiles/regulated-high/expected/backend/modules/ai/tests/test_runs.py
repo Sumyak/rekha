@@ -155,6 +155,13 @@ def test_callers_of_a_job_that_is_not_live_can_be_tested(job: Job):
     assert fallback(ai.run("sum_up", "Order 13.")) == ai.Reason.NOT_LIVE
 
 
+def test_a_job_that_is_not_live_never_reaches_the_real_provider(job: Job, settings):
+    job.live(("sum_up = 1", ""))
+    settings.ADAPTERS_FAKE = False
+    with ai.scripted(GOOD):
+        assert fallback(ai.run("sum_up", "Order 12.")) == ai.Reason.NOT_LIVE
+
+
 @pytest.mark.parametrize("name", ["../etc", "Bad", "a/b", "", "nobody_wrote_it"])
 def test_a_name_that_is_no_job_is_a_mistake_in_the_code(job: Job, name: str):
     with pytest.raises(ValueError, match="isn't an AI job"):

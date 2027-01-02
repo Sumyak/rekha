@@ -622,12 +622,12 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "2ca9244f07387b0d8ac6ff5826ac8668d78dd92e038946ca4cd1a1b75fc832cb"
+      "sha256": "3b3d8e167d2a1d1ab65f7614f30d794d2fd88da4eee4705bdca4f3eec5fed8ae"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "feae69973bffd8002ea4ad1660f640fb2ae8703cced65713668cc19f71990834"
+      "sha256": "14f2644747189f768560e525ad279f842625ec19701a051a70c0fe36c18d7bfa"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -657,7 +657,7 @@
     "backend/config/api.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "35b2ea08ba5c3d5940912c5de5d620821b275ed965518a985c11709521046409"
+      "sha256": "c549ad56084606eb16eefbc57f88a6f0ab3fa3fa23f3b8033bfe1b494364c4e3"
     },
     "backend/config/asgi.py": {
       "kind": "seeded",
@@ -737,7 +737,7 @@
     "backend/config/tests/test_openapi_export.py": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "350dbbf3132396e84d0e18504103936798686d90c2203c9b82cf55a8b31f63a0"
+      "sha256": "9ec7b59b7f62552395ad6437afbeafb2a9cf98ed8b2831e549be998a916d9250"
     },
     "backend/config/tests/test_settings.py": {
       "kind": "seeded",
@@ -1537,7 +1537,7 @@
     "frontend/src/app/states.test.tsx": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "29e13b3aad8f5120cf34712b55e02c6ae07b9b10204e57562e0479fc3ee421b6"
+      "sha256": "26025ed17e66562f79f94d1bc5e0f76cb3c6643da7244104ab99fb60b8683ea8"
     },
     "frontend/src/features/book_slot/View.test.tsx": {
       "kind": "seeded",

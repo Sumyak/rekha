@@ -609,10 +609,12 @@ def page(root: Path, setup: dict[str, Any]) -> str:
 # Asked of the checks themselves, as they will be in the app: each line in is a migration, each line out why it waits.
 ASK = """import json, pathlib, sys
 sys.path.insert(0, sys.argv[1])
-import against_main, ask_gate
+import against_main, ask_gate, sql_changes
 root, own = pathlib.Path.cwd(), json.loads(sys.argv[2])
 for path in json.load(sys.stdin):
-    print(json.dumps(ask_gate.why_ask(path, (root / path).read_bytes(), against_main.before_it(root, path), own)))
+    data, before = (root / path).read_bytes(), against_main.before_it(root, path)
+    texts = [b.decode("utf-8", "replace") for b in (data, *before)]
+    print(json.dumps(ask_gate.why_ask(path, data, before, own) or sql_changes.made_anew(texts[0], texts[1:])))
 """
 RECENT = 50  # changes of the main branch that the plan looks back on
 

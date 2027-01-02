@@ -5,4 +5,4 @@ schema_version = 1
 says = "The fresh reviewer also tries about 20 messages or inputs, as real people would send them, against each of your nevers that a change touches."
 
 [[change]]
-says = "A migration that replaces the function behind a protection, such as the one that keeps rows from being deleted, waits for your yes."
+says = "A migration that makes a protection, such as the one that keeps rows from being deleted, do something else waits for your yes."

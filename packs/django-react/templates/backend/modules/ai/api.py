@@ -12,6 +12,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from django.conf import settings
+
 from modules.ai.adapters import FakeModelAdapter
 from modules.ai.provider import (
     Busy,
@@ -60,7 +62,7 @@ def scripted(*replies: Any) -> Iterator[list[Question]]:
     before = FakeModelAdapter.lined_up
     FakeModelAdapter.script[:] = replies
     FakeModelAdapter.asked.clear()
-    FakeModelAdapter.lined_up = True
+    FakeModelAdapter.lined_up = settings.ADAPTERS_FAKE  # never where the real provider would answer
     try:
         yield FakeModelAdapter.asked
     finally:

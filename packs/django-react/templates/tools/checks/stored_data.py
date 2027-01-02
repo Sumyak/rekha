@@ -109,7 +109,6 @@ def _why_ask(data: bytes, before: Iterable[bytes], own: Collection[str]) -> str 
     folder's earlier migrations, in order, for the columns they made. `own`: the app's own operations that the owner
     knows to leave stored data alone."""
     columns: Columns = {}
-    before = list(before)
     for other in before:
         for operation, _ in _operations(_tree(other)) or []:
             _remember(columns, operation)
@@ -138,8 +137,7 @@ def _why_ask(data: bytes, before: Iterable[bytes], own: Collection[str]) -> str 
         elif name not in LEAVES_DATA and name != "RemoveConstraint":
             return f"`{name or 'an operation'}` can change or delete stored data, {line}"
         _remember(columns, operation)
-    earlier = (other.decode("utf-8", "replace") for other in before)
-    return _changed_by(written) or sql_changes.made_anew("\n;\n".join(sql for _, sql in written), earlier)
+    return _changed_by(written)
 
 
 def _changed_by(written: list[tuple[int, str]]) -> str | None:

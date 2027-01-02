@@ -632,12 +632,12 @@
     ".rekha/tools.pyz": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "6da919b7c6989b726614e7e16367637cd5f67d73b7ad680aa8637d34e165e60c"
+      "sha256": "512c2e8f985a3b10f5acc55b6fcc8a88d3a768f78ac9d7afebd14196cbd929e6"
     },
     "AGENTS.md": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "1848d41f1e416d271fda34868521edd03631f4fc8ec9ece0f2bc18318636c4e5"
+      "sha256": "2ce8303bf8037d494f22197e8bc9d034fca2c0405b08cd063e1da6a23c4a93f7"
     },
     "CLAUDE.md": {
       "kind": "owned",
@@ -672,7 +672,7 @@
     "backend/config/app.ts": {
       "kind": "seeded",
       "mode": "644",
-      "sha256": "0dc8e28a1c68142fab90b675363c212a1c9649e0f2c97c90209612899081c8c9"
+      "sha256": "e241e0eb6e9d1e9ba1143ebdb6a90bb7948520fc410598a6e145c81ac7929681"
     },
     "backend/config/browser_database.ts": {
       "kind": "seeded",
@@ -1462,7 +1462,7 @@
     "frontend/src/app/states.test.tsx": {
       "kind": "owned",
       "mode": "644",
-      "sha256": "29e13b3aad8f5120cf34712b55e02c6ae07b9b10204e57562e0479fc3ee421b6"
+      "sha256": "26025ed17e66562f79f94d1bc5e0f76cb3c6643da7244104ab99fb60b8683ea8"
     },
     "frontend/src/features/place_order/View.test.tsx": {
       "kind": "seeded",

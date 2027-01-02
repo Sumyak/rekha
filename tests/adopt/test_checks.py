@@ -422,5 +422,5 @@ def test_a_triggers_function_made_anew_asks_in_any_language(repo: Repo) -> None:
     new = {"db/0002_b.sql": "{};\n", "ts/02/up.ts": "exports.up = (k) => k.raw(`{}`);\n", "alembic/a_y.py": alembic}
     repo.write({path: text.replace("{}", other) for path, text in new.items()})
     assert repo.places("R-ASK") == []
-    repo.write({path: text.replace("{}", keep) for path, text in new.items()})
+    repo.write({path: text.replace("{}", keep.replace("OLD", "NULL")) for path, text in new.items()})
     assert repo.places("R-ASK") == sorted(new)

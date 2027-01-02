@@ -50,12 +50,11 @@ def _alters(change: against_main.Change, path: str) -> str | None:
     data, reader = change.now(path), _reader(path)
     if reader is None:
         return "Rekha can't read this kind of migration"
-    before = against_main.before_it(change.root, path)
     if hasattr(reader, "changes"):
-        text = (data or b"").decode("utf-8", "replace")
-        why = next((f"{why}, line {n}" for n, why in reader.changes(text)), None)
-        return why or sql_changes.made_anew(text, (b.decode("utf-8", "replace") for b in before))
-    return None if reader.needs_nothing(path, data) else reader.why_ask(data, before)
+        return next((f"{why}, line {n}" for n, why in reader.changes((data or b"").decode("utf-8", "replace"))), None)
+    if reader.needs_nothing(path, data):
+        return None
+    return reader.why_ask(data, against_main.before_it(change.root, path))
 
 
 def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path = checklib.ROOT) -> list[Violation]:
@@ -64,8 +63,11 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     for i in instances:
         globs, migrations = _lists(i)
         waiting = dict.fromkeys(change.touched(globs), "") if globs else {}
-        for path in change.touched(migrations, "A") if migrations else []:
+        new = change.touched(migrations, "A") if migrations else []
+        merged = against_main.merged(change, migrations) if new else []
+        for path in new:
             why = _alters(change, path)
+            why = why or sql_changes.made_anew(change.now(path).decode("utf-8", "replace"), merged)
             if why:
                 waiting[path] = f" ({why})"
         found += [

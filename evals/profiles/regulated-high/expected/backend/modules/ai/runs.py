@@ -212,7 +212,7 @@ def run(
 ) -> Proposal | Fallback:
     """Ask the live version of `job` about `text` (and `files`): a `Proposal`, or a `Fallback`."""
     try:
-        version = live_version(job, rehearsed=FakeModelAdapter.lined_up)
+        version = live_version(job, rehearsed=getattr(FakeModelAdapter, "lined_up", False))
     except JobNotLive as e:
         logger.warning("%s", e, exc_info=True)
         return Fallback(Reason.NOT_LIVE)
