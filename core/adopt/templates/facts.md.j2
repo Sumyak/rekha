@@ -16,13 +16,18 @@ Written by Rekha from `.rekha/setup.json`, never by hand. To change an answer, t
 - {{ item }}
 {% endfor %}
 
-A yes is written down: a decision in `docs/decisions/` that quotes it and names the file it is about. `sh .rekha/check` looks for it there.
+A yes is written down in `{{ decisions }}`: a decision that quotes it and names the file it is about by its path. `sh .rekha/check` looks for it there.
 
 ## The owner does these, never an agent
 
 {% for item in owner_does %}
 - {{ item }}
 {% endfor %}
+
+{% if reads_live %}
+An agent may look something up in the live database, with one query that can be read in the command itself: `PGOPTIONS='-c default_transaction_read_only=on' railway run psql -c "select ..."`. A script, a file or another way in stays the owner's, and the guard refuses it. {% if personal %}What comes out holds no personal details, and nothing is copied from there.{% endif %}
+
+{% endif %}
 
 ## At stake
 

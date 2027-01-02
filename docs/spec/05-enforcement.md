@@ -31,7 +31,7 @@ One Python file, standard library only, beside its settings (`guard.json`) and s
 - merging a pull request, by `gh` or `make merge`, when the owner merges (C2), here or on `main`: a branch can't give agents that right;
 - deleting a GitHub repository or what protects it;
 - deleting a database that isn't a test database, a Docker volume, the project, its history, or files outside this work;
-- a command that acts on the live system, and a command the owner named in a "never without me" (`owner_commands`);
+- a command that acts on the live system (in an app that existed, its owner may let agents look something up in a Postgres database on Railway: then `railway run psql -c` with a query that can be read there goes through, when `PGOPTIONS` in front of it makes the session read-only; a script, a file or another connection never does), and a command the owner named in a "never without me" (`owner_commands`);
 - changing the guard or its settings.
 
 **Everything else runs.** A command it can't read runs too, unless its text plainly asks for one of the things above. In the large-app test the older guard refused about 1 command in 20, and every one of them was harmless (`docs/research/large-app.md`).
@@ -134,7 +134,7 @@ Every repo has every rule below. When anything is at stake, four things get stri
 
 An owner's "never do X without me" joins the list. Merging (when the owner merges), the live system and deleting a database are the owner's own.
 
-**What a file can show, the check keeps.** A new migration that can change or delete stored data, or a change to a path the owner named, fails `make verify` until a decision in the same change quotes the owner and names the file. `make new-migration DRY=1` says beforehand which it is. `tools/checks/stored_data.py` decides, reading the file and never running it. New tables, columns, indexes, protections and names ask nothing, and neither does a changed column whose values stay as they are (new choices, a longer text, a unique rule). Removing a column, a table or a protection, turning a column into another kind, shortening one, and any code or SQL ask; so does a file it can't read.
+**What a file can show, the check keeps.** A new migration that can change or delete stored data, or a change to a path the owner named, fails `make verify` until a decision in the same change quotes the owner and names the file. `make new-migration DRY=1` says beforehand which it is. `tools/checks/stored_data.py` decides, reading the file and never running it. New tables, columns, indexes, protections and names ask nothing, and neither does a changed column whose values stay as they are (new choices, a longer text, a unique rule). Removing a column, a table or a protection, turning a column into another kind, shortening one, and any code ask; so does a file it can't read. SQL that stands in the file is read statement by statement, as in a `.sql` migration: a trigger, a lock timeout or an index asks nothing, an `UPDATE` does, and so does SQL that the file takes from elsewhere (R139). Two losses it can't see: a function written anew may hold less than before, and a unique index goes unseen when its name doesn't say that it is one. Those are for the review.
 
 **What no file shows, the page keeps:** the agent asks in the session and waits. There are no approval commands, no grants and no wrappers. A decision that a newer one replaced is no yes.
 

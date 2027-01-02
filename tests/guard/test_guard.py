@@ -480,3 +480,48 @@ def test_a_branch_cant_give_agents_the_right_to_merge(tmp_path: Path, monkeypatc
     commit()
     found = LOAD_CONFIG()
     assert found["owner_merges"] is False and found["owner_commands"] == []
+
+
+RO = "PGOPTIONS='-c default_transaction_read_only=on' railway run "
+READS = f"""
+{RO}psql -c "select count(*) from orders where is_read_only = false"
+{RO}-s web -- psql -At -c "with x as (select 1) select * from x; show timezone;"
+TZ=UTC {RO}psql -tAc "select id from orders where note like '%; delete%'"
+"""
+STILL_REFUSED = f"""
+railway run psql -c "select count(*) from orders"
+PGOPTIONS='-c default_transaction_read_only=off' railway run psql -c "select 1"
+PGOPTIONS='-c default_transaction_read_only=on -c default_transaction_read_only=off' railway run psql -c "select 1"
+{RO}psql
+{RO}psql -f fix.sql
+{RO}psql -c "update orders set a = 1"
+{RO}psql -c "select 1; begin read write; delete from orders"
+{RO}psql -c "alter system set x = 1"
+{RO}psql -c "select set_config('transaction_read_only', 'off', false)"
+{RO}psql -c "\\! env"
+{RO}psql -c "select 1" -f fix.sql
+{RO}psql -c "$(cat fix.sql)"
+{RO}psql "options='-c statement_timeout=5s'" -c "select 1"
+{RO}env -u PGOPTIONS psql -c "select 1"
+{RO}python count.py
+{RO}python -c 'import os; print(dict(os.environ))'
+{RO}sh -c "railway up"
+{RO}env
+{RO}
+sudo {RO}psql -c "select 1"
+{RO.replace(" railway", " PGOPTIONS='' railway")}psql -c "select 1"
+PGOPTIONS='-c default_transaction_read_only=on' railway connect Redis
+PGOPTIONS='-c default_transaction_read_only=on' railway variables --set A=b
+echo "delete from orders" | {RO}psql
+"""
+
+
+def test_an_owner_may_let_agents_read_the_live_database(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for command in READS.strip().splitlines():
+        assert "live system" in refused("Bash", {"command": command}, repo)
+    base = {**guard.load_config(), "live_reads": True}
+    monkeypatch.setattr(guard, "load_config", lambda: dict(base))
+    for command in READS.strip().splitlines():
+        assert refused("Bash", {"command": command}, repo) == "", command
+    for command in STILL_REFUSED.strip().splitlines():
+        assert refused("Bash", {"command": command}, repo), command

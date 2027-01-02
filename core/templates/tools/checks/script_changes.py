@@ -121,6 +121,6 @@ def changes(text: str) -> list[tuple[int, str]]:
     for at, said in sorted(spoken.items()):
         starts.append((pieces.count("\n") + 1, at))
         pieces += re.sub(r"\$\{[^{}]*\}", "x", said) + "\n;\n"
-    for line, why in sql_changes.changes(pieces):
+    for line, why in sql_changes.changes(pieces, one_way=True):
         add(next(at for first, at in reversed(starts) if first <= line), why)
     return sorted(found)

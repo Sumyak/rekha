@@ -219,3 +219,37 @@ def test_an_alembic_migration_that_leaves_what_is_stored_alone(up):
 )
 def test_an_alembic_migration_that_can_change_what_is_stored(up):
     assert alembic.changes(ALEMBIC.format(up=up))
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        ("DROP FUNCTION IF EXISTS block_delete() CASCADE", "each trigger that uses it"),
+        ("ALTER TYPE order_state RENAME VALUE 'draft' TO 'paid'", "`ALTER TYPE`"),
+        ("CREATE TRIGGER keep BEFORE DELETE ON b EXECUTE FUNCTION f(); DROP TRIGGER keep ON orders", "protection"),
+        ("DROP POLICY p ON orders; CREATE POLICY p ON b USING (true)", "protection"),
+        ("INSERT INTO b (x) SELECT merge_dupes()", "calls `merge_dupes`"),
+        ("CREATE TABLE gone AS SELECT * FROM purge_old()", "calls `purge_old`"),
+        ("DROP INDEX orders_email_uniq", "unique rule"),
+        ("SET search_path TO a; CREATE TABLE t AS SELECT * FROM p.t; SET search_path TO p; DELETE FROM t", "DELETE"),
+    ],
+)
+def test_a_loss_that_hides_behind_something_harmless(text, why):
+    assert why in str(sql.changes(text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "DROP FUNCTION old_name()",
+        "ALTER TYPE order_state RENAME TO state",
+        "DROP TRIGGER keep ON public.orders; CREATE TRIGGER keep BEFORE DELETE ON public.orders EXECUTE FUNCTION f()",
+        "DO $$ BEGIN DROP TRIGGER t ON a; CREATE TRIGGER t BEFORE DELETE ON a EXECUTE FUNCTION f(); END $$",
+        "CREATE RULE r AS ON DELETE TO a DO INSTEAD NOTHING; DROP RULE r ON a",
+        "INSERT INTO b (x, y) SELECT md5(a.x), gen_random_uuid() FROM a",
+        "DROP INDEX orders_email_uniq; CREATE UNIQUE INDEX orders_email_uniq ON orders (lower(email))",
+        "REVOKE ALL ON orders FROM app; SELECT pg_advisory_xact_lock(1)",
+    ],
+)
+def test_what_only_looks_like_one(text):
+    assert sql.changes(text) == []

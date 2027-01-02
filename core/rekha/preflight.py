@@ -37,6 +37,7 @@ class PreflightReport:
     missing: list[tuple[str, str]]  # (tool, install command)
     gh_logged_in: bool
     cloud: bool = False  # a Claude Code cloud session: the skill's cloud part applies
+    makes_repos: bool = False  # it has no repo to push to, and may ask GitHub for a new one
 
     @property
     def ok(self) -> bool:
@@ -177,6 +178,18 @@ def has_origin(folder: Path, run: Run) -> bool:
         return False
 
 
+def may_make_repos(run: Run) -> bool:
+    """A session may be held to the repos it was started with: then GitHub's list of the account's repos, where a new
+    one is made too, is refused as well. Asked by reading it, which changes nothing."""
+    try:
+        asked = run(
+            ["gh", "api", "user/repos?per_page=1", "--silent"], capture_output=True, text=True, timeout=GH_TIMEOUT
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return asked.returncode == 0
+
+
 def may_push(folder: Path, run: Run) -> bool:
     """Whether GitHub would take a push from here, asked with a push that sends nothing (`--dry-run`) of an empty commit
     no branch holds. What the account may do (`permissions.push`) doesn't say what this session may."""
@@ -241,12 +254,14 @@ def preflight(folder: Path, pack: Pack, *, which: Which | None = None, run: Run 
     nameless = which("git") is not None and no_identity(folder, run)
     if nameless:
         missing.append(("a name for git", NO_NAME))
+    makes_repos = False
     if in_cloud() and which("git"):
         if not has_origin(folder, run):
             missing.append((A_REPO, NO_REPO))
+            makes_repos = which("gh") is not None and may_make_repos(run)
         elif state in ("new-git", "has-draft") and not nameless and not may_push(folder, run):
             missing.append(("leave to push", NO_PUSH))
-    return PreflightReport(state, missing, gh_logged_in=gh_works(which, run), cloud=in_cloud())
+    return PreflightReport(state, missing, gh_works(which, run), in_cloud(), makes_repos)
 
 
 def describe(report: PreflightReport) -> str:

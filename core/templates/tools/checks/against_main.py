@@ -19,6 +19,7 @@ import functools
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,8 @@ from typing import Any
 import checklib
 
 MAIN = ("origin/main", "main")
+# An app that had its own page or folder of decisions keeps it: what finds the ones a change adds there.
+ELSEWHERE: Callable[[Change], list[str]] | None = None
 DECISION = re.compile(r"docs/decisions/[0-9]{4,}-[a-z0-9][a-z0-9-]*\.md")
 OWNER_WORDS = re.compile(r"^- The owner's words:[ \t]*\S", re.MULTILINE)
 ASK_FIX = "ask the owner, then add a decision that quotes their answer and names the file (`make decision`)"
@@ -67,7 +70,8 @@ class Change:
         return file.read_bytes() if file.is_file() else b""
 
     def asked(self, path: str) -> bool:
-        return any(path in text for text in self.decisions)
+        named = re.compile(rf"(?<![\w/-])(?:\./)?{re.escape(path)}(?![\w/-]|\.\w)")  # and no longer path around it
+        return any(named.search(text.replace("\\_", "_")) for text in self.decisions)
 
     def touched(self, globs: list[str], kinds: str = "AMD") -> list[str]:
         wanted = [form for g in globs for form in spelled_out(g)]
@@ -124,7 +128,9 @@ def of(root: Path) -> Change:
         if kind == "A" and DECISION.fullmatch(p)
     ]
     asked = [t for t in texts if OWNER_WORDS.search(t)]
-    return Change(root, base, dict(sorted(paths.items())), asked, _moved(root, base, paths))
+    change = Change(root, base, dict(sorted(paths.items())), asked, _moved(root, base, paths))
+    asked += ELSEWHERE(change) if ELSEWHERE else []
+    return change
 
 
 def _moved(root: Path, base: str, paths: dict[str, str]) -> dict[str, str]:

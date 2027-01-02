@@ -108,7 +108,7 @@ It may hold `[readiness]` (R100): `stacks` (a list of names) and `[[readiness.ch
 
 ## `.rekha/setup.json`: an app that existed, and its owner's answers
 
-Only in an app that `/rekha:adopt` set up, in place of the profile. Its schema is `core/adopt/setup.schema.json`, with an example in `skills/adopt/SKILL.md`. It holds facts (main branch, commands that were seen to work, migrations, tests, env files git holds, other agents' programs) and answers (who merges, ask or decide, sensitive data, stage, ask first, the nevers with their checks). `.rekha/checks.json` and the other files are made from it, never edited.
+Only in an app that `/rekha:adopt` set up, in place of the profile. Its schema is `core/adopt/setup.schema.json`, with an example in `skills/adopt/SKILL.md`. It holds facts (main branch, commands that were seen to work, migrations, tests, env files git holds, other agents' programs; and where the app has them, its own Django operations that leave stored data alone, `operations`, and its own place for decisions, `decisions`: where, and the word it uses for who decides) and answers (who merges, ask or decide, sensitive data, stage, ask first, whether agents may read the live system (`live`), the nevers with their checks). `.rekha/checks.json` and the other files are made from it, never edited.
 
 ## `core/change.toml`: the work a changed answer leaves
 
@@ -147,7 +147,7 @@ One archive, uncompressed, the same bytes on every computer: each seeded file by
 
 ## `.claude/guard/guard.json`: what the guard needs to know
 
-`owner_merges` (C2 is "I approve every change": merging is the owner's) and `owner_commands` (the start of each command that is the owner's own: `make merge` when they merge, and each command named in a never).
+`owner_merges` (C2 is "I approve every change": merging is the owner's) and `owner_commands` (the start of each command that is the owner's own: `make merge` when they merge, and each command named in a never). In an app that existed also `live_reads`: agents may look something up in the live database, one readable query at a time.
 
 ## `architecture/layers.toml`: the layer map
 

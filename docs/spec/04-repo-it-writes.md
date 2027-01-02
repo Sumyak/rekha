@@ -272,7 +272,7 @@ Django's admin has no stand-in. No rule is dropped: each has a check here too, p
 |---|---|
 | `.rekha/setup.json` | The facts and the owner's answers; everything below follows from it (section 13) |
 | `docs/facts.md` | Who decides, ask first, what is at stake, the nevers and how each is kept |
-| `docs/decisions/` | Its rules, and the first decision with the owner's words; then the team's. Numbers go on from the app's own |
+| `docs/decisions/` | Its rules, and the first decision with the owner's words; then the team's. Numbers go on from the app's own. Not written where the app has a page or folder of its own for decisions: a yes counts there: one new row, bullet, paragraph or section that names who decides, quotes them and gives the file's path. What stood there before is no new yes, also when it was edited, laid out again or moved |
 | `.claude/guard/` | The guard of section 05. It has no `.py` in its name, since an app's linters read every `*.py` |
 | `.rekha/check`, `checks.pyz`, `checks.json` | The checks, as one file that Python 3.10 or `uv` runs; none of it shows up in the app's searches, linters or tests |
 | `.github/workflows/rekha.yml` | The same check on each pull request. Not written where the app's checks run on another host |

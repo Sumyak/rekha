@@ -28,7 +28,7 @@ Token = tuple[str, str, int]  # its kind, its text (a word in capitals), its lin
 # Statements that leave every stored row as it is, by their first words.
 LEAVES_DATA = re.compile(
     r"(?:BEGIN|START TRANSACTION|COMMIT|END|SAVEPOINT|RELEASE|ROLLBACK"
-    r"|SET|RESET|SHOW|USE|ANALYZE|VACUUM|REINDEX|COMMENT ON|GRANT|LOCK"
+    r"|SET|RESET|SHOW|USE|ANALYZE|VACUUM|REINDEX|COMMENT ON|GRANT|REVOKE|LOCK"
     r"|PRAGMA (?!WRITABLE_SCHEMA)"
     r"|CREATE(?! OR REPLACE TABLE)|REFRESH MATERIALIZED VIEW"
     r"|DROP (?:INDEX|VIEW|MATERIALIZED VIEW|FUNCTION|PROCEDURE|AGGREGATE|OPERATOR|STATISTICS)"
@@ -112,6 +112,12 @@ READS = frozenset(
     "GREATEST IN JSON_AGG JSON_BUILD_OBJECT JSONB_AGG JSONB_BUILD_OBJECT LEAST LENGTH LOWER MAX MIN NEXTVAL NOT NOW "
     "NULLIF ON OR AND OVER PG_GET_SERIAL_SEQUENCE ROUND ROW_NUMBER SELECT SET_CONFIG SETVAL STRING_AGG SUBSTRING SUM "
     "TO_CHAR TRIM UPPER USING VALUES WHEN WHERE THEN ELSE "
+    "ARRAY ARRAY_TO_STRING BTRIM CEIL CHAR_LENGTH CONCAT_WS CURRENT_SETTING DATE DECODE DENSE_RANK DIGEST ENCODE EVERY "
+    "FIRST_VALUE FLOOR GEN_RANDOM_UUID GENERATE_SERIES HAVING IFNULL INITCAP JSON_OBJECT JSONB_SET JSONB_TYPEOF "
+    "JSONB_ARRAY_ELEMENTS JSONB_OBJECT_AGG LAG LAST_VALUE LEAD LEFT LPAD LTRIM MAKE_DATE MAKE_INTERVAL MD5 MOD NUMERIC "
+    "PARTITION POSITION POWER RANK REGEXP_REPLACE REPEAT REPLACE REVERSE RIGHT RPAD RTRIM SIGN SOME SPLIT_PART STRPOS "
+    "SUBSTR TO_DATE TO_JSONB TO_NUMBER TO_TIMESTAMP TO_TSVECTOR TRANSLATE TRUNC UNNEST UUID UUID_GENERATE_V4 VARCHAR "
+    "PG_ADVISORY_LOCK PG_ADVISORY_XACT_LOCK "
     "APP_APPEND_ONLY".split()  # Rekha's own, where a pack's first migration makes it: a table's rows then never change
 )
 
@@ -156,57 +162,81 @@ def _plain_name(token: Token) -> str:
     return token[1].strip('"`[]').lower()
 
 
-def _remade(statement: list[Token]) -> tuple[str, str] | None:
-    """(`TRIGGER` or the like, its name) for a statement that makes or drops one."""
+def _remade(statement: list[Token]) -> tuple[str, str, str] | None:
+    """(`TRIGGER` or the like, its name, its table) for a statement that makes or drops one: two tables may each have
+    one of the same name. MySQL drops a trigger without naming the table, which is then empty."""
     words = [t[1] for t in statement]
     for at, word in enumerate(words[1:7], 1):
         if word in ("TRIGGER", "POLICY", "RULE"):
             at += 1
             while at < len(words) and words[at] in ("IF", "NOT", "EXISTS"):
                 at += 1
-            return (word, _plain_name(statement[at])) if at < len(words) else None
+            if at >= len(words):
+                return None
+            on = "TO" if word == "RULE" and words[0] == "CREATE" else "ON"
+            table = next((n for n in range(at + 1, len(words)) if words[n] == on), len(words)) + 1
+            return word, _plain_name(statement[at]), _name_at(statement, table)[0]
     return None
 
 
-def changes(text: str) -> list[tuple[int, str]]:
-    text = DOWN.sub(lambda m: re.sub(r"[^\n]", "", m.group()), text)
+def _made_again(statement: list[Token], remade: Remade) -> bool:
+    wanted = _remade(statement)
+    return bool(wanted) and any(r and r[:2] == wanted[:2] and wanted[2] in ("", r[2]) for r in remade)
+
+
+Remade = set[tuple[str, str, str] | None]
+
+
+def changes(text: str, one_way: bool = False) -> list[tuple[int, str]]:
+    """`one_way`: all of the text runs, as SQL in a script does, where a tool's `-- migrate:down` is only a comment."""
+    if not one_way:
+        text = DOWN.sub(lambda m: re.sub(r"[^\n]", "", m.group()), text)
     if unsure := _unreadable(text):
         return [unsure]
     statements, ended = _statements(tokens(text))
     if not ended:
         return [(statements[-1][0][2], "Rekha can't tell where this routine ends, so what follows could be anything")]
     protected: set[str] = set()  # tables it gives a protection
-    remade: set[tuple[str, str] | None] = set()  # triggers and policies it makes
+    remade: Remade = set()  # triggers, policies and unique indexes it makes
+    elsewhere = False  # a name may mean another schema's table further down
     for s in statements:
         plain = _plain(s)
         protected |= _given(s)
         if plain.startswith("CREATE"):
-            remade.add(_remade(s))
+            remade.add(_remade(s) or _unique(s))
+        elsewhere |= bool(re.match(r"SET (?:LOCAL |SESSION )?SEARCH_PATH\b", plain))
     found = []
     made: set[str] = set()  # tables made further up in this file: nothing was stored in them before
     for s in statements:
         plain = _plain(s)
         if why := _why(s, plain, made, protected, remade):
             found.append((s[0][2], why))
-        elif TABLE.match(plain) and " IF NOT " not in plain:
+        elif not elsewhere and TABLE.match(plain) and " IF NOT " not in plain:
             made.add(_table(s[[t[1] for t in s].index("TABLE") - 1 :])[0])
     return found
+
+
+def _unique(s: list[Token]) -> tuple[str, str, str] | None:
+    return ("UNIQUE", "", "") if [t[1] for t in s[:3]] == ["CREATE", "UNIQUE", "INDEX"] else None
 
 
 TABLE = re.compile(r"CREATE (?:GLOBAL |LOCAL )?(?:TEMP |TEMPORARY |UNLOGGED )?TABLE\b")
 
 
-def _why(
-    s: list[Token], plain: str, made: set[str], protected: set[str], remade: set[tuple[str, str] | None]
-) -> str | None:
+def _why(s: list[Token], plain: str, made: set[str], protected: set[str], remade: Remade) -> str | None:
     first = plain.split()[0] if plain.startswith("UPDATE") else " ".join(plain.split()[:2])
     if plain.startswith("ALTER TABLE"):
         table, rest = _table(s)
         return None if table in made else _why_altered(table, _parts(s[rest:]), protected)
     if re.match(r"DROP (?:TRIGGER|POLICY|RULE)\b", plain):
-        return None if _remade(s) in remade else f"`{first}` takes away a protection and puts none in its place"
+        return None if _made_again(s, remade) else f"`{first}` takes away a protection and puts none in its place"
+    if re.match(r"DROP (?:FUNCTION|PROCEDURE|AGGREGATE|OPERATOR)\b.* CASCADE$", plain):
+        return f"`{first}` with `CASCADE` also takes away each trigger that uses it"
+    if plain.startswith("DROP INDEX") and ("UNIQUE", "", "") not in remade:
+        if named := next((t[1] for t in s[2:] if re.search(r"uniq|_uq|uq_|_key\W*$", t[1], re.I)), None):
+            return f"`DROP INDEX` of `{named.strip(chr(34) + '`[]').lower()}` seems to take away a unique rule"
     if plain.startswith("ALTER TYPE"):
-        kept = re.search(r"ADD VALUE|RENAME|OWNER TO|SET SCHEMA", plain)
+        kept = re.search(r"ADD VALUE|RENAME (?!VALUE)|OWNER TO|SET SCHEMA", plain)
         return None if kept else "`ALTER TYPE` can change stored data"
     if target := re.match(r"(?:UPDATE|DELETE FROM|MERGE INTO|REPLACE INTO|DROP TABLE(?: IF EXISTS)?)(?= )", plain):
         at = len(target.group().split())
@@ -219,23 +249,32 @@ def _why(
     if plain.startswith("INSERT INTO"):
         if re.search(r"\bON (?:CONFLICT\b.* DO UPDATE|DUPLICATE KEY UPDATE)\b", plain):
             return "`INSERT` that updates the rows already there can change stored data"
-        return None
+        return _why_called(s, "`INSERT`")
     if plain.startswith("DO $$"):
         return _why_body(s[1], made, protected, remade)
     if plain.startswith("SELECT") and not {"INTO", "DELETE", "UPDATE", "INSERT"} & {t[1] for t in s}:
-        called = [a[1] for a, b in zip(s, s[1:], strict=False) if b[1] == "(" and a[0] in ("word", "name")]
-        unknown = [name for name in called if name not in READS]
-        return (
-            f"`SELECT` calls `{unknown[0].lower()}`, and nobody can tell from here what that does" if unknown else None
-        )
+        return _why_called(s, "`SELECT`")
+    if (TABLE.match(plain) or plain.startswith("CREATE MATERIALIZED")) and " AS SELECT " in plain:
+        return _why_called(s, f"`{first}`")
     return None if LEAVES_DATA.match(plain) else f"`{first}` can change or delete stored data"
 
 
-def _why_body(body: Token, made: set[str], protected: set[str], remade: set[tuple[str, str] | None]) -> str | None:
+def _why_called(s: list[Token], first: str) -> str | None:
+    """What a query calls, from its SELECT on: a function of the app's own can do anything."""
+    start = next((n for n, t in enumerate(s) if t[1] == "SELECT"), len(s))
+    called = [a[1] for a, b in zip(s[start:], s[start + 1 :], strict=False) if b[1] == "(" and a[0] in ("word", "name")]
+    unknown = next((name for name in called if name not in READS), None)
+    return f"{first} calls `{unknown.lower()}`, and nobody can tell from here what that does" if unknown else None
+
+
+def _why_body(body: Token, made: set[str], protected: set[str], remade: Remade) -> str | None:
     """What a `DO $$ ... $$` runs, statement by statement, behind its BEGIN, IF ... THEN and EXCEPTION WHEN ... THEN."""
     inner = tokens(re.sub(r"\A\$\w*\$|\$\w*\$\Z", "", body[1]))
     if inner and inner[0][1] == "DECLARE":
         return "`DO` runs code that nobody can tell from here"
+    for s in _statements(inner)[0]:
+        begun = next((n for n, t in enumerate(s) if t[1] == "CREATE"), 0)
+        remade = remade | {_remade(s[begun:])} if s[begun][1] == "CREATE" else remade
     for s in _statements(inner)[0]:
         while s and s[0][1] in ("BEGIN", "EXCEPTION", "ELSE", "WHEN", "IF", "ELSIF"):
             then = next((n for n, t in enumerate(s) if t[1] == "THEN"), len(s) - 1)

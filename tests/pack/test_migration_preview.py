@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+import rekha
 from tests.pack.conftest import TEMPLATES, load_tool
 from tests.skills.render_helpers import repo_variants, skill_text
 
@@ -142,6 +143,7 @@ def _dry_run(tmp_path, monkeypatch, capsys, stdout: str) -> tuple[str, list[str]
     root = fake_repo(tmp_path)
     (root / "tools/checks").mkdir(parents=True, exist_ok=True)
     shutil.copy(TEMPLATES / "tools/checks/stored_data.py", root / "tools/checks")
+    shutil.copy(rekha.ROOT / "core/templates/tools/checks/sql_changes.py", root / "tools/checks")
     seen: list[str] = []
 
     def fake_run(cmd, **kw):

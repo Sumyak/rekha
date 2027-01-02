@@ -327,3 +327,83 @@ def test_a_folder_named_in_brackets_and_a_class() -> None:
     matches = _load(adopt.HERE / "checks/checklib.py").matches
     assert matches("app/[slug]/page.tsx", ["app/[slug]/**"]) and matches("a/0001.py", ["a/[0-9]*.py"])
     assert not matches("a/x.py", ["a/[0-9]*.py"]) and matches("a/[...all]/x.ts", ["a/[...all]/x.ts"])
+
+
+LOG = "docs/log.md"
+TABLE = '# Log\n\n| N | The owner said | Built |\n|---|---|---|\n| N1 | "yes" | `db/0001_a.sql` |\n'
+
+
+def _with_a_log(repo: Repo) -> None:
+    repo.main({LOG: TABLE, "docs/other.md": "x\n"})
+    repo.git("switch", "-q", "-C", "work")
+    adopt.write(repo.root, {**SETUP, "decisions": {"in": LOG, "who": "owner"}, "operations": ["keep_rows"]})
+    repo.merge()
+    repo.write({"db/0002_b.sql": "DROP TABLE a;\n"})
+    assert repo.places("R-ASK") == ["db/0002_b.sql"] and f"down in {LOG} as the app does" in repo.run()
+
+
+@pytest.mark.parametrize(
+    ("added", "counts"),
+    [
+        ('| N2 | "drop it" | `db/0002_b.sql` |\n', True),
+        ("| N2 | “drop it” | `db/0002_b.sql` |\n", True),
+        ("| N2 | the owner agreed | `db/0002_b.sql` |\n", False),
+        ('| N2 | "drop it" | another |\n| N3 | | `db/0002_b.sql` |\n', False),
+        ('| N2 | "drop it" | `old_db/0002_b.sql.bak` |\n', False),
+        ('\n## N2\n\nThe owner:\n> "drop\n> it"\n\n### Built\n\nFile: db/0002\\_b.sql.\n', True),
+        ('\n## N2\n\nThe owner: "drop it"\n\n## N3\n\nFile: db/0002_b.sql\n', False),
+        ('\n## Jan\n\n### N2\n\nowner: "drop it"\n\n### N3\n\nowner: "no"\nFile: db/0002_b.sql\n', True),
+        ('\n## Jan\n\n### N2\n\nowner: "drop"\ndb/0002_b.sql\n\n### N3\n\nowner: "blue"\nsrc/b.ts\n', True),
+        ('\n## N2\n\nNot asked: the "status" column goes, db/0002_b.sql\n', False),
+        ('\n- 2 Jan: the owner said "blue". src/b.ts\n- 2 Jan: old rows go, my pick. db/0002_b.sql\n', False),
+        ("\n- 2 Jan: the owner said 'drop\n  it' of db/0002_b.sql\n- 2 Jan: more\n", True),
+    ],
+)
+def test_a_yes_in_the_apps_own_log_counts(repo: Repo, added: str, counts: bool) -> None:
+    _with_a_log(repo)
+    repo.write({LOG: TABLE + added})
+    assert repo.places("R-ASK") == ([] if counts else ["db/0002_b.sql"])
+
+
+def test_an_old_row_of_the_log_is_no_new_yes(repo: Repo) -> None:
+    _with_a_log(repo)
+    repo.write({LOG: TABLE.replace("0001_a.sql`", "0001_a.sql`, `db/0002_b.sql`")})
+    assert repo.places("R-ASK") == ["db/0002_b.sql"]
+    repo.write({LOG: TABLE, "docs/other.md": 'owner: "yes" db/0002_b.sql\n'})
+    assert repo.places("R-ASK") == ["db/0002_b.sql"]
+    repo.write({"docs/decisions/0009-drop.md": '- The owner\'s words: "yes"\n\ndb/0002_b.sql\n'})
+    assert repo.places("R-ASK") == []
+
+
+def test_a_page_laid_out_again_and_an_entry_that_moves_are_no_new_yes(repo: Repo) -> None:
+    old = '\n- 1 Jan: the owner said "drop it, all of it": db/0002_b.sql\n'
+    repo.main({"docs/log/2026.md": TABLE.replace("0001_a", "0002_b") + old, "docs/log/x.md": "# X\n"})
+    repo.git("switch", "-q", "-C", "work")
+    adopt.write(repo.root, {**SETUP, "decisions": {"in": "docs/log", "who": "owner"}})
+    repo.merge()
+    text = (repo.root / "docs/log/2026.md").read_text()
+    repo.write({"db/0002_b.sql": "DROP TABLE a;\n"})
+    for changed in (
+        {"docs/log/2026.md": text.replace("| N1 |", "|  N1  |").replace("it, all", "it,\n  all")},
+        {"docs/log/2026.md": text.replace("all of it", "all of that")},
+        {"docs/log/2026.md": "# Now\n", "docs/log/old.md": text},
+    ):
+        repo.write(dict(changed))
+        assert repo.places("R-ASK") == ["db/0002_b.sql"], changed
+    repo.write({"docs/log/0009-drop.md": '# Drop it\n\n## Context\n\ndb/0002_b.sql\n\n## Decision\n\nOwner: "yes"\n'})
+    assert repo.places("R-ASK") == []
+
+
+def test_a_django_migration_with_sql_or_an_operation_the_owner_knows(repo: Repo) -> None:
+    _with_a_log(repo)
+    head = (
+        "from django.db import migrations\nfrom shop.ops import keep_rows\n\n\nclass Migration(migrations.Migration):\n"
+    )
+    path = "api/migrations/0002_keep.py"
+    repo.write(
+        {"db/0002_b.sql": None, path: head + "    operations = [keep_rows('a'), migrations.RunSQL('SELECT 1')]\n"}
+    )
+    assert repo.places("R-ASK") == []
+    more = "\n\ndef upgrade(apps, schema_editor): ...\n"  # a name of Alembic's, and no Alembic migration
+    repo.write({path: head + "    operations = [keep_rows('a'), migrations.RunSQL('DELETE FROM a')]\n" + more})
+    assert repo.places("R-ASK") == [path]

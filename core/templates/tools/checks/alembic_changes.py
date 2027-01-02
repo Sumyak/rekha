@@ -123,8 +123,8 @@ def _sql(call: ast.Call) -> list[tuple[int, str]]:
     if isinstance(given, ast.Call) and given.args:
         given = given.args[0]
     if isinstance(given, ast.Constant) and isinstance(given.value, str):
-        return [(call.lineno, why) for _, why in sql_changes.changes(given.value)]
+        return [(call.lineno, why) for _, why in sql_changes.changes(given.value, one_way=True)]
     if isinstance(given, ast.JoinedStr):
         parts = [str(v.value) if isinstance(v, ast.Constant) else "x" for v in given.values]
-        return [(call.lineno, why) for _, why in sql_changes.changes("".join(parts))]
+        return [(call.lineno, why) for _, why in sql_changes.changes("".join(parts), one_way=True)]
     return [(call.lineno, "it runs SQL that isn't written out, so nobody can tell what it does")]

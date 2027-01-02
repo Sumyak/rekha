@@ -1181,7 +1181,9 @@ def short(folder: Folder) -> list[Finding]:
 def named_paths(text: str) -> list[str]:
     out = []
     for token in PATHLIKE.findall(text):
-        if any(c in token for c in "<>*{}$:?[]()|&;=@~") or token.startswith(("-", "/", "http", ".")):
+        if any(c in token for c in "<>*{}$:?[]()|&;=@~") or token.startswith(
+            ("-", "/", "http", ".", "origin/", "upstream/")
+        ):
             continue
         if "/" in token or token.endswith(EXTENSIONS):
             out.append(token)

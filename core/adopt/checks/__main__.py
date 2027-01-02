@@ -18,6 +18,7 @@ from typing import Any
 
 import against_main
 import checklib
+import decision_log
 import prove
 from report import Violation
 
@@ -55,6 +56,8 @@ def main(argv: list[str], root: Path = checklib.ROOT) -> int:
         settings = checklib.settings(root)
         checks, branch = settings["checks"], settings["main"]
         against_main.MAIN = (f"origin/{branch}", branch)
+        if log := settings.get("decisions"):
+            against_main.ELSEWHERE = lambda change: decision_log.added(change, log["in"], log["who"])
         if argv == ["prove"]:
             return prove.main([(runner(c["check"]), c) for c in checks], branch)
         if argv:

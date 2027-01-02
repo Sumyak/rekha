@@ -26,6 +26,14 @@
     },
     "migrations": {"$ref": "#/$defs/globs"},
     "tests": {"$ref": "#/$defs/globs"},
+    "operations": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_]\\w*$"}},
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["in", "who"],
+      "properties": {"in": {"$ref": "#/$defs/line"}, "who": {"$ref": "#/$defs/line"}}
+    },
+    "live": {"enum": ["owner", "read"]},
     "env_files": {"$ref": "#/$defs/globs"},
     "agents": {"type": "array", "items": {"enum": ["codex", "cursor", "gemini"]}},
     "merge": {"enum": ["person", "agent-low-risk", "agent"]},
