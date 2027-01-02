@@ -499,6 +499,7 @@ def _check(args: argparse.Namespace) -> int:
             "missing": [{"tool": t, "install": how} for t, how in report.missing],
             "gh_logged_in": report.gh_logged_in,
             "cloud": report.cloud,
+            "makes_repos": report.makes_repos,
             "message": describe(report),
         }
         print(json.dumps(shown, indent=2, ensure_ascii=False))

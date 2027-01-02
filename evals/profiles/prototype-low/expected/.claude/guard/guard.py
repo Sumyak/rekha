@@ -84,6 +84,7 @@ def load_config() -> dict:
         "secret_files": [],
         "open_files": [],  # env files the repo itself holds: everybody who has it has read them
         "owner_commands": [],
+        "live_reads": False,  # the owner lets agents read the live database, in a session that can't write
         "scratch_databases": ["test_*", "*_test", "*_test_*", "tmp_*", "*_tmp", "*scratch*"],
     }
     try:
@@ -535,11 +536,42 @@ DEPLOY = {
 }
 
 
-def check_production(words: list[str], config: dict) -> None:
+READ_ONLY = "PGOPTIONS=-c default_transaction_read_only=on"
+SHOWS = {"-t", "-A", "-x", "-q", "-X", "-tA", "-At", "-c", "-tc", "-Atc", "-tAc", "-xc", "--csv", "--tuples-only"}
+SHOWS |= {"--no-align", "--no-psqlrc", "--expanded", "--command"}
+
+
+def only_reads(given: list[str], words: list[str]) -> bool:
+    """Whether this is one readable query on the live database, in a session that can't write: `railway run psql -c`
+    with the setting in front (`given` has it, `words` starts at the program). A script, a file, a query that comes in
+    from elsewhere and a connection of its own could all do more, so they don't count."""
+    front = [w.partition("=")[0] if "=" in w else "" for w in given[: len(given) - len(words)]]
+    if READ_ONLY not in given or len(front) != len(set(front)) or not all(name.isidentifier() for name in front):
+        return False
+    if [os.path.basename(words[0]), *words[1:2]] != ["railway", "run"]:
+        return False
+    inner = words[2:]
+    while inner and inner[0].startswith("-"):
+        inner = inner[2:] if inner[0] in ("-s", "--service", "-e", "--environment", "-p", "--project") else inner[1:]
+    asked = [inner[i + 1] for i, w in enumerate(inner[:-1]) if w.startswith("-") and w.endswith(("c", "--command"))]
+    if inner[:1] != ["psql"] or not asked or not all(w in SHOWS or w in asked for w in inner[1:]):
+        return False
+    said = re.sub(r"'(?:[^']|'')*'", "''", ";".join(asked))
+    if re.search(
+        r"[\\$`<>]{2}|[\\$`]|--|/\*|\b(?:set_config|dblink\w*|pg_(?:terminate|cancel|reload|read|ls)\w*)\b", said, re.I
+    ):
+        return False
+    return all(re.match(r"\s*(?:(?:select|with|show|explain|table|values)\b|\Z)", s, re.I) for s in said.split(";"))
+
+
+def check_production(words: list[str], config: dict, given: list[str]) -> None:
     program, line = os.path.basename(words[0]), " ".join(words)
-    if program in DEPLOY and (not DEPLOY[program] or DEPLOY[program] & set(words[1:])):
+    if config["live_reads"] and only_reads(given, words):
+        pass
+    elif program in DEPLOY and (not DEPLOY[program] or DEPLOY[program] & set(words[1:])):
         if not {"--help", "-h", "--version"} & set(words[1:]):
-            raise Refuse(f"`{program}` acts on the live system. {OWNER}")
+            how = f"One query may be read: PGOPTIONS='{READ_ONLY[10:]}' railway run psql -c \"select ...\". "
+            raise Refuse(f"`{program}` acts on the live system. {how if config['live_reads'] else ''}{OWNER}")
     if program in NAMES_ONLY | PATTERN_FIRST | {"git", "cat", "head", "tail"}:
         return
     for name in config["production"]:
@@ -633,7 +665,7 @@ def check_guard_files(words: list[str], cwd: Path) -> None:
 
 
 def check_words(words: list[str], cwd: Path, config: dict) -> None:
-    words = unwrap(words)
+    given, words = words, unwrap(words)
     if not words:
         return
     program = os.path.basename(words[0])
@@ -651,7 +683,7 @@ def check_words(words: list[str], cwd: Path, config: dict) -> None:
         raise Refuse("The guard runs in this session: it answered this call.")
     check_guard_files(words, cwd)
     check_secrets(words, cwd, config)
-    check_production(words, config)
+    check_production(words, config, given)
     check_owner_commands(words, config)
     check_delete(words, cwd, config)
     if program == "git":

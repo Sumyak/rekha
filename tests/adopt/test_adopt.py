@@ -296,3 +296,46 @@ def test_the_skills_example_is_a_setup_rekha_takes(app: Repo) -> None:
             check = json.loads(line.split("`")[1])
             app.write({".rekha/setup.json": json.dumps({**setup, "nevers": [{"text": "x", "checks": [check]}]})})
             assert adopt.nevers(adopt.read_setup(app.root))[0]["how"]
+
+
+def test_an_app_keeps_its_own_place_for_decisions(app: Repo) -> None:
+    app.write({"docs/log.md": "# Log\n"})
+    app.git("add", "-A")
+    write(app, decisions={"in": "docs/log.md", "who": "owner"})
+    assert not (app.root / "docs/decisions").exists()
+    for page in ("docs/facts.md", "AGENTS.md"):
+        text = (app.root / page).read_text()
+        assert "`docs/log.md`" in text and "docs/decisions" not in text
+    with pytest.raises(adopt.AdoptError, match="decisions: `docs/gone.md`"):
+        write(app, decisions={"in": "docs/gone.md", "who": "owner"})
+
+
+def test_an_owner_may_let_agents_read_the_live_system(app: Repo) -> None:
+    write(app)
+    guard, facts = app.root / ".claude/guard/guard.json", app.root / "docs/facts.md"
+    assert "live_reads" not in guard.read_text() and "- anything on the live system\n" in facts.read_text()
+    write(app, live="read", data=["personal"])
+    assert json.loads(guard.read_text())["live_reads"] is True
+    assert "live system, except reading it" in facts.read_text() and "no personal details" in facts.read_text()
+
+
+def test_the_plan_says_what_would_have_waited(app: Repo) -> None:
+    ops = (
+        "from django.db import migrations\nfrom shop.ops import keep_rows\n\n\nclass Migration(migrations.Migration):\n"
+    )
+    for n in range(1, 4):
+        app.write(
+            {"src/prices.ts": f"{n}\n", f"api/migrations/000{n}_x.py": ops + "    operations = [keep_rows('a')]\n"}
+        )
+        app.git("add", "-A")
+        app.git("commit", "-q", "-m", "x")
+    app.write({"db/0001_x.sql": "DROP TABLE a;\n", "src/b.ts": "\n"})
+    app.git("add", "-A")
+    app.git("commit", "-q", "-m", "x")
+    app.git("commit", "-q", "--allow-empty", "-m", "x")
+    page = adopt.page(app.root, copy.deepcopy(SETUP))
+    assert "Of the last 5 changes, 4 would have waited for the owner's yes:\n- 3 times R-ASK: `keep_rows`" in page
+    assert "- 3 times R-NEVER-4: `src/prices.ts`\n" in page
+    assert "- once R-ASK: `DROP TABLE` can change or delete stored data\n" in page
+    page = adopt.page(app.root, {**copy.deepcopy(SETUP), "operations": ["keep_rows"]})
+    assert "keep_rows` can" not in page and "4 would" in page

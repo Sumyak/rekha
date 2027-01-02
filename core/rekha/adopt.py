@@ -19,6 +19,8 @@ import io
 import json
 import re
 import subprocess
+import sys
+import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -185,6 +187,11 @@ def nevers(setup: dict[str, Any]) -> list[dict[str, Any]]:
 def checks(setup: dict[str, Any]) -> list[dict[str, Any]]:
     """`.rekha/checks.json`'s rules: a few that hold in any app, then the owner's."""
     ask = f"ask the owner, then add a decision that quotes their answer and names the file ({DECISIONS}/README.md)"
+    if log := setup.get("decisions"):
+        ask = (
+            f"ask the owner, then write their answer down in {log['in']} as the app does: in one new row, bullet, "
+            f"paragraph or section, the word `{log['who']}`, their words in quotes and the file's path"
+        )
     out: list[dict[str, Any]] = [
         {
             "check": "secret-scan", "rule": "R-SECRETS", "message": "a key is written down",
@@ -209,6 +216,7 @@ def checks(setup: dict[str, Any]) -> list[dict[str, Any]]:
             },
             {
                 "check": "ask-gate", "rule": "R-ASK", "migrations": migrations, "fix": ask,
+                **({"operations": setup["operations"]} if setup.get("operations") else {}),
                 "message": "this migration may change or delete data that is stored",
             },
         ]  # fmt: skip
@@ -299,22 +307,35 @@ def _render(name: str, **values: Any) -> bytes:
     return (re.sub(r"\n{3,}", "\n\n", text).strip("\n") + "\n").encode("utf-8")
 
 
+def _log(setup: dict[str, Any]) -> str:
+    """Where decisions are written down: the app's own place, or Rekha's."""
+    return setup["decisions"]["in"] if setup.get("decisions") else f"{DECISIONS}/"
+
+
 def _facts(setup: dict[str, Any]) -> bytes:
     stakes = load_stakes()
     answers = {"B2": setup["data"], "H1": []}
     rules = dict.fromkeys(c["rule"] for c in checks(setup) if c["rule"] in RULES)
     owner_does = ["merging"] if setup["merge"] == "person" else []
+    reads = setup.get("live") == "read"
+    known = ", ".join(f"`{name}`" for name in setup.get("operations", []))
+    texts = {**RULES, "R-ASK": RULES["R-ASK"] + f" Known to leave it alone: {known}." * bool(known)}
     return _render(
         "facts.md.j2",
         **{k: setup[k] for k in ("product", "about", "gaps", "main")},
         merging=MERGING[setup["merge"]],
         staging=STAGING[setup["stage"]],
         ask_first=[*stakes["always"]["ask_first"], *setup["ask_first"]],
-        owner_does=[*owner_does, "anything on the live system", "deleting a database"],
+        owner_does=[
+            *owner_does, "anything on the live system" + ", except reading it" * reads, "deleting a database",
+        ],
+        reads_live=reads,
+        personal=bool({"personal", "health-children"} & set(setup["data"])),
+        decisions=_log(setup),
         stakes=[s["says"] for s in stakes["stake"] if truth(s["when"], {"answers": answers, "flags": {}})],
-        rules=[{"id": r, "text": RULES[r]} for r in rules],
+        rules=[{"id": r, "text": texts[r]} for r in rules],
         nevers=nevers(setup),
-    )
+    )  # fmt: skip
 
 
 def _guard_settings(setup: dict[str, Any]) -> dict[str, Any]:
@@ -325,6 +346,7 @@ def _guard_settings(setup: dict[str, Any]) -> dict[str, Any]:
         "owner_merges": setup["merge"] == "person",
         "owner_commands": commands,
         "open_files": sorted(setup.get("env_files", [])),
+        **({"live_reads": True} if setup.get("live") == "read" else {}),
     }
 
 
@@ -353,7 +375,7 @@ CLAUDE_PART = {
 def _instructions(root: Path, setup: dict[str, Any]) -> list[File]:
     """Rekha's lines in the page agents read: AGENTS.md, or the app's CLAUDE.md where that is its only page. A page that
     is a link to the other is written once. Claude Code reads CLAUDE.md, so that one leads to AGENTS.md."""
-    block = _render("agents.md.j2", main=setup["main"], commands=setup["commands"])
+    block = _render("agents.md.j2", main=setup["main"], commands=setup["commands"], decisions=_log(setup))
     claudes = [p for p in ("CLAUDE.md", ".claude/CLAUDE.md") if _holds_theirs(root, p)]
     others = bool(setup.get("agents"))  # they read AGENTS.md, and not what a page brings in with an @
     page = "AGENTS.md" if (root / "AGENTS.md").is_file() or not claudes or others else claudes[0]
@@ -403,6 +425,8 @@ def _real(root: Path, rel: str) -> str:
 
 
 def _decisions(root: Path, setup: dict[str, Any]) -> list[File]:
+    if setup.get("decisions"):  # the app has a place for them: a second one would split them
+        return []
     folder = root / DECISIONS
     there = sorted(p.name for p in folder.glob("*.md")) if folder.is_dir() else []
     out = (
@@ -426,6 +450,7 @@ def planned(root: Path, setup: dict[str, Any]) -> list[File]:
     settings = {
         "main": setup["main"],
         "checks": checks(setup),
+        **({"decisions": setup["decisions"]} if setup.get("decisions") else {}),
         "nevers": {str(n): text for n, text in sorted(numbers.items())},
     }
     settings_part = CLAUDE_PART
@@ -508,6 +533,7 @@ def _nowhere(root: Path, setup: dict[str, Any]) -> list[str]:
     paths, out = Folder(root).paths, []
     checklib = _load(HERE / "checks/checklib.py")
     named = [("tests", g) for g in setup["tests"]] + [("migrations", g) for g in setup["migrations"]]
+    named += [("decisions", setup["decisions"]["in"])] if setup.get("decisions") else []
     for never in nevers(setup):
         named += [(never["id"], g) for c in never["checks"] for k in ("allowed", "frozen", "ask") for g in c.get(k, [])]
     for who, glob in named:
@@ -575,7 +601,80 @@ def page(root: Path, setup: dict[str, Any]) -> str:
     counts = today(root, setup)
     if counts:
         lines += ["", "Already in the app today, and never reported (only new ones are):", *(f"- {c}" for c in counts)]
+    if waited := waits(root, setup):
+        lines += ["", *waited]
     return "\n".join(lines) + "\n"
+
+
+# Asked of the checks themselves, as they will be in the app: each line in is a migration, each line out why it waits.
+ASK = """import json, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import ask_gate
+root, own = pathlib.Path.cwd(), json.loads(sys.argv[2])
+for path in json.load(sys.stdin):
+    print(json.dumps(ask_gate.why_ask(path, (root / path).read_bytes(), ask_gate.before(root, path), own)))
+"""
+RECENT = 50  # changes of the main branch that the plan looks back on
+
+
+def waits(root: Path, setup: dict[str, Any]) -> list[str]:
+    """Which of the last changes would have waited for the owner's yes, and for what: a rule that asks every week is
+    clicked through, and then it guards nothing."""
+    from rekha.nevers import _load
+
+    said = ["git", "log", "--first-parent", "-m", "--no-renames", "--name-status", "--format=%x01", "-z"]
+    said += ["--min-parents=1", f"-{RECENT}"]  # a first commit, and the edge of a shallow clone, add every file at once
+    done = subprocess.run([*said, "HEAD"], cwd=root, capture_output=True, check=False)
+    checklib, asks = _load(HERE / "checks/checklib.py"), [c for c in checks(setup) if c["check"] == "ask-gate"]
+    changes = []
+    for change in done.stdout.decode("utf-8", "surrogateescape").split("\x01")[1:]:
+        words = [w for w in change.strip("\n\0").split("\0") if w]
+        changes.append([(k.strip(), p) for k, p in zip(words[::2], words[1::2], strict=False)])
+    new = sorted({p for change in changes for k, p in change if k == "A" and (root / p).is_file()})
+    forms = [form for c in asks for g in c.get("migrations", []) for form in _forms(g)]
+    why = _why(root, [p for p in new if checklib.matches(p, forms)], setup.get("operations", []))
+    out, waited = [], set()
+    for c in asks:
+        globs = [form for g in c.get("globs", []) for form in _forms(g)]
+        for n, change in enumerate(changes):
+            for kind, path in change:
+                if checklib.matches(path, globs):
+                    reason = f"{c['rule']}: `{path}`"
+                elif "migrations" in c and kind == "A" and (waits_for := why.get(path)):
+                    reason = f"{c['rule']}: {re.sub(r'^line [0-9]+: |, line [0-9]+$', '', waits_for)}"
+                else:
+                    continue
+                waited.add(n)
+                out.append(reason)
+    if not out:
+        return []
+    counted = sorted(((out.count(r), r) for r in set(out)), key=lambda x: (-x[0], x[1]))
+    more = [f"- and {len(counted) - 8} more reasons"] if len(counted) > 8 else []
+    return [
+        f"Of the last {len(changes)} changes{_shallow(root)}, {len(waited)} would have waited for the owner's yes:",
+        *(f"- {times} times {reason}" if times > 1 else f"- once {reason}" for times, reason in counted[:8]),
+        *more,
+    ]
+
+
+def _shallow(root: Path) -> str:
+    done = subprocess.run(["git", "rev-parse", "--is-shallow-repository"], cwd=root, capture_output=True, check=False)
+    return " (this clone holds no older ones: `git fetch --unshallow`)" if done.stdout.strip() == b"true" else ""
+
+
+def _why(root: Path, paths: list[str], own: list[str]) -> dict[str, str | None]:
+    if not paths:
+        return {}
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / "checks.pyz"
+        archive.write_bytes(_archive())
+        done = subprocess.run(
+            [sys.executable, "-I", "-c", ASK, str(archive), json.dumps(own)],
+            cwd=root, input=json.dumps(paths), capture_output=True, text=True, check=False,
+        )  # fmt: skip
+    if done.returncode:
+        raise AdoptError(f"The check of migrations failed here: {done.stderr.strip()[-300:]}")
+    return dict(zip(paths, map(json.loads, done.stdout.splitlines()), strict=True))
 
 
 def _unchecked(root: Path, setup: dict[str, Any]) -> list[str]:

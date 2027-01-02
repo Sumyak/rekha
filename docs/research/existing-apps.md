@@ -29,6 +29,17 @@ One commit that each project made in December 2026 was given as a request in pla
 - With the setup, each agent also wrote the owner's decision down and ran the check. In both apps the agents without it found the same traps: Opus 5.6 needs no help to be right here. What the setup adds is what the code can't say, and the stops.
 - **What an agent named as in its way:** "new behaviour goes out behind a switch" didn't say whether a repair counts. It now says that a repair needs none.
 
+## A large, live app: how often it asks (2 January 2027)
+
+A Django app in daily use, about 180 migrations, set up in a copy; the setup was then replayed over its last 54 merged changes.
+
+| | Waited for a yes | of them for a migration |
+|---|---|---|
+| Rekha 0.4.2 | 16 of 54 | 11 |
+| Rekha 0.4.3, the app's two own operations named | not counted again | 4 |
+
+Most of the 11 changed no stored row: a lock timeout, a function or a trigger written out as SQL, and the app's own operation that forbids deleting. The other waits came from a rule on one file that nearly every feature adds to, which the plan now shows before the owner agrees. Of all 182 migrations 34 wait on 0.4.3: 16 run Python, 13 put their SQL together from another file, 5 change a column or rows.
+
 ## What it can't show
 
 One run of each, in two apps. Agents started inside a cloud session run no hooks, so the guard didn't run in these four (it was tried by itself), and they were told to start no reviewer, which the page asks for: a change with the review costs more than measured here. No owner answered the questions, and no team has lived with it yet.

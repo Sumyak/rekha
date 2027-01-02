@@ -29,7 +29,7 @@ Section 12 (the roadmap) says what comes and why. This page says, for each step,
 | 6 | Weekly cleanup | Done (R123) |
 | 7 | Growth trials: 10, 50, 100 features | Done at 22 and 100 (R130, `docs/research/growth.md`); a push takes 92 s at 331 screens, over its aim of a minute |
 | 8 | The Node pack | Done (R129, R133, R134, section 04). Left: whether the picks fit the second user's app |
-| 9 | `/rekha:adopt` | Built (R128, `docs/research/existing-apps.md`). Left: the second user's repo, with their yes |
+| 9 | `/rekha:adopt` | Built (R128; on a large live app R139, `docs/research/existing-apps.md`). Left: the second user's repo, with their yes |
 | 10 | `/rekha:upgrade` | Done (R127) |
 | 11 | Codex, Cursor and Gemini | Done (R126, `docs/research/other-agents.md`) |
 | 12 | Public release | Needs the owner |

@@ -337,7 +337,7 @@ def test_has_draft_offers_to_resume(tmp_path, cli, capsys):
 def test_preflight_cli_json(tmp_path, cli, capsys):
     assert main(["check", "preflight", str(tmp_path), "--pack", "pack-mini", "--json"]) == 0
     shown = json.loads(capsys.readouterr().out)
-    said = {"state": "empty", "ok": True, "missing": [], "gh_logged_in": True, "cloud": False}
+    said = {"state": "empty", "ok": True, "missing": [], "gh_logged_in": True, "cloud": False, "makes_repos": False}
     assert shown == said | {"message": shown["message"]}
 
 
@@ -500,6 +500,23 @@ def test_a_cloud_session_with_no_repo_to_push_to_is_told_before_the_interview(tm
     monkeypatch.delenv("CLAUDE_CODE_REMOTE")
     assert "not-empty" in describe(preflight(tmp_path / "plain", PACK, which=every_tool, run=gh_says(0)))
     assert preflight(tmp_path / "bare", PACK, which=every_tool, run=gh_says(0)).ok  # a computer keeps it
+
+
+def test_a_cloud_session_knows_whether_it_may_make_the_repo(tmp_path, cloud):
+    """A session held to its own repos gets a 403 for the account's list, where a new one is made too."""
+    (tmp_path / "plain").mkdir()
+    calls: list = []
+    assert preflight(tmp_path / "plain", cloud, which=every_tool, run=cloud_says(calls)).makes_repos
+    assert ["gh", "api", "user/repos?per_page=1", "--silent"] in calls
+
+    def held(cmd, **kwargs):
+        if "user/repos?per_page=1" in cmd:
+            return subprocess.CompletedProcess(cmd, 1, "", "gh: This GitHub API path is not available (HTTP 403)")
+        return cloud_says([])(cmd, **kwargs)
+
+    assert not preflight(tmp_path / "plain", cloud, which=every_tool, run=held).makes_repos
+    assert not preflight(tmp_path / "new", cloud, which=every_tool, run=cloud_says(calls := [])).makes_repos
+    assert ["gh", "api", "user/repos?per_page=1", "--silent"] not in calls  # it has its repo: nothing to ask
 
 
 def test_a_cloud_session_still_says_what_is_really_missing(tmp_path, cloud):

@@ -1,0 +1,5 @@
+# What a person notices in 0.4.3. Section 13 says how this file is read.
+schema_version = 1
+
+[[change]]
+says = "A migration whose SQL only adds something, such as a trigger or an index, no longer waits for your yes."

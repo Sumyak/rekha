@@ -140,7 +140,11 @@ def why_ask(root: Path, rel: str, text: str | None) -> str | None:
     if spec is None or spec.loader is None:
         return f"{CHECKS}/stored_data.py, which reads migrations, is missing"
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.path.append(str(path.parent))  # it asks sql_changes.py, beside it
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(path.parent))
     before = [p.read_bytes() for p in sorted((root / rel).parent.glob("*.py")) if p.name < Path(rel).name]
     return module.why_ask(text.encode("utf-8"), before)
 

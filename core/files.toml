@@ -392,12 +392,12 @@ dest = "tools/checks/ask_gate.py"
 kind = "owned"
 when = "'ask-gate' in capabilities"
 
-# What reads a migration that is plain SQL, where the stack has one (ask_gate.py's READERS).
+# What reads SQL: a migration of its own, or what a script runs (ask_gate.py's READERS).
 [[file]]
 src = "templates/tools/checks/sql_changes.py"
 dest = "tools/checks/sql_changes.py"
 kind = "owned"
-when = "'.sql' in layout.migrations | join(' ') or '.ts' in layout.migrations | join(' ') or '.js' in layout.migrations | join(' ')"
+when = "'.sql' in layout.migrations | join(' ') or '.py' in layout.migrations | join(' ') or '.ts' in layout.migrations | join(' ') or '.js' in layout.migrations | join(' ')"
 
 # One in JavaScript or TypeScript, which asks sql_changes.py about the SQL in it.
 [[file]]

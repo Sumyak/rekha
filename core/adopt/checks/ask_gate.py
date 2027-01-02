@@ -4,6 +4,7 @@ change, that quotes the owner and names the file.
 Each instance has `message`, `fix` and one of:
     globs        files no change may touch without the decision
     migrations   globs of migrations: a new one waits only when it can change or delete what is stored
+                 (`operations`: Django operations of the app's own that the owner knows to leave it alone)
 
 Written by Rekha; standard library only."""
 
@@ -29,15 +30,15 @@ DOWN = re.compile(r"(?:^|[/._-])(?:down|undo)\.sql$|/U\d[\d._]*__[^/]*\.sql$", r
 SCRIPT = "export async function up(db) {\n  await db.dropTable('a');\n}\n"
 
 
-def why_ask(path: str, data: bytes, earlier: list[bytes]) -> str | None:
+def why_ask(path: str, data: bytes, earlier: list[bytes], own: list[str]) -> str | None:
     """Why this new migration waits for the owner, or None when it leaves what is stored alone. `earlier`: the
-    folder's migrations before it (Django's are read to see how a column was)."""
+    folder's migrations before it (Django's are read to see how a column was). `own`: the instance's `operations`."""
     suffix = PurePosixPath(path).suffix.lower()
     if DOWN.search(path):  # the way back, in a file of its own: it takes away what its pair made
         return None
     text = data.decode("utf-8", errors="replace")
-    if suffix == ".py" and "def upgrade(" not in text:
-        return None if stored_data.needs_nothing(path, data) else stored_data.why_ask(data, earlier)
+    if suffix == ".py" and ("def upgrade(" not in text or re.search(r"^class Migration\b", text, re.M)):
+        return None if stored_data.needs_nothing(path, data) else stored_data.why_ask(data, earlier, own)
     readers = {".py": alembic_changes.changes, ".sql": sql_changes.changes}
     reader = script_changes.changes if suffix in SCRIPTS else readers.get(suffix)
     if reader is None:
@@ -46,8 +47,8 @@ def why_ask(path: str, data: bytes, earlier: list[bytes]) -> str | None:
     return f"line {found[0][0]}: {found[0][1]}" if found else None
 
 
-def _earlier(change: against_main.Change, path: str) -> list[bytes]:
-    folder = (change.root / path).parent
+def before(root: Path, path: str) -> list[bytes]:
+    folder = (root / path).parent
     return [f.read_bytes() for f in sorted(folder.glob("*.py")) if f.name < PurePosixPath(path).name]
 
 
@@ -56,8 +57,9 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     found = []
     for i in instances:
         waiting = dict.fromkeys(change.touched(checklib.strings(i.get("globs"), "globs")), "")
+        own = checklib.strings(i.get("operations"), "operations")
         for path in change.touched(checklib.strings(i.get("migrations"), "migrations"), "A"):
-            if why := why_ask(path, change.now(path), _earlier(change, path)):
+            if why := why_ask(path, change.now(path), before(change.root, path), own):
                 waiting[path] = f" ({why})"
         found += [
             Violation(i["rule"], path, None, i["message"] + why, i["fix"])
