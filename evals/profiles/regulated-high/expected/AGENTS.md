@@ -7,12 +7,12 @@ An ordering tool for small shops: owners take orders, staff pack them.
 - What the product does: `docs/spec/`. Why, in the owner's words: `docs/decisions/`. A newer decision replaces the older one it names, and a current decision beats an older spec line, so search the decisions for what you are about to change (`make context MODULE=<module>` lists a module's decisions, rules and callers).
 - Who decides, what to ask first, and what must never happen: `docs/facts.md`. Read it before your first change. The rules with their checks: `docs/rules.md`.
 - `backend/modules/<module>/` reaches another module only through its `backend/modules/<module>/api.py`, and only downwards (`architecture/layers.toml`). `frontend/` holds the screens, all listed in `frontend/src/app/nav.ts`. The look: `docs/design.md` and the `design` skill. Before you store sensitive data: `docs/data-safety.md`.
-- How it goes live, on any host, on one server or several: `docs/deploy.md`.
+- Going live: `docs/deploy.md`.
 
 ## Commands
 
 - `make setup` once, then `make dev` runs the app and prints a demo login for each role. `make worker` runs the background jobs.
-- `make verify` checks everything a change needs, `make verify-fast` the quick part, `make fix` the formatting. `make verify` opens no browser: after you change a screen, run `make e2e SCREENS=orders,order ONLY=frontend/e2e/<name>.spec.ts`: `SCREENS` opens the screens you name, follows their links and checks their accessibility, and `ONLY` runs the flow that uses them. Run all of them (`make e2e`) after you move or remove a page or change what many pages share. With hundreds of screens that takes a quarter of an hour or more: run those you changed and those that lead to them, and all of them before the merge.
+- `make verify` checks everything a change needs, `make verify-fast` the quick part, `make fix` the formatting. `make verify` opens no browser: after you change a screen, run `make e2e SCREENS=orders,order ONLY=frontend/e2e/<name>.spec.ts`: `SCREENS` opens the screens you name, follows their links and checks their accessibility, and `ONLY` runs the flow that uses them. Run all (`make e2e`) after you move or remove a page or change what many pages share. With hundreds of screens that takes 15 minutes or more: run those you changed and those that lead to them, and all of them before the merge.
 - `make new-module`, `make new-feature`, `make new-screen`, `make new-migration`, `make new-adapter`, `make new-job`, `make new-ai-job` and `make new-workflow` write the shape the checks expect; run one without arguments for an example. After an API change, a change to `nav.ts` or the route files, or a merge, `make api` rebuilds what is generated.
 
 ## How to work
