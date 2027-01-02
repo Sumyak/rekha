@@ -38,7 +38,8 @@ def test_the_settings_run_the_guard_before_each_tool_that_can_do_harm(rendered, 
     assert settings["autoMemoryEnabled"] is False  # R045
     assert {"Read(.env)", "Read(~/.ssh/**)", "Read(~/.aws/**)"} <= set(settings["permissions"]["deny"])
     assert list(settings["hooks"]) == ["PreToolUse"]
-    [hook] = settings["hooks"]["PreToolUse"]
+    hook, connectors = settings["hooks"]["PreToolUse"]
+    assert connectors == {"matcher": "mcp__.*", "hooks": hook["hooks"]}  # a host's own, such as one that deletes
     assert {"Bash", "Read", "Edit", "Write", "NotebookEdit", "Grep", "monitor"} <= set(hook["matcher"].split("|"))
     [run] = hook["hooks"]
     assert run["command"] == f'python3 "${{CLAUDE_PROJECT_DIR}}/{GUARD}"'

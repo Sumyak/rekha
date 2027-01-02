@@ -55,6 +55,9 @@ guards = [
 ]
 
 [layout.run]
+release = ["python", "backend/manage.py", "release"]
+worker = ["python", "backend/manage.py", "procrastinate", "worker", "--shutdown-graceful-timeout", "30"]
+add_person = ["python", "backend/manage.py", "add_person"]
 migrate = ["uv", "run", "python", "backend/manage.py", "migrate", "--noinput"]
 seed = ["uv", "run", "python", "backend/seed.py"]
 browser_database = ["uv", "run", "python", "-m", "config.browser_database"]
@@ -91,6 +94,7 @@ api = "tools/api.py, which also writes role_screens.json from the screen map and
 health = "tools/health/run.py"
 cleanup = "tools/health/cleanup.py: what nothing uses any more; it removes nothing"
 db-reset = "tools/db_reset.py: delete this folder's own local database and start an empty one, after the person types its name in a terminal"
+try-image = "tools/try_image.py: builds the live site's image and runs it here as a host does: a release, two servers, the worker, a first login"
 decision = "tools/decision.py new"
 merge = "tools/merge.py: where GitHub's checks don't run: run them here on a pull request as main would be with it, then merge it"
 check-pr = "tools/merge.py --check: the same checks on a pull request, and nothing merged"
@@ -121,6 +125,11 @@ later = "manage.py later_actions"
 # 2026-11-24, at least 7 days old like the other pins.
 [images]
 postgres = "postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9"
+
+# What the live site's image (Dockerfile) is built on, by the same rules. Read on 2027-01-02, all built before 2026-12-20.
+node = "node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6"
+python = "python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f"
+uv = "ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb"
 
 # Exact pins (SQ2). `interview confirm` copies this table into the profile and the render reads
 # only the profile. Checked against PyPI and npm on 2026-12-14; update per Rekha release.

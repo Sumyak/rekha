@@ -7,6 +7,7 @@ An ordering tool for small shops: owners take orders, staff pack them.
 - What the product does: `docs/spec/`. Why, in the owner's words: `docs/decisions/`. A newer decision replaces the older one it names, and a current decision beats an older spec line, so search the decisions for what you are about to change (`make context MODULE=<module>` lists a module's decisions, rules and callers).
 - Who decides, what to ask first, and what must never happen: `docs/facts.md`. Read it before your first change. The rules with their checks: `docs/rules.md`.
 - `backend/modules/<module>/` reaches another module only through its `backend/modules/<module>/api.py`, and only downwards (`architecture/layers.toml`). `frontend/` holds the screens, all listed in `frontend/src/app/nav.ts`. The look: `docs/design.md` and the `design` skill. Before you store sensitive data: `docs/data-safety.md`.
+- How it goes live, on any host, on one server or several: `docs/deploy.md`.
 
 ## Commands
 

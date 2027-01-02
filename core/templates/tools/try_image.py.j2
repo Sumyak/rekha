@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""make try-image: build the live site's image (Dockerfile) and run it here the way docs/deploy.md has a host run it: an
+empty database, the release step{% if flags.has_jobs %} twice at once{% endif %}, two servers{% if flags.has_jobs %}, the worker{% endif %} and a first login. Then it asks them things from outside,
+and stops them. It says what held, and ends at the first thing that doesn't, with that container's last lines.
+
+    IMAGE=shop:test make try-image     an image that is built already
+
+Everything it starts has a name of its own and is removed at the end. Written by Rekha; standard library only, plus Docker.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import http.client
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(Path(__file__).resolve().parent))
+import stack  # noqa: E402
+
+NAME = f"try-image-{secrets.token_hex(3)}"
+HOST = "app.example.test"
+PORT = "9000"  # not the image's own: a host chooses it
+STOPS_WITHIN = 40  # seconds, as docs/deploy.md has the host wait before it kills
+RUN = stack.STACK["run"]
+
+
+class Wrong(Exception):
+    """What didn't hold."""
+
+
+def docker(*args: str, ok: bool = True) -> str:
+    done = subprocess.run(["docker", *args], text=True, capture_output=True, check=False)
+    if ok and done.returncode != 0:
+        raise Wrong(f"`docker {args[0]}` failed:\n{(done.stdout + done.stderr)[-4000:]}")
+    return done.stdout.strip()
+
+
+def settings() -> dict[str, str]:
+    """What the host would set: the names docs/deploy.md says are required, each with a made-up value."""
+    text = (ROOT / "docs/deploy.md").read_text(encoding="utf-8")
+    required = re.search(r"^## Required in production$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    names = re.findall(r"^\| `([A-Z][A-Z0-9_]*)` \|", required[1], re.M) if required else []
+    known = {
+        "SECRET_KEY": secrets.token_urlsafe(50),
+        "ALLOWED_HOSTS": HOST,
+        "DATABASE_URL": f"postgresql://postgres:made-up@{NAME}-db:5432/postgres",
+    }
+    return {name: known.get(name, "made-up") for name in names} | {"PORT": PORT}
+
+
+SETTINGS = settings()
+
+
+def start(part: str, image: str, *command: str) -> str:
+    """A container of the image, as the host would start it. Its name."""
+    given = [word for name, value in SETTINGS.items() for word in ("--env", f"{name}={value}")]
+    name = f"{NAME}-{part}"
+    docker("run", "--detach", "--name", name, "--network", NAME, "-p", f"127.0.0.1::{PORT}", *given, image, *command)
+    return name
+
+
+def hold(what: str, right: bool, container: str) -> None:
+    if not right:
+        said = subprocess.run(["docker", "logs", "--tail", "40", container], text=True, capture_output=True, check=False)
+        raise Wrong(f"This doesn't hold: {what}.\nThe last lines of {container}:\n{said.stdout}{said.stderr}")
+    print(f"ok  {what}", flush=True)
+
+
+def soon(what: str, holds: Callable[[], bool], container: str) -> None:
+    until = time.monotonic() + 90
+    while not (held := holds()) and time.monotonic() < until:
+        if docker("inspect", "--format", "{{ '{{.State.Running}}' }}", container, ok=False) != "true":
+            break
+        time.sleep(0.5)
+    hold(what, held, container)
+
+
+class Visitor:
+    """A browser, whose requests reach a server through the host's proxy."""
+
+    def __init__(self, address: str) -> None:
+        self.address = address
+        self.cookies: dict[str, str] = {}
+
+    def ask(self, server: str, path: str, body: object = None, **more: str) -> tuple[int, str, dict[str, str]]:
+        port = int(docker("port", server, f"{PORT}/tcp").splitlines()[0].rsplit(":", 1)[1])
+        headers = {
+            "Host": HOST,
+            "Origin": f"https://{HOST}",
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-For": f"198.51.100.1, {self.address}",  # the first one is the visitor's own claim
+            "Cookie": "; ".join(f"{name}={value}" for name, value in self.cookies.items()),
+            "X-CSRFToken": self.cookies.get("csrftoken", ""),
+        } | {name.replace("_", "-"): value for name, value in more.items()}
+        text = None if body is None else json.dumps(body)
+        if text is not None:
+            headers["Content-Type"] = "application/json"
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+        try:
+            connection.request("GET" if text is None else "POST", path, text, headers)
+            answer = connection.getresponse()
+            said = answer.read().decode(errors="replace")
+        except (OSError, http.client.HTTPException) as error:
+            return 0, str(error), {}
+        finally:
+            connection.close()
+        for cookie in answer.headers.get_all("Set-Cookie") or []:
+            name, _, value = cookie.partition(";")[0].partition("=")
+            self.cookies[name] = value
+        return answer.status, said, {name.lower(): value for name, value in answer.headers.items()}
+
+    def sign_in(self, server: str, email: str, password: str) -> tuple[int, str]:
+        at = stack.STACK["sign_in"]
+        self.ask(server, f"{at}/config")
+        status, said, _ = self.ask(server, f"{at}/auth/login", {"email": email, "password": password})
+        return status, said
+
+
+def release(image: str, *parts: str) -> None:
+    for name in [start(part, image, *RUN["release"]) for part in parts]:
+        hold(f"the {name.removeprefix(NAME + '-').replace('-', ' ')} went through", docker("wait", name) == "0", name)
+
+
+def try_out(image: str) -> None:
+    docker("network", "create", NAME)
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    postgres = re.search(r"image: (postgres:\S+)", compose)
+    if postgres is None:
+        raise Wrong("docker-compose.yml names no Postgres image, which the live site's stand-in runs here.")
+    database = f"{NAME}-db"
+    docker("run", "--detach", "--name", database, "--network", NAME, "--env", "POSTGRES_PASSWORD=made-up", postgres[1])
+    # Over the network: while it sets itself up, Postgres answers only inside its container, and then starts again.
+    answers = ("exec", database, "pg_isready", "--host", database, "--username", "postgres")
+    soon("the database runs", lambda: "accepting" in docker(*answers, ok=False), database)
+
+{% if flags.has_jobs %}
+    release(image, "release", "release-beside-it")
+{% else %}
+    release(image, "release")
+{% endif %}
+    one, two = start("server-1", image), start("server-2", image)
+    visitor = Visitor("192.0.2.1")
+    for server in (one, two):
+        plain = {"Host": "10.0.0.7", "X_Forwarded_Proto": "http"}
+        soon(
+            f"{server.removeprefix(NAME + '-')} answers the host's check, under any name and without HTTPS",
+            lambda server=server, plain=plain: visitor.ask(server, "/api/health", **plain)[0] == 200,
+            server,
+        )
+{% if flags.has_jobs %}
+    worker = start("worker", image, *RUN["worker"])
+    soon("the worker does the background jobs", lambda: visitor.ask(one, "/api/health/jobs")[0] == 200, worker)
+{% endif %}
+
+    status, page, headers = visitor.ask(one, "/sign-in")
+    script = re.search(r'src="(/assets/[^"]+\.js)"', page)
+    anew = re.search(r"no-cache|max-age=0\b", headers.get("cache-control", ""))
+    hold("a screen opens, and is asked for anew each time", status == 200 and anew is not None, one)
+    hold("its script is there", script is not None and visitor.ask(one, script[1])[0] == 200, one)
+    hold("a script of another version is a 404, never a page", visitor.ask(one, "/assets/gone.js")[0] == 404, one)
+    hold("http goes to https", visitor.ask(one, "/", X_Forwarded_Proto="http")[0] in (301, 308), one)
+    hold("who isn't signed in is refused", visitor.ask(one, "/api/accounts/me")[0] == 401, one)
+
+    role = next(iter(json.loads((ROOT / stack.MODULES / "accounts/role_screens.json").read_text(encoding="utf-8"))))
+    person = ["--email", "first@example.test", "--role", role]
+{% if answers.E3 %}
+    person += ["--organisation", "The first", "--new-organisation"]
+{% endif %}
+    password = docker("exec", one, *RUN["add_person"], *person).split()[-1]
+    hold("the first login signs in", visitor.sign_in(one, "first@example.test", password)[0] == 200, one)
+    hold("and the other server knows them", visitor.ask(two, "/api/accounts/me")[0] == 200, two)
+    guesser = Visitor("192.0.2.66")
+    tries = [guesser.sign_in((one, two)[n % 2], "somebody@example.test", "wrong") for n in range(12)]
+    late = tries[-1]
+    hold("the servers count wrong passwords together", late[0] == 429 or "too_many" in late[1], two)
+    other = Visitor("192.0.2.2").sign_in(two, "first@example.test", password)
+    hold("and somebody at another address still signs in", other[0] == 200, two)
+
+    release(image, "release-with-nothing-new")
+    # A host's proxy keeps its connections open between two requests. They don't hold up a stop.
+    port = int(docker("port", one, f"{PORT}/tcp").splitlines()[0].rsplit(":", 1)[1])
+    with contextlib.closing(http.client.HTTPConnection("127.0.0.1", port, timeout=15)) as kept:
+        kept.request("GET", "/api/health")
+        kept.getresponse().read()
+        for name in (one{% if flags.has_jobs %}, worker{% endif %}):
+            docker("stop", "--time", str(STOPS_WITHIN), name)
+            code = docker("inspect", "--format", "{{ '{{.State.ExitCode}}' }}", name)
+            hold(f"{name.removeprefix(NAME + '-')} ends its work and stops when it is told to", code == "0", name)
+
+
+def main() -> int:
+    image = os.environ.get("IMAGE", "")
+    try:
+        if not image:
+            image = f"{NAME}:built"
+            if subprocess.run(["docker", "build", "--tag", image, str(ROOT)], check=False).returncode != 0:
+                raise Wrong("The image doesn't build.")
+        try_out(image)
+    except FileNotFoundError:
+        print("try-image: Docker isn't installed here.", file=sys.stderr)
+        return 1
+    except Wrong as wrong:
+        print(f"try-image: {wrong}", file=sys.stderr)
+        return 1
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            left = docker("ps", "--all", "--quiet", "--filter", f"name=^{NAME}-", ok=False).split()
+            if left:
+                docker("rm", "--force", "--volumes", *left, ok=False)
+            docker("network", "rm", NAME, ok=False)
+            docker("image", "rm", f"{NAME}:built", ok=False)
+    print("The image works as docs/deploy.md says.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

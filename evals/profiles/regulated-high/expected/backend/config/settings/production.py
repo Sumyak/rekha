@@ -4,7 +4,7 @@ Everything secret or host-specific is required from the environment, so a missin
 app at start with a message that names it. The names are listed in docs/deploy.md.
 """
 
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qsl, unquote, urlparse
 
 from config.env import env
 from config.settings.base import *  # noqa: F403
@@ -24,7 +24,8 @@ def database_from_url(url: str) -> dict[str, object]:
         "PORT": str(parts.port or 5432),
         "CONN_MAX_AGE": 60,
         "CONN_HEALTH_CHECKS": True,  # after the database restarts, no request gets a dead connection
-        "OPTIONS": {"connect_timeout": 10},
+        # What the address says after a `?` goes to Postgres as it is: sslmode=require, host=/cloudsql/...
+        "OPTIONS": {"connect_timeout": 10} | dict(parse_qsl(parts.query)),
     }
 
 
@@ -38,6 +39,22 @@ ADAPTERS_FAKE = False
 API_DOCS = False
 # No mail service is chosen yet, so mail is dropped. Choose one before turning on password reset.
 EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
+
+# What several servers must agree on is in the database. Sessions, files and jobs are already, and here is the count
+# of sign-in tries: in each process's own memory, the limit would hold for that process alone. Migrating makes the
+# table.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+        "OPTIONS": {"MAX_ENTRIES": 10_000},
+    }
+}
+# Those tries are counted for each visitor's address too. Every request comes from the host's proxy, so the address is
+# the one that proxy wrote: last in X-Forwarded-For, or in a header of its own (docs/deploy.md). Without it all visitors
+# would count as one, and one of them could lock everybody out.
+ALLAUTH_TRUSTED_CLIENT_IP_HEADER = env.str("CLIENT_IP_HEADER", "") or None
+ALLAUTH_TRUSTED_PROXY_COUNT = env.int("PROXY_COUNT", 1)
 
 # HTTPS only, and cookies that never travel over plain HTTP. The host terminates TLS and says so
 # in the X-Forwarded-Proto header.
@@ -54,7 +71,12 @@ X_FRAME_OPTIONS = "DENY"
 # Django serves the built React app (frontend/dist) at the site's root; WhiteNoise sends the files
 # and `config.urls` answers every other page with index.html.
 SERVE_FRONTEND = True
-MIDDLEWARE = [MIDDLEWARE[0], "whitenoise.middleware.WhiteNoiseMiddleware", *MIDDLEWARE[1:]]
+MIDDLEWARE = [
+    "config.health.any_host",
+    MIDDLEWARE[0],
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    *MIDDLEWARE[1:],
+]
 WHITENOISE_ROOT = FRONTEND_DIST
 WHITENOISE_INDEX_FILE = True
 WHITENOISE_MAX_AGE = 0

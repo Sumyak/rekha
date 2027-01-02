@@ -37,7 +37,7 @@ Written from `.rekha/profile.json`, never by hand. To change an answer, the owne
 - {{ merging[answers.C2] }}{% if unchecked %} GitHub's checks don't run here: `make merge PR=<n>` runs them on this computer and merges.{% if answers.C2 != "agent" %} `make check-pr PR=<n>` only runs them: do that before you hand the owner a pull request.{% endif %}{% endif %}
 
 {% if answers.S1 == "production" %}
-- The product is live. New behaviour goes out behind a switch, with a plan for turning it on.
+- The product is live. New behaviour goes out behind a switch, with a plan for turning it on. The version before runs beside a new one and the owner may go back to it, so each change fits it (`docs/deploy.md`).
 {% else %}
 - Stage: {{ answers.S1 }}. What you build is on when it ships: no new switch, nothing off by default.
 {% endif %}

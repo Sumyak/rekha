@@ -22,7 +22,7 @@ This is not theoretical. In 2026, a plain-English GitHub issue made GitHub's own
 - **A cloud environment** is such a computer: everyone who uses it can read its variables, and the guard may be off there (section 05). Development keys only.
 - **A hosting CLI that is signed in** counts as a production key. The owner signs it out, or keeps it off the PATH of the shell that starts the agent.
 - **Secrets files are never read** (R-SECRETS): the guard refuses them, and the settings deny `.env`, `~/.ssh` and `~/.aws`. An example file, or a file's name, is fine.
-- **The live system is the owner's.** The guard refuses the hosting commands it knows, and `docs/facts.md` lists it among what the owner does. An agent that needs a number from production asks for it.
+- **The live system is the owner's.** The guard refuses the hosting commands it knows, and through a host's own connector everything but looking (and the live site's keys); `docs/facts.md` lists it among what the owner does. An agent that needs a number from production asks for it.
 - **Between a branch and `main`** stand the checks and, when the owner merges, the owner (C2).
 
 **Keys that agents do get** are for development only: the local database, fakes, and a separate AI key with a usage cap.

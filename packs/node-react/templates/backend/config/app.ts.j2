@@ -61,7 +61,7 @@ export async function buildApp(more?: Routes): Promise<FastifyInstance> {
   const app: FastifyInstance = Fastify({
     loggerInstance: logger,
     logController: new LogController({ disableRequestLogging: true }), // the line below, without what an address holds,
-    trustProxy: (_, hop) => settings.live && hop === 0, // the host's own proxy; whoever is before it can't be believed
+    trustProxy: (_, hop) => settings.live && hop < settings.proxyCount, // the host's own; whoever is before can't be believed
     bodyLimit: 1024 ** 2,
     forceCloseConnections: "idle",
   });

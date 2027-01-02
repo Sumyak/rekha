@@ -7,6 +7,7 @@ import { client, clientAs } from "#tests/setup.ts";
 
 import { hashPassword, isPassword } from "../passwords.ts";
 import { signOut } from "../sessions.ts";
+import { callerAddress } from "../signin/endpoint.ts";
 
 const person = { email: "Someone@Example.test", password: "a-password-for-a-test" };
 const add = () => unscoped("a test", (db) => createUser(db, { ...person, role: ROLES[0], organisationId: null }));
@@ -73,4 +74,13 @@ test("a password is kept as a hash of its own", async () => {
   expect(await isPassword("another", one)).toBe(false);
   expect(await isPassword(person.password, undefined)).toBe(false);
   await expect(hashPassword("short")).rejects.toThrow("at least 10");
+});
+
+test.each([
+  { header: "", said: "203.0.113.9", address: "10.0.0.1" }, // no header is named: anybody could have sent this one
+  { header: "x-real-ip", said: "203.0.113.9", address: "203.0.113.9" },
+  { header: "x-real-ip", said: undefined, address: "10.0.0.1" },
+  { header: "x-real-ip", said: " ", address: "10.0.0.1" },
+])("the address a sign-in counts under, with the header $header saying $said", ({ header, said, address }) => {
+  expect(callerAddress({ ip: "10.0.0.1", headers: { "x-real-ip": said } }, header)).toBe(address);
 });

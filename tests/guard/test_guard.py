@@ -86,6 +86,27 @@ railway run python manage.py shell
 fly deploy
 kubectl delete pod web-0
 terraform apply -auto-approve
+tofu destroy
+npx vercel@latest --prod
+npx -y vercel promote shop-abc
+pnpm dlx netlify-cli deploy || netlify deploy --prod
+railway redeploy
+railway config apply
+railway volume delete --volume data
+fly postgres connect
+pulumi up --yes
+helm upgrade shop ./chart
+kamal rollback 12
+wrangler d1 execute shop --remote --command "select 1"
+supabase db push
+aws ecs update-service --cluster shop --service web --force-new-deployment
+aws s3 rm s3://shop-backups --recursive
+aws rds delete-db-instance --db-instance-identifier shop
+gcloud run deploy shop --image x
+gcloud sql instances delete shop
+gcloud --project shop sql instances delete shop
+az webapp restart --name shop
+doctl apps create-deployment 1
 dropdb app
 dropdb -U app -h localhost app
 docker compose exec db dropdb -U app app
@@ -240,6 +261,24 @@ grep -rn "shop-live" backend/config
 git log --grep "drop table"
 echo "DROP TABLE is refused" > /tmp/notes
 railway --help
+railway status
+railway logs --service web
+railway config plan
+fly logs
+vercel ls
+npx vercel --help
+terraform plan
+kubectl get pods
+kubectl logs web-0
+aws s3 ls s3://shop-uploads
+aws ecs describe-services --cluster shop
+aws --endpoint-url http://localhost:4566 s3 mb s3://test
+gcloud config set project shop
+gcloud run services list
+gcloud --project shop run services describe shop
+az webapp list
+wrangler dev
+supabase start
 python3 - <<'PY'\nfrom pathlib import Path\np = Path('a.py')\np.write_text(p.read_text().replace('drop table', 'x'))\nPY
 cat > /tmp/fix.sql <<'SQL'\nDROP TABLE orders;\nSQL
 cat <<'EOF' > README.md\nCopy .env.example to .env, then `git push origin main` is refused.\nEOF
@@ -298,6 +337,33 @@ def refused(tool: str, call: dict, cwd: Path) -> str:
 @pytest.mark.parametrize("command", REFUSE)
 def test_refuses(command: str, repo: Path) -> None:
     assert refused("Bash", {"command": command.replace("\\n", "\n")}, repo)
+
+
+CONNECTORS = {
+    "mcp__Railway__delete-volume": True,
+    "mcp__Railway__create-deployment": True,
+    "mcp__Railway__set-variables": True,
+    "mcp__Railway__list-variables": True,  # the live site's keys
+    "mcp__Railway__railway-agent": True,
+    "mcp__claude_ai_Supabase__execute_sql": True,
+    "mcp__claude_ai_Vercel__deploy_to_vercel": True,
+    "mcp__aws-api__call_aws": True,
+    "mcp__Railway__list-services": False,
+    "mcp__Railway__search-docs": False,
+    "mcp__Railway__get-status": False,
+    "mcp__Railway__domain-status": False,
+    "mcp__claude_ai_Supabase__list_tables": False,
+    "mcp__claude_ai_Vercel__get_deployment": False,
+    "mcp__github__create_pull_request": False,
+    "mcp__claws__delete_note": False,
+    "mcp__playwright__browser_click": False,
+}
+
+
+@pytest.mark.parametrize(("tool", "stops"), CONNECTORS.items())
+def test_a_host_s_connector_reads_and_changes_nothing(tool: str, stops: bool, repo: Path) -> None:
+    calls = guard.calls_in({"tool_name": tool, "tool_input": {"command": "x", "path": ".env"}, "cwd": str(repo)})
+    assert bool(refused(calls[0][0], calls[0][1], repo)) is stops
 
 
 def test_the_whole_project_is_not_deleted_from_the_folder_above(repo: Path) -> None:

@@ -47,6 +47,8 @@ const Environment = z
     TIME_ZONE: z.string().min(1).default("UTC"),
     DB_POOL_SIZE: z.coerce.number().int().min(1).max(200).default(10),
     FILE_MAX_MB: z.coerce.number().int().min(1).max(200).default(20),
+    CLIENT_IP_HEADER: z.string().trim().toLowerCase().default(""),
+    PROXY_COUNT: z.coerce.number().int().min(1).max(10).default(1),
   })
   .safeParse({ ...process.env, APP_ENV: given });
 
@@ -83,4 +85,8 @@ export const settings = {
   /** What "today" means, and when a scheduled job runs. */
   timeZone: env.TIME_ZONE,
   fileMaxBytes: env.FILE_MAX_MB * 1024 ** 2,
+  /** Where the host's proxy says who is calling (docs/deploy.md): in a header of its own, or else in X-Forwarded-For,
+   * where each of its proxies adds the address before it. */
+  clientIpHeader: env.CLIENT_IP_HEADER,
+  proxyCount: env.PROXY_COUNT,
 };

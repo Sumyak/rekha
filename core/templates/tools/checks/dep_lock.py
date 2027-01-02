@@ -26,6 +26,9 @@ Wherever they are in the repo:
   (`{image: …}`) or as JSON. A service with `build:` and `pull_policy: build` builds its image every time,
   and its `image:` only names the result: it has no digest to pin. Without that pull_policy, Compose pulls
   the name first and builds only when the registry has none, so the image needs its digest like any other.
+- So is every image a Dockerfile builds on or copies from: `FROM <name>:<tag>@sha256:<64 hex>`, the same after
+  `COPY --from=` and in a `RUN --mount`. A stage of the file itself and `scratch` have none. A name made of an `ARG` can't be read here, so
+  it counts as not pinned.
 Written by Rekha; standard library only, plus uv and pnpm.
 """
 
@@ -66,6 +69,9 @@ IMAGE_KEY = re.compile(
 KEY_LINE = re.compile(
     r"""(?P<q>["']?)(?P<key>[A-Za-z_][A-Za-z0-9_-]*)(?P=q)[ \t]*:(?:[ \t]+(?P<value>[^#\r\n]*?))?[ \t]*(?:#.*)?$"""
 )
+DOCKERFILE = re.compile(r"(?:.+\.)?(?:Dockerfile|Containerfile)(?:\..+)?", re.I)
+FROM_LINE = re.compile(r"^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(?P<image>\S+)(?:[ \t]+AS[ \t]+(?P<stage>\S+))?", re.I)
+COPIED_FROM = re.compile(r"^[ \t]*(?:COPY\b.*?--from=|RUN\b.*?--mount=\S*\bfrom=)(?P<image>[^\s,]+)", re.I)
 PINNED = re.compile(r"[^\s@'\"]+@sha256:[0-9a-f]{64}")
 TIMEOUT_S = 300
 
@@ -309,6 +315,27 @@ class _Found:
                 )
             self.add(rel, index + 1, what, fix)
 
+    def dockerfile(self, rel: str) -> None:
+        text = (self.root / rel).read_text(encoding="utf-8", errors="replace")
+        stages: list[str] = []
+        for number, line in enumerate(text.splitlines(), start=1):
+            start = FROM_LINE.match(line)
+            m = start or COPIED_FROM.match(line)
+            if m is None:
+                continue
+            image = m["image"].strip("'\"")
+            known = image == "scratch" or image.lower() in stages or (not start and image.isdigit())
+            if start:
+                stages.append((start["stage"] or "").lower())
+            if not known and not PINNED.fullmatch(image):
+                self.add(
+                    rel,
+                    number,
+                    f"the image has no digest (`{image}`), so the same tag can bring a different build",
+                    "pin it as `<name>:<tag>@sha256:<digest>` with the tag's multi-platform digest "
+                    "(`docker buildx imagetools inspect <name>:<tag>` prints it)",
+                )
+
     def package_json(self, rel: str, workspaces: dict[str, list[str]]) -> None:
         here = deplib.folder(rel)
         for top, members in workspaces.items():
@@ -369,7 +396,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
     # A changed dependency file is checked with every project: there are few, and a lockfile is
     # judged against the files beside it.
     if files is not None and not any(
-        f.rsplit("/", 1)[-1] in DEPENDENCY_FILES or COMPOSE_FILE.fullmatch(f.rsplit("/", 1)[-1]) for f in files
+        name in DEPENDENCY_FILES or COMPOSE_FILE.fullmatch(name) or DOCKERFILE.fullmatch(name)
+        for name in (f.rsplit("/", 1)[-1] for f in files)
     ):
         return []
     workspaces: dict[str, list[str]] = {}
@@ -391,6 +419,8 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
                 f.package_json(rel, workspaces)
             elif COMPOSE_FILE.fullmatch(name):
                 f.compose(rel)
+            elif DOCKERFILE.fullmatch(name):
+                f.dockerfile(rel)
         found += f.out
     return found
 
@@ -398,7 +428,7 @@ def check(instances: list[dict[str, Any]], files: list[str] | None, root: Path =
 def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dict[str, str]:
     """The repo's Python project with a locked package added to its dependencies but not locked
     again, its uv.lock with one hash taken out, a pnpm workspace that runs every install script, and a
-    Compose file whose image has a tag and no digest."""
+    Compose file and a Dockerfile whose image has a tag and no digest."""
     validate(instance)
     base = f"_planted_{instance['rule'].lower().replace('-', '_')}_{n}"
     project, lock = root / "pyproject.toml", root / "uv.lock"
@@ -424,4 +454,5 @@ def planted(instance: dict[str, Any], n: int, root: Path = checklib.ROOT) -> dic
         f"{base}/uv.lock": locked,
         f"{base}/pnpm-workspace.yaml": "packages: []\nallowBuilds: {}\ndangerouslyAllowAllBuilds: true\n",
         f"{base}/docker-compose.yml": "services:\n  db:\n    image: postgres:17\n",
+        f"{base}/Dockerfile": "FROM node:24\n",
     }

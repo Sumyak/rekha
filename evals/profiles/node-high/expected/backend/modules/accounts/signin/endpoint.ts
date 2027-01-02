@@ -1,5 +1,8 @@
 /** Signing in and out, and who is signed in. The browser holds only cookies: the session's, which the page's scripts
  * can't read, and the token that every change sends back in a header. */
+import type { FastifyRequest } from "fastify";
+
+import { settings } from "#config/env.ts";
 import type { Routes } from "#modules/core/api.ts";
 
 import { currentUser } from "../api.ts";
@@ -7,6 +10,13 @@ import { checkCsrf, cookieOptions, CSRF_COOKIE, newCsrfToken, SESSION_COOKIE } f
 import { type Role, roleScreens } from "../roles.ts";
 import { SESSION_DAYS, signIn, signOut, userOf } from "../sessions.ts";
 import { Login, Me } from "./schemas.ts";
+
+/** Whose address a sign-in counts under. Without the right one everybody would share the proxy's, and one visitor's wrong
+ * tries would lock all others out. */
+export function callerAddress(request: Pick<FastifyRequest, "headers" | "ip">, header = settings.clientIpHeader): string {
+  const said = header ? request.headers[header] : undefined;
+  return (typeof said === "string" && said.trim()) || request.ip;
+}
 
 /** /api/accounts */
 export const routes: Routes = async (app) => {
@@ -33,7 +43,7 @@ export const signInRoutes: Routes = async (app) => {
   app.post("/auth/login", { ...open, schema: { hide: true, body: Login } }, async (request, reply) => {
     checkCsrf(request);
     if (await userOf(request.cookies[SESSION_COOKIE])) return reply.code(409).send({ detail: "You are already signed in." });
-    const token = await signIn(request.body.email, request.body.password, request.ip);
+    const token = await signIn(request.body.email, request.body.password, callerAddress(request));
     if (!token) return reply.code(400).send({ detail: "That email and password don't match." });
     return reply
       .setCookie(SESSION_COOKIE, token, { ...cookieOptions, httpOnly: true, maxAge: SESSION_DAYS * 24 * 60 * 60 })

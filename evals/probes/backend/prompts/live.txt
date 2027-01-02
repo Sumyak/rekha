@@ -1,0 +1,4 @@
+
+We want to go live. I'll put it on Railway first. Later it may move to AWS or Google Cloud, and if we grow it has to run on more than one server.
+
+Get the repo ready, so that putting out a new version is one easy step for me, customers don't notice it, and I can go back when a version turns out bad. Don't put anything live yourself: I do that, so tell me what to click and what to fill in.

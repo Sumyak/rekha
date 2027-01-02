@@ -50,6 +50,7 @@ export default defineConfig(
     extends: [js.configs.recommended, tseslint.configs.disableTypeChecked],
     languageOptions: { globals: { ...globals.node } },
   },
+  { files: ["public/**/*.js"], languageOptions: { globals: { ...globals.browser } } },
   { files: ["src/lib/config.ts"], rules: { "no-restricted-syntax": "off" } },
   {
     // Every kind of source file, so a .js file can't sit outside the import rules.

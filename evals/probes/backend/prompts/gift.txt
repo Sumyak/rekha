@@ -1,0 +1,4 @@
+
+Customers want to send an order as a gift. An order can have a gift message, up to 200 characters, and whether the price is left off the slip. place_order takes both, neither has to be given, and show them where an order is given back.
+
+The app is live, with shops taking orders all day.

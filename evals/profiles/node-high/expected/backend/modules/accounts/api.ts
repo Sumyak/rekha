@@ -1,11 +1,12 @@
 /** The accounts module's public functions: the only file other modules import from `accounts`. */
+import { eq } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 
 import { type Db, Refused, scoped } from "#modules/core/api.ts";
 
 import { hashPassword } from "./passwords.ts";
 import { isRole, type Role, ROLES, roleScreens } from "./roles.ts";
-import { users } from "./tables.ts";
+import { sessions, users } from "./tables.ts";
 
 export { guard } from "./guard.ts";
 export { type Role, ROLES, roleScreens, users };
@@ -74,4 +75,12 @@ export async function ensureUser(db: Db, user: NewUser): Promise<User> {
   const values = { ...(await row(user)), isActive: true };
   const [made] = await db.insert(users).values(values).onConflictDoUpdate({ target: users.email, set: values }).returning();
   return made!;
+}
+
+/** Give who signs in with this email a new password, and sign them out everywhere. False: nobody does. */
+export async function newPassword(db: Db, email: string, password: string): Promise<boolean> {
+  const values = { passwordHash: await hashPassword(password) };
+  const [user] = await db.update(users).set(values).where(eq(users.email, email.trim().toLowerCase())).returning();
+  if (user) await db.delete(sessions).where(eq(sessions.userId, user.id));
+  return user !== undefined;
 }

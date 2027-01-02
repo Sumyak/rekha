@@ -15,6 +15,9 @@
 {% set at = layout.modules ~ "/<module>/" %}
 - `{{ at }}`{% if "boundary" in capabilities %} reaches another module only through its `{{ at }}api.{{ layout.env.split(".")[-1] }}`, and only downwards (`architecture/layers.toml`).{% else %} holds one part of the product each; another module uses only what it offers.{% endif %}{% if flags.has_ui %} `frontend/` holds the screens, all listed in `frontend/src/app/nav.ts`. The look: `docs/design.md` and the `design` skill.{% endif %}{% if flags.has_sensitive_data %} Before you store sensitive data: `docs/data-safety.md`.{% endif %}
 
+{% if "try-image" in commands %}
+- How it goes live, on any host, on one server or several: `docs/deploy.md`.
+{% endif %}
 
 ## Commands
 

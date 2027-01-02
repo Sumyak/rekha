@@ -1,0 +1,18 @@
+# Only what the Dockerfile copies goes into the image, so a key or a log lying in the folder can't.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!pyproject.toml
+!uv.lock
+!backend
+!frontend
+**/.env*
+**/tests
+**/__pycache__
+**/node_modules
+backend/seed.py
+frontend/dist
+frontend/e2e
+frontend/playwright-report
+frontend/test-results

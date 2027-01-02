@@ -928,6 +928,22 @@ LOCK_BYPASSES = {
         "compose.override.yaml:3",
         "Compose pulls `redis:8.2` first",
     ),
+    # The live site's image (R141)
+    "a Dockerfile's image by its tag only": (
+        lambda r: edit(r / "Dockerfile", "FROM node:24", "FROM --platform=linux/amd64 node:24-slim AS x\nFROM node:24"),
+        "Dockerfile",
+        "the image has no digest (`node:24-slim`)",
+    ),
+    "a file copied out of an image": (
+        lambda r: (r / "web.Dockerfile").write_text("FROM scratch\nCOPY --from=ghcr.io/a/b:1 /b /b\n"),
+        "web.Dockerfile:2",
+        "the image has no digest",
+    ),
+    "a folder mounted out of an image": (
+        lambda r: (r / "Dockerfile.web").write_text("FROM scratch\nRUN --mount=type=bind,from=a/b:1,target=/b true\n"),
+        "Dockerfile.web:2",
+        "the image has no digest",
+    ),
 }
 
 
@@ -968,6 +984,16 @@ def test_an_image_built_here_needs_no_digest(tmp_path, rendered):
     assert found == ["compose.override.yaml:13", "compose.override.yaml:19"], done.stdout
     assert "add `pull_policy: build`" in done.stdout
     assert "Renovate keeps" not in done.stdout  # a newer build waits on its dashboard (plan 08 T11 review)
+
+
+def test_a_dockerfile_s_own_stages_need_no_digest(tmp_path, rendered):
+    repo = copy_of(rendered("full-high"), tmp_path)
+    (repo / "tool.Dockerfile").write_text(
+        f"FROM node:24@sha256:{'a' * 64} AS Build\nFROM build AS next\nCOPY --from=build /a /a\nCOPY --from=0 /a /b\n"
+        "RUN uvx --from=ruff ruff --version\nFROM scratch\nCOPY --from=next /a /a\n"
+    )
+    done = run_checks(repo, "dep-lock", "tool.Dockerfile")
+    assert not [p for p in broken(done, "R-LOCK") if "ockerfile" in p], done.stdout
 
 
 def test_dep_lock_looks_only_when_a_dependency_file_changed(tmp_path, rendered):
