@@ -79,7 +79,7 @@ class Change:
 
 
 @functools.lru_cache(maxsize=2)
-def _blobs_of(root: Path, base: str, paths: tuple[str, ...]) -> dict[str, bytes]:
+def blobs(root: Path, base: str, paths: tuple[str, ...]) -> dict[str, bytes]:
     """These files as they are in `base`, read by one git: a change of thousands of files is one question."""
     asked = "".join(f"{base}:{p}\n" for p in paths if "\n" not in p).encode("utf-8", "surrogateescape")
     said, found, at = git(root, "cat-file", "--batch", given=asked) or b"", {}, 0
@@ -96,7 +96,7 @@ def _blobs_of(root: Path, base: str, paths: tuple[str, ...]) -> dict[str, bytes]
 
 def _blobs(change: Change) -> dict[str, bytes]:
     wanted = {p for p, kind in change.paths.items() if kind != "A"} | set(change.moved.values())
-    return _blobs_of(change.root, change.base, tuple(sorted(wanted))) if change.base and wanted else {}
+    return blobs(change.root, change.base, tuple(sorted(wanted))) if change.base and wanted else {}
 
 
 def _names(said: bytes | None) -> list[str]:
@@ -140,7 +140,7 @@ def merged(change: Change, globs: list[str]) -> list[str]:
     wanted = [form for g in globs for form in spelled_out(g)]
     names = _names(git(change.root, "ls-tree", "-r", "--name-only", "-z", change.base))
     paths = tuple(p for p in names if p and checklib.matches(p, wanted))
-    return [data.decode("utf-8", "replace") for data in _blobs_of(change.root, change.base, paths).values()]
+    return [data.decode("utf-8", "replace") for data in blobs(change.root, change.base, paths).values()]
 
 
 def before_it(root: Path, path: str) -> list[bytes]:
@@ -162,7 +162,7 @@ def _moved(root: Path, base: str, paths: dict[str, str]) -> dict[str, str]:
     said = _names(git(root, "diff", "--name-status", "-M", "--diff-filter=R", "-z", base))
     found = dict(zip(said[2::3], said[1::3], strict=False))
     left = tuple(p for p, kind in paths.items() if kind == "D" and p not in found.values())
-    gone = {data: p for p, data in _blobs_of(root, base, left).items()}
+    gone = {data: p for p, data in blobs(root, base, left).items()}
     for path in [p for p, kind in paths.items() if kind == "A" and p not in found] if gone else []:
         if (root / path).is_file() and (old := gone.get((root / path).read_bytes())):
             found[path] = old

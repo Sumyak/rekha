@@ -409,6 +409,140 @@ def test_a_django_migration_with_sql_or_an_operation_the_owner_knows(repo: Repo)
     assert repo.places("R-ASK") == [path]
 
 
+OPS = '''"""The app's own operations."""
+from django.db import migrations
+
+_FN = """
+CREATE OR REPLACE FUNCTION block_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'kept'; END; $$;
+"""
+
+
+def _on(table):
+    return f"CREATE TRIGGER keep BEFORE DELETE ON {table} FOR EACH ROW EXECUTE FUNCTION block_delete();"
+
+
+def keep_rows(table):
+    """No row of it goes."""
+    return migrations.RunSQL(_FN + _on(table), migrations.RunSQL.noop)
+
+
+def other():
+    return 1
+'''
+
+
+def _with_operations(repo: Repo, text: str = OPS) -> None:
+    repo.main({"shop/db.py": text, "api/migrations/0001_a.py": "x = 1\n"})
+    repo.git("switch", "-q", "-C", "work")
+    adopt.write(repo.root, {**SETUP, "operations": ["keep_rows"]})
+    repo.merge()
+
+
+def test_the_function_behind_a_known_operation_made_anew_asks(repo: Repo) -> None:
+    _with_operations(repo)
+    path = "api/migrations/0002_b.py"
+    head = "from django.db import migrations\n\n\nclass Migration(migrations.Migration):\n    operations = "
+    sql = OPS.split('"""')[3]
+    for text, asks in ((sql.replace("RAISE EXCEPTION 'kept'", "RETURN OLD"), True), (sql, False)):
+        repo.write({path: f'{head}[migrations.RunSQL("""{text}""")]\n'})
+        assert repo.places("R-ASK") == ([path] if asks else []), text
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("RAISE EXCEPTION 'kept'", "RETURN OLD"),
+        ("BEFORE DELETE", "AFTER DELETE"),
+        ("_FN + _on(table)", "_FN"),
+        ("def keep_rows", "def keep_all_rows"),
+        ("def other", "_FN = 'SELECT 1'\n\n\ndef other"),
+        ("def other", "def _on(table):\n    return ''\n\n\ndef other"),
+        ("def other():", "def other(:"),
+    ],
+)
+def test_a_known_operation_that_does_something_else_asks(repo: Repo, old: str, new: str) -> None:
+    _with_operations(repo)
+    repo.write({"shop/db.py": OPS.replace(old, new)})
+    assert repo.places("R-ASK") == ["shop/db.py"] and "`keep_rows` does something else now" in repo.run()
+    repo.write({"docs/decisions/0009-ops.md": '- The owner\'s words: "yes"\n\nshop/db.py\n'})
+    assert repo.places("R-ASK") == []
+
+
+def test_a_migration_that_uses_a_known_operation_asks_nothing(repo: Repo) -> None:
+    _with_operations(repo)
+    path = "api/migrations/0002_b.py"
+    use = "\n\n\nclass Migration(migrations.Migration):\n    operations = [keep_rows('a')]\n"
+    head = "from django.db import migrations\n"
+    repo.write({path: f"{head}from shop.db import keep_rows{use}", "shop/api.py": "from shop.db import keep_rows\n"})
+    assert repo.places("R-ASK") == []
+    repo.write({path: f"{head}from shop.db import other as keep_rows{use}"})
+    assert repo.places("R-ASK") == [path]
+    own = OPS.split("import migrations\n")[1].replace("RAISE EXCEPTION 'kept'", "RETURN OLD")
+    repo.write({path: f"{head}{own}{use}"})
+    assert repo.places("R-ASK") == [path]
+
+
+def test_a_change_cant_vouch_for_a_step_of_its_own(repo: Repo) -> None:
+    _with_operations(repo)
+    step = "\n\ndef backfill():\n    return migrations.RunSQL('DELETE FROM a')\n"
+    path = "api/migrations/0002_b.py"
+    repo.write(
+        {
+            "shop/db.py": OPS + step,
+            path: "from django.db import migrations\nfrom shop.db import backfill\n\n\n"
+            "class Migration(migrations.Migration):\n    operations = [backfill()]\n",
+        }
+    )
+    adopt.write(repo.root, {**SETUP, "operations": ["keep_rows", "backfill"]})
+    assert repo.places("R-ASK") == [path]
+
+
+ITS_OWN = "CREATE FUNCTION may_go() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN OLD; END; $$; "
+
+
+@pytest.mark.parametrize(
+    ("sql", "asks"),
+    [
+        ("CREATE OR REPLACE TRIGGER a_keep BEFORE DELETE ON a FOR EACH ROW {when}{runs}", True),
+        ("DROP TRIGGER a_keep ON a; CREATE TRIGGER a_keep BEFORE DELETE ON a FOR EACH ROW {when}{runs}", True),
+        ("DROP TRIGGER IF EXISTS a_keep ON a; CREATE TRIGGER a_keep BEFORE TRUNCATE ON a {runs}", True),
+        (ITS_OWN + "CREATE OR REPLACE TRIGGER a_keep BEFORE DELETE ON a EXECUTE FUNCTION may_go();", True),
+        (ITS_OWN + "DROP TRIGGER IF EXISTS a_keep ON a; CREATE TRIGGER a_keep BEFORE DELETE ON a {runs}", True),
+        (ITS_OWN + "CREATE OR REPLACE TRIGGER a_at BEFORE UPDATE ON a EXECUTE FUNCTION may_go();", False),
+        ("CREATE TRIGGER b_keep BEFORE DELETE ON b FOR EACH ROW {runs}", False),
+        ("DROP TRIGGER IF EXISTS b_at ON b; CREATE TRIGGER b_at BEFORE UPDATE ON b EXECUTE FUNCTION stamp();", False),
+    ],
+)
+def test_a_known_operations_trigger_made_again_asks(repo: Repo, sql: str, asks: bool) -> None:
+    _with_operations(repo, OPS.replace("TRIGGER keep", 'TRIGGER \\"{table}_keep\\"'))
+    path = "api/migrations/0002_b.py"
+    sql = sql.format(when="WHEN (OLD.state <> 'draft') ", runs="EXECUTE FUNCTION block_delete();")
+    head = "from django.db import migrations\n\n\nclass Migration(migrations.Migration):\n    operations = "
+    repo.write({path: f'{head}[migrations.RunSQL("""{sql}""")]\n'})
+    assert repo.places("R-ASK") == ([path] if asks else [])
+
+
+def test_another_operation_under_a_known_name_asks(repo: Repo) -> None:
+    _with_operations(repo)
+    repo.write({"shop/loose.py": OPS.replace("RAISE EXCEPTION 'kept'", "RETURN OLD")})
+    assert repo.places("R-ASK") == ["shop/loose.py"]
+
+
+def test_a_change_beside_a_known_operation_asks_nothing(repo: Repo) -> None:
+    _with_operations(repo)
+    for changed in (
+        {"shop/db.py": OPS.replace("return 1", "return 2").replace("No row of it goes.", "Rows stay.") + "# more\n"},
+        {"shop/db.py": None, "shop/kept/ops.py": OPS},
+        {"shop/db.py": "from shop.kept.ops import keep_rows\n\nX = 1\n", "shop/flags.py": "keep_rows = True\n"},
+        {"shop/db.py": OPS.replace("import migrations", "import connection, migrations") + "\n\nC = connection\n"},
+        {"shop/db.py": OPS, "shop/kept/ops.py": None, "tests/test_ops.py": "def keep_rows(a): ...\n"},
+        {"shop/x.py": "def keep(rows):\n    return rows\n"},
+    ):
+        repo.write(dict(changed))
+        assert repo.places("R-ASK") == [], changed
+
+
 def test_a_triggers_function_made_anew_asks_in_any_language(repo: Repo) -> None:
     keep = "CREATE OR REPLACE FUNCTION keep() RETURNS trigger AS $$ BEGIN RETURN OLD; END $$ LANGUAGE plpgsql"
     other = keep.replace("keep()", "stamp(x numeric(3, 2)) ")
