@@ -62,7 +62,10 @@ test("a route reads across organisations only with the owner's decision", () => 
   for (const { url, across } of routes) {
     if (!across) continue;
     const yes = `reads across organisations: \`${across}\``;
-    expect(said.some((text) => text.includes(yes)), `${url}: no decision says "${yes}" (docs/decisions/README.md)`).toBe(true);
+    expect(
+      said.some((text) => text.includes(yes)),
+      `${url}: no decision says "${yes}" (docs/decisions/README.md)`,
+    ).toBe(true);
   }
 });
 
